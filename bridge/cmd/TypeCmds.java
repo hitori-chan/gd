@@ -36,7 +36,7 @@ public final class TypeCmds {
         r.prog("type_create", "Create a type from a C definition", TypeCmds::create);
         r.prog("type_field", "Set the member at an offset of a structure (rm: remove it)", TypeCmds::field);
         r.prog("type_apply", "Apply a type at an address", TypeCmds::apply);
-        r.prog("type_delete", "Delete a type", TypeCmds::delete);
+        r.prog("type_delete", "Delete types", TypeCmds::delete);
     }
 
     /** What Ghidra's analysis of the unwind tables makes, beside the
@@ -345,12 +345,47 @@ public final class TypeCmds {
     }
 
     private static JsonObject delete(Req r) throws Exception {
-        String name = r.opt("name");
-        DataType dt = r.own("name");
-        r.tx("Delete type " + name, () -> {
+        String[] names = r.strs("names");
+        if (names == null || names.length == 0) throw Err.badArgs("names required");
+        Map<DataType, String> gone = new LinkedHashMap<>();
+        for (String name : names) gone.put(r.ownNamed(name), name);
+        gone.forEach((dt, name) -> {
             // a program that uses one has a copy, which could go
-            if (dt instanceof BuiltInDataType || !r.p.getDataTypeManager().remove(dt)) throw Err.badArgs(name + " is Ghidra's own type: it stays");
+            if (dt instanceof BuiltInDataType) throw own(name);
+            List<String> in = holders(dt, gone.keySet());
+            if (in.isEmpty()) return;
+            throw Err.badArgs(name + " is in " + Req.few(in) + ", which would lose that member")
+                .hint("types that contain one another go in one `gd type rm`, or give the member another type first (`gd type field`)");
         });
-        return Json.obj("deleted", name);
+        r.tx("Delete type" + (names.length == 1 ? " " : "s ") + Req.few(List.of(names)), () -> gone.forEach((dt, name) -> {
+            // its typedefs and arrays go with a type
+            if (!dt.isDeleted() && !r.p.getDataTypeManager().remove(dt)) throw own(name);
+        }));
+        JsonArray deleted = new JsonArray();
+        for (String name : names) deleted.add(name);
+        return Json.obj("deleted", deleted);
+    }
+
+    private static Err own(String name) {
+        return Err.badArgs(name + " is Ghidra's own type: it stays");
+    }
+
+    /** The structures and unions with a `dt` in them, itself, not a pointer
+     *  to it: but for those of `gone`. */
+    private static List<String> holders(DataType dt, Set<DataType> gone) {
+        Set<String> out = new TreeSet<>();
+        Set<DataType> seen = new HashSet<>(Set.of(dt));
+        for (Deque<DataType> todo = new ArrayDeque<>(seen); !todo.isEmpty(); ) {
+            DataType t = todo.poll();
+            for (DataType by : t.getParents()) {
+                if (by instanceof Array || by instanceof TypeDef) {
+                    if (seen.add(by)) todo.add(by);
+                } else if (by instanceof Composite c && !gone.contains(c)) {
+                    // of a bit field the plain type stays
+                    if (Stream.of(c.getDefinedComponents()).anyMatch(m -> !m.isBitFieldComponent() && m.getDataType().equals(t))) out.add(c.getName());
+                }
+            }
+        }
+        return List.copyOf(out);
     }
 }

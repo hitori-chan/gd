@@ -262,8 +262,12 @@ public final class Req {
 
     /** The type arg `key`, to change that one: another alike is another. */
     public DataType own(String key) {
-        DataType dt = Resolve.type(p, opt(key), "type");
-        oneOf(opt(key), dt, true);
+        return ownNamed(opt(key));
+    }
+
+    public DataType ownNamed(String t) {
+        DataType dt = Resolve.type(p, t, "type");
+        oneOf(t, dt, true);
         return dt;
     }
 

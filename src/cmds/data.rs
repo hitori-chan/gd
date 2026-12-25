@@ -370,13 +370,8 @@ pub fn type_(app: &App, s: &mut Session, cmd: &TypeCmd, full: &Commands) -> Resu
             mutation_output(fmt, &d, &format!("created {made}"))
         }
         TypeCmd::Rm { names } => {
-            let mut gone = Vec::new();
-            for n in names {
-                s.client.call("type_delete", json!({ "name": n }))?;
-                gone.push(n.as_str());
-            }
-            let d = json!({ "deleted": gone });
-            mutation_output(fmt, &d, &format!("deleted {}", gone.join(", ")))
+            let d = s.client.call("type_delete", json!({ "names": names }))?;
+            mutation_output(fmt, &d, &format!("deleted {}", names.join(", ")))
         }
         TypeCmd::Field {
             ty,

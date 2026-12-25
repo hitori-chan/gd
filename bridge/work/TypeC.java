@@ -98,7 +98,7 @@ public final class TypeC {
         if (t instanceof Pointer q && q.getDataType() != null) {
             return word(q.getDataType()) + " *" + (q.hasLanguageDependantLength() ? "" : String.valueOf(q.getLength() * 8));
         }
-        return path(t);
+        return t instanceof BadDataType ? "undefined" : path(t); // `-BAD-`: its type was deleted
     }
 
     private static String path(DataType t) {
@@ -134,6 +134,7 @@ public final class TypeC {
                     String name = m.getFieldName() != null ? m.getFieldName() : m.getDefaultFieldName();
                     DataType t = m.getDataType();
                     BitFieldDataType bits = t instanceof BitFieldDataType x ? x : null;
+                    if (base(t) instanceof BadDataType && !pointer(t)) t = new ArrayDataType(Undefined1DataType.dataType, Math.max(1, m.getLength()));
                     b.append(' ');
                     if (c instanceof Structure) {
                         b.append("__at(").append(Bytes.hex(m.getOffset()));

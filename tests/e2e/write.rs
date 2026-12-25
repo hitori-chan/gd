@@ -221,7 +221,15 @@ fn mutations() {
         json!(["/e2e_t", "/e2e_on", "/e2e_two"]),
         "{d}"
     );
-    gd_ok(&["type", "rm", "e2e_two", "e2e_on", "e2e_t"]);
+    // One that another has in it stays, also by a typedef.
+    for t in ["e2e_on", "e2e_s"] {
+        let (code, err) = gd_err(&["type", "rm", t]);
+        assert!(
+            code == Some(2) && err.contains("is in e2e_two,"),
+            "{t}: {code:?} {err}"
+        );
+    }
+    gd_ok(&["type", "rm", "e2e_on", "e2e_two", "e2e_t"]);
     // An empty structure, filled member by member.
     gd_ok(&["type", "create", "struct e2e_fwd;"]);
     gd_ok(&["type", "field", "e2e_fwd", "0x8", "p", "char *"]);

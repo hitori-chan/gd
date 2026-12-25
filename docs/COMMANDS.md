@@ -892,7 +892,7 @@ text: `sym ls fmt_`.
 | `gd type ls [PATTERN] [--all]` | the program's structures, unions, enums, typedefs and function types (`--all`: built-ins, arrays, pointers, the loader's and the unwind tables') |
 | `gd type get TYPE…` | types as C, a member's comment after its offset (`-o json`: `name`, `kind`, `size`, members or values, and `c`) |
 | `gd type create [C] [-F FILE]` | types from C declarations (stdin with `-`, or none; `-F`, `--file`: a file's), replacing those of the same name; `struct S;` makes an empty structure |
-| `gd type rm TYPE…` | delete types; Ghidra's own (`uint`) stay |
+| `gd type rm TYPE…` | delete types; Ghidra's own (`uint`) stay, and one that another has as a member, unless that goes in the same command |
 | `gd type field STRUCT OFFSET NAME TYPE` | set the member at OFFSET (`--rm`: remove it); a C structure's layout is fixed first, so members keep their offsets, and an empty structure of a class takes the size IOKit registers and its vtable |
 | `gd type apply ADDR TYPE` | a function's prototype (TYPE has `(`; a calling convention before the name, `int __stdcall f(int n)`, sets it; `...` for a variadic one; `__noreturn`, `_Noreturn` or C's and compilers' other words for it: also [`fn noret`](#gd-fn)), or the type of the data at ADDR |
 

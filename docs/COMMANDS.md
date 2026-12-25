@@ -1365,7 +1365,8 @@ a `# LINE` header, so it stays with its command. Output streams line by line
 over one bridge connection.
 
 A failing line stops the batch; `--keep-going` runs the rest and lists the
-failed lines at the end. Ctrl-C stops both.
+failed lines at the end. Ctrl-C stops both; a reader that ends (`gd batch
+steps.txt | head`) stops neither.
 
 ## Setup
 

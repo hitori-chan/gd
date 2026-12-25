@@ -369,3 +369,21 @@ fn closed_is_saved_or_an_error() {
         }
     }
 }
+
+#[test]
+fn a_batch_runs_whole_with_no_reader() {
+    let p = Place::new();
+    let asked = p.bridge("agx", &["kext"], |_| Say::Data(json!({})));
+    let set: String = (0..5).map(|i| format!("fn noret 0x{i}000\n")).collect();
+    p.file("ws/set.gd", &set);
+    let (read, write) = std::io::pipe().unwrap();
+    drop(read);
+    let r = Said::of(
+        p.command(&["batch", "set.gd"])
+            .stdout(write)
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(r.code, Some(0), "{r:?}");
+    assert_eq!(asked.count("function_noret"), 5, "{:?}", asked.0);
+}

@@ -197,6 +197,17 @@ pub fn batch(app: &App, session: &mut Option<Session>, a: &BatchArgs) -> Result<
     use std::io::Write;
     let mut failed: Vec<usize> = Vec::new();
     let mut stdout = std::io::stdout().lock();
+    // A reader gone (`| head`) ends nothing: what the lines set is still
+    // to be set.
+    let mut say = |line: usize, text: &str| {
+        let written = stdout.write_all(text.as_bytes());
+        match written.and_then(|()| stdout.flush()) {
+            Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
+                Err(anyhow!("line {line}: write stdout: {e}"))
+            }
+            _ => Ok(()),
+        }
+    };
     let lines: Vec<(usize, &str)> = text
         .lines()
         .map(str::trim)
@@ -207,13 +218,7 @@ pub fn batch(app: &App, session: &mut Option<Session>, a: &BatchArgs) -> Result<
     for (n, &(i, line)) in lines.iter().enumerate() {
         // Each command's output under `# command`, the batch's own comment
         // syntax: which output is whose stays clear (an empty one too).
-        let written = writeln!(stdout, "# {line}").and_then(|()| stdout.flush());
-        if written
-            .as_ref()
-            .is_err_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe)
-        {
-            return Ok(String::new());
-        }
+        say(i + 1, &format!("# {line}\n"))?;
         let result = batch_tokens(line)
             .and_then(|tokens| {
                 // `gd fn ls` too, as pasted from a shell.
@@ -247,14 +252,9 @@ pub fn batch(app: &App, session: &mut Option<Session>, a: &BatchArgs) -> Result<
             // Stream each line's output as it completes (long batches show
             // progress; nothing accumulates in memory).
             Ok(s) => {
-                let written = stdout.write_all(s.as_bytes()).and_then(|()| stdout.flush());
+                let written = say(i + 1, &s);
                 crate::notes::flush();
-                if let Err(e) = written {
-                    if e.kind() == std::io::ErrorKind::BrokenPipe {
-                        return Ok(String::new()); // reader went away: stop quietly
-                    }
-                    return Err(anyhow!("write stdout: {e}"));
-                }
+                written?;
             }
             Err(e) => {
                 failed.push(i + 1);

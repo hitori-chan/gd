@@ -479,6 +479,39 @@ fn a_lines_options_are_its_own() {
     assert!(r.err.contains("line 2: no reply in 1s"), "{r:?}");
 }
 
+/// An alias's file under another: as if the file was given.
+#[test]
+fn an_aliass_file_opens_under_another() {
+    let p = Place::new();
+    let asked = p.bridge("agx", &["kext"], |_| Say::Data(json!({"language": "x86"})));
+    let r = p.gd(&["open", "kext", "--name", "third"]);
+    assert!(
+        r.out == "imported third: x86\n" && r.err.contains("[gd] third = kext.bin in .gd.toml"),
+        "{r:?}"
+    );
+    let sent = &asked.args("import")[0];
+    let file = p.at("ws/kext.bin").canonicalize().unwrap();
+    assert_eq!(
+        (sent["program"].as_str(), sent["path"].as_str()),
+        (Some("third"), file.to_str())
+    );
+    // its own name is no other
+    let r = p.gd(&["open", "kext", "--name", "kext"]);
+    assert_eq!(r.out, "opened kext: x86\n", "{r:?}");
+    // the workspace's default, too; what has no file can't be
+    p.bridge("old", &["v1"], |_| Say::Data(json!({"language": "x86"})));
+    let r = p.gd(&["open", "--name", "fourth"]);
+    assert_eq!(r.out, "imported fourth: x86\n", "{r:?}");
+    let r = p.gd(&["open", "old:v1", "--name", "fifth"]);
+    assert!(
+        r.code == Some(2)
+            && r.err
+                .contains("error: --name fifth: old:v1 has no file here"),
+        "{r:?}"
+    );
+    assert_eq!(asked.count("import"), 2);
+}
+
 /// Two directories of one name: each has its project.
 #[test]
 fn a_project_is_one_directorys() {

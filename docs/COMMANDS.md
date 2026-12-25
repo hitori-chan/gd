@@ -59,7 +59,8 @@ gd open [FILE | ALIAS] [--arch ARCH | --kext BUNDLE | --image IMAGE] [--name ALI
 | `--btf VMLINUX` | read a Linux module's types and prototypes, which go with its kernel's: the `vmlinux` it was built with, or `/sys/kernel/btf/vmlinux` for one of the running kernel. The next `--fresh` import uses the same, if it is still there |
 
 Without FILE it opens the `-d` program, else the workspace's default.
-Opening a file an alias already names opens that program.
+Opening a file an alias already names opens that program; an alias with
+`--name` imports its file once more, under the other name.
 
 ```console
 $ gd open AGXG15C_1483.macho --name kext

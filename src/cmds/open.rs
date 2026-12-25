@@ -55,6 +55,19 @@ pub fn open(app: &App, session: &mut Option<Session>, a: &OpenArgs) -> Result<St
     let entry = known
         .and_then(|al| app.ws.alias(al))
         .filter(|e| e.file.is_file());
+    if let Some(name) = a.name.as_deref().filter(|n| Some(*n) != known) {
+        let entry = entry.ok_or_else(|| {
+            Error::hinted(
+                Code::BadArgs,
+                format!("--name {name}: {} has no file here to import", t.label()),
+                [format!(
+                    "`gd open FILE --name {}` imports one under it",
+                    shell_word(name)
+                )],
+            )
+        })?;
+        return import(app, session, a, entry, None);
+    }
     let missing = || {
         known.is_some_and(|al| !bridge::project_programs(&t.project).contains(&format!("/{al}")))
     };

@@ -179,11 +179,16 @@ fn aliases_and_settings() {
     );
 }
 
-/// A program is of its file as that was.
+/// A program is of its file as that was; two gds that open one at once have
+/// one program.
 fn a_file_changes() {
     let file = ws().join("built");
     std::fs::copy(ws().join("hello"), &file).unwrap();
-    gd_ok(&["open", "built", "--no-analyze"]);
+    let args = ["open", "built", "--no-analyze"];
+    let both = [(); 2].map(|()| spawn(&ws(), &args, &[], std::process::Stdio::null()));
+    for gd in both {
+        ok(&args, gd.wait_with_output().unwrap());
+    }
     let notes = || {
         let out = gd(&["open", "built"]);
         let err = String::from_utf8_lossy(&out.stderr).into_owned();

@@ -1068,6 +1068,40 @@ fn an_import_under_way_has_its_project() {
     );
 }
 
+/// Several at once: one imports, and all have the program.
+#[test]
+fn one_file_opens_twice_at_once() {
+    let p = Place::new();
+    p.file("ws/new", "new");
+    p.file("other/.gd.toml", "project = \"agx\"\n");
+    p.file("other/new", "another");
+    let (asked, _) = p.importer("agx", &[], || None);
+    let (same, another) = std::thread::scope(|s| {
+        let same: Vec<_> = (0..4).map(|_| s.spawn(|| p.gd(&["open", "new"]))).collect();
+        while asked.count("import") == 0 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let another = p.gd_in("other", &["open", "new"]);
+        let same: Vec<Said> = same.into_iter().map(|t| t.join().unwrap()).collect();
+        (same, another)
+    });
+    let mut said: Vec<&str> = same.iter().map(|r| &*r.out).collect();
+    said.sort_unstable();
+    let opened = "opened new: x86\n";
+    assert_eq!(
+        said,
+        ["imported new: x86\n", opened, opened, opened],
+        "{same:?}"
+    );
+    assert!(
+        another.code == Some(2)
+            && another
+                .err
+                .contains("error: project agx has a program new made of "),
+        "{another:?}"
+    );
+}
+
 /// Two directories of one name, each new: the second looks again once the
 /// bridge is there.
 #[test]

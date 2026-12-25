@@ -71,6 +71,8 @@ A program is made of one file, or one part of it, as that was then:
   another part, is an error: `--name ALIAS` imports this one beside it. Of
   one gd didn't import the hash tells here too; a note says so if it has
   none.
+- A second `gd open` of a file that is just being imported waits, and opens
+  what the first one made.
 
 ```console
 $ gd open AGXG15C_1483.macho --name kext

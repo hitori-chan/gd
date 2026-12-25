@@ -186,8 +186,8 @@ struct Opening<'a> {
 }
 
 impl Opening<'_> {
-    /// None: another gd has taken the project since. It is to be looked at
-    /// again.
+    /// None: another gd was faster, with this program or with the project.
+    /// It is to be looked at again.
     fn run(&self, session: &mut Option<Session>) -> Result<Option<String>> {
         let Self {
             app,
@@ -253,6 +253,9 @@ impl Opening<'_> {
         )?;
         let s = session.insert(Session::from_live(live, project.clone(), app));
         s.client.set_program(Some(alias.clone()));
+        if !exists && self.is_in(&project) {
+            return Ok(None);
+        }
         let mut d = Json::Null;
         if !import || unsure {
             let sha;
@@ -323,6 +326,9 @@ impl Opening<'_> {
         }
         if let Some(aside) = aside {
             aside.end(s, &imported);
+        }
+        if failed && !exists && self.is_in(&project) {
+            return Ok(None);
         }
         let r = imported?;
         used::made(&project, alias, entry, seen.as_deref());

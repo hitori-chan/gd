@@ -346,7 +346,7 @@ Under `$XDG_STATE_HOME/gd/` (`~/.local/state/gd/`), owner-only:
 | `cache/<key>/` | the compiled bridge, one per gd source, Ghidra version and JDK |
 | `scripts/<key>/` | compiled user scripts |
 | `match/` | the matches of two builds, one file per pair (`gd diff prog`) |
-| `replaced/` | what was set in a program `gd open --fresh` replaced: `gd batch FILE` sets it again. gd deletes none of these |
+| `replaced/` | what was set in a program `gd open --fresh` replaced: `gd batch FILE` sets it again. gd deletes one only after an import that failed, with all of it still in the program |
 | `deleted.jsonl` | what `gd rm`, `gd proj rm` and `gd prune` deleted, and the file each was made from |
 
 The projects themselves are Ghidra's: `<projects_dir>/<name>.gpr` and

@@ -222,7 +222,7 @@ fn import(
         return opened(app, &alias, what, &d);
     };
     let aside = if exists {
-        super::export::set_aside(app, s, &alias)?
+        super::export::set_aside(s, &alias)?
     } else {
         None
     };
@@ -241,15 +241,11 @@ fn import(
             "btf": btf,
         }),
     );
-    // a failed import replaced nothing
-    if let Some((file, back)) = aside {
-        match &imported {
-            Ok(_) => crate::cmds::note(app, &back),
-            Err(_) => std::fs::remove_file(file)?,
-        }
+    s.client.set_program(Some(alias.clone()));
+    if let Some(aside) = aside {
+        aside.end(s, &imported);
     }
     let r = imported?;
-    s.client.set_program(Some(alias.clone()));
     record(app)?;
     let mut d = json!({"program": alias});
     for k in [

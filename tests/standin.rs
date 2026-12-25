@@ -6,6 +6,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Value as Json, json};
 
@@ -87,7 +89,7 @@ impl Place {
         project: &str,
         programs: &[&str],
         answer: impl Fn(&str) -> Say + Send + Sync + 'static,
-    ) {
+    ) -> Asked {
         self.has(project, programs);
         let socket = self.at(format!("{project}.s"));
         let listener = UnixListener::bind(&socket).unwrap();
@@ -97,15 +99,17 @@ impl Place {
             json!({"pid": std::process::id(), "api": api, "socket": socket, "gui": true});
         let file = self.state(project).join("endpoint");
         self.file(file, &endpoint.to_string());
-        let answer = std::sync::Arc::new(answer);
+        let (answer, asked) = (Arc::new(answer), Asked::default());
+        let log = asked.clone();
         std::thread::spawn(move || {
             for client in listener.incoming().flatten() {
-                let answer = answer.clone();
+                let (answer, log) = (answer.clone(), log.clone());
                 std::thread::spawn(move || {
                     for line in BufReader::new(&client).lines().map_while(Result::ok) {
                         let request: Json = serde_json::from_str(&line).unwrap();
                         let build = gd::bridge::source_build_id();
                         let cmd = request["cmd"].as_str().unwrap();
+                        log.0.lock().unwrap().push(cmd.to_string());
                         let mut reply = match (answer(cmd), cmd) {
                             (Say::Never, _) => continue,
                             (_, "ping") => {
@@ -113,6 +117,9 @@ impl Place {
                             }
                             (_, "jobs") => json!({"ok": true, "data": {}}),
                             (Say::Data(d), _) => json!({"ok": true, "data": d}),
+                            (Say::Fail(msg), _) => {
+                                json!({"ok": false, "err": {"code": "internal", "msg": msg}})
+                            }
                         };
                         reply["id"] = request["id"].clone();
                         if (&client)
@@ -125,12 +132,25 @@ impl Place {
                 });
             }
         });
+        asked
+    }
+}
+
+/// The commands a stand-in was asked.
+#[derive(Clone, Default)]
+struct Asked(Arc<Mutex<Vec<String>>>);
+
+impl Asked {
+    fn count(&self, cmd: &str) -> usize {
+        let all = self.0.lock().unwrap();
+        all.iter().filter(|c| *c == cmd).count()
     }
 }
 
 /// An answer of the stand-in's.
 enum Say {
     Data(Json),
+    Fail(&'static str),
     /// Nothing, however long one waits.
     Never,
 }
@@ -205,4 +225,69 @@ fn another_projects_program_is_named_with_it() {
     );
     let r = p.gd(&["rm", "old:kext", "--force"]);
     assert_eq!(r.out, "deleted old:kext\n", "{r:?}");
+}
+
+/// `open --fresh`: what was set is in the program, in a file, or in both.
+#[test]
+fn what_was_set_outlives_an_import() {
+    let set = || {
+        let rows = json!([["sym", "rename", "0x1000", "mine"]]);
+        Say::Data(json!({"rows": rows, "program": "kext"}))
+    };
+    let none = || Say::Data(json!({"rows": []}));
+    // what is set after the import, what that says, whether the file stays
+    type Answer = fn() -> Say;
+    let cases: [(Answer, Answer, bool); 5] = [
+        (none, || Say::Data(json!({"language": "x86"})), true),
+        (set, || Say::Fail("no loader"), false),
+        // replaced, and then something failed
+        (none, || Say::Fail("cancelled"), true),
+        (|| Say::Fail("no memory"), || Say::Fail("no memory"), true),
+        // it goes on in the bridge
+        (set, || Say::Never, true),
+    ];
+    for (i, (then, import, stays)) in cases.into_iter().enumerate() {
+        let p = Place::new();
+        let asked = AtomicUsize::new(0);
+        p.bridge("agx", &["kext"], move |cmd| match cmd {
+            "annotations" if asked.fetch_add(1, Ordering::SeqCst) == 0 => set(),
+            "annotations" => then(),
+            "import" => import(),
+            _ => Say::Data(json!({})),
+        });
+        let r = p.gd(&["-q", "open", "kext", "--fresh", "--timeout", "1"]);
+        let kept: Vec<_> = std::fs::read_dir(p.at("state/gd/replaced"))
+            .unwrap()
+            .map(|f| f.unwrap().path())
+            .collect();
+        assert_eq!(kept.len(), usize::from(stays), "{i}: {r:?}");
+        let said = kept.first().map(|f| {
+            let text = std::fs::read_to_string(f).unwrap();
+            assert!(text.ends_with("\nsym rename 0x1000 mine\n"), "{text}");
+            format!(
+                "[gd] kext held 1 setting: `gd -d kext batch {}` sets",
+                f.display()
+            )
+        });
+        assert_eq!(r.err.contains("[gd]"), stays, "{i}: {r:?}");
+        assert!(said.is_none_or(|s| r.err.contains(&s)), "{i}: {r:?}");
+    }
+}
+
+#[test]
+fn what_cant_be_read_isnt_replaced() {
+    let p = Place::new();
+    let asked = p.bridge("agx", &["kext"], |cmd| match cmd {
+        "annotations" => Say::Fail("no memory"),
+        _ => Say::Data(json!({})),
+    });
+    let r = p.gd(&["-q", "open", "kext", "--fresh"]);
+    assert!(
+        r.code == Some(1)
+            && r.err
+                .contains("what you set in it can't be read: no memory")
+            && r.err.contains("tip: `gd rm kext --force` deletes it"),
+        "{r:?}"
+    );
+    assert_eq!(asked.count("import"), 0);
 }

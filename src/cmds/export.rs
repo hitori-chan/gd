@@ -54,9 +54,11 @@ pub fn export(app: &App, s: &mut Session, a: &ExportArgs) -> Result<String> {
     super::mutation_output(app.output_format(None), &doc, &said)
 }
 
-/// What was set in the program: commands as words; its name, and the hash
-/// of its file.
-fn set(s: &mut Session) -> Result<(Vec<Vec<String>>, String, String)> {
+/// What was set in a program: commands as words; its name, and the hash of
+/// its file.
+type Set = (Vec<Vec<String>>, String, String);
+
+fn set(s: &mut Session) -> Result<Set> {
     let d = s.client.call("annotations", json!({}))?;
     let words = |r: &Json| {
         let words = r.as_array().into_iter().flatten();
@@ -113,35 +115,57 @@ pub fn nothing_set(s: &mut Session, label: &str, rm: &str) -> Result<()> {
     Err(Error::hinted(Code::BadState, why, [keep, force]).into())
 }
 
-/// What was set in the program, in a file of the state dir, before a fresh
-/// import replaces it: the file, and how it comes back.
-pub fn set_aside(app: &App, s: &mut Session, alias: &str) -> Result<Option<(PathBuf, String)>> {
-    let (rows, name, sha) = match set(s) {
-        Ok((rows, ..)) if rows.is_empty() => return Ok(None),
-        Ok(set) => set,
-        Err(e) => {
-            note(app, &format!("what was set in {alias} isn't kept: {e:#}"));
-            return Ok(None);
-        }
-    };
+/// What was set in a program, in a file of the state dir while a fresh
+/// import replaces it.
+pub struct Aside {
+    file: PathBuf,
+    set: Set,
+    /// How it comes back.
+    back: String,
+}
+
+/// None: nothing was set. What can't be read isn't replaced: an error.
+pub fn set_aside(s: &mut Session, alias: &str) -> Result<Option<Aside>> {
+    let word = shell_word(alias);
+    let set = set(s).map_err(|e| {
+        let why = format!("{alias} isn't replaced: what you set in it can't be read: {e:#}");
+        let tip = format!(
+            "`gd rm {word} --force` deletes it all the same, and `gd open FILE` then imports the file"
+        );
+        Error::hinted(Code::BadState, why, [tip])
+    })?;
+    let (rows, name, sha) = &set;
+    if rows.is_empty() {
+        return Ok(None);
+    }
     let dir = crate::bridge::state_base()?.join("replaced");
     crate::bridge::private_dir(&dir)?;
     let at = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    let file = write_new(
-        &dir,
-        &format!("{name}-{at}"),
-        &written(&rows, &name, &sha, ""),
-    )?;
+    let file = write_new(&dir, &format!("{name}-{at}"), &written(rows, name, sha, ""))?;
     let n = rows.len();
     let back = format!(
-        "{alias} held {n} setting{}: `gd -d {} batch {}` sets them again",
+        "{alias} held {n} setting{}: `gd -d {word} batch {}` sets them again",
         if n == 1 { "" } else { "s" },
-        shell_word(alias),
         shell_word(&file.to_string_lossy())
     );
-    Ok(Some((file, back)))
+    Ok(Some(Aside { file, set, back }))
+}
+
+impl Aside {
+    /// The import is over, and `s` on the program again. The file goes when
+    /// the bridge says the import failed and the program still holds it all.
+    /// Else it may be the only copy (a reply that didn't come says nothing
+    /// of the import, which may go on): where it is, `-q` or not.
+    pub fn end(self, s: &mut Session, imported: &crate::Result<Json>) {
+        let failed = matches!(imported, Err(Error::Wire(e)) if e.from_bridge);
+        if failed && set(s).is_ok_and(|now| now == self.set) {
+            let _ = std::fs::remove_file(self.file);
+        } else {
+            crate::notes::note(false, &self.back);
+        }
+    }
 }
 
 /// `text` in `dir/STEM.gd`, or in `STEM-2.gd` and on where there is one: the

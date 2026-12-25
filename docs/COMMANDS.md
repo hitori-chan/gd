@@ -53,7 +53,7 @@ gd open [FILE | ALIAS] [--arch ARCH | --kext BUNDLE | --image IMAGE] [--name ALI
 | `--no-analyze` | import without analysis |
 | `--no-recover` | skip the recovery passes after analysis, and the relocations before it |
 | `--analyze` | analyse an existing program again (and run the passes) |
-| `--fresh` | import the file again, replacing the program. What you set in it goes into a file first; a note has the `gd batch` that sets it again |
+| `--fresh` | import the file again, replacing the program. What you set in it goes into a file first, and a note, with `-q` too, has the `gd batch` that sets it again; when it can't be read, nothing is replaced |
 | `--language ID` | the Ghidra language to load it as, not the one the file names: `ARM:LE:32:v8`, or with a compiler `x86:LE:64:default:gcc`; a part of one (`mips`) lists those with it. Without it a 32-bit PowerPC, 68000 or RISC-V file is loaded as the ordinary processor's unless it says it is for an e500, a ColdFire or an Andes |
 | `--base ADDR` | load FILE as raw bytes at ADDR |
 | `--btf VMLINUX` | read a Linux module's types and prototypes, which go with its kernel's: the `vmlinux` it was built with, or `/sys/kernel/btf/vmlinux` for one of the running kernel. The next `--fresh` import uses the same, if it is still there |

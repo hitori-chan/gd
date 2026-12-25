@@ -1,4 +1,5 @@
-//! Line diffs (Myers' O(ND) algorithm) and unified-diff text, for `diff fn`.
+//! Line diffs (Myers' O(ND) algorithm, in linear space) and unified-diff
+//! text, for `diff fn`.
 
 /// One line of a diff: in both (`Same`), only the first (`Del`), only the
 /// second (`Add`).
@@ -9,71 +10,97 @@ pub enum Op {
     Add(usize),
 }
 
-/// The shortest edit script from `a` to `b`.
+/// The shortest edit script from `a` to `b`. Where lines are replaced, `a`'s
+/// come first.
 #[must_use]
 pub fn diff<T: PartialEq>(a: &[T], b: &[T]) -> Vec<Op> {
-    let (n, m) = (a.len(), b.len());
-    let max = n + m;
-    // v[at(k)]: how far along diagonal k (x - y = k) round d has reached
-    let at = |k: isize| (k + max.cast_signed()).cast_unsigned();
-    let mut v = vec![0usize; 2 * max + 2];
-    // Round d reads and writes diagonals -d..=d only, so the walk back
-    // needs only those of each round's frontier: O(D²) in all, not
-    // O((N+M)·D).
-    let mut trace: Vec<Vec<usize>> = Vec::new();
-    'outer: for d in 0..=max.cast_signed() {
-        trace.push(v[at(-d)..=at(d)].to_vec());
-        for k in (-d..=d).step_by(2) {
-            let mut x = if k == -d || (k != d && v[at(k - 1)] < v[at(k + 1)]) {
-                v[at(k + 1)]
-            } else {
-                v[at(k - 1)] + 1
-            };
-            let mut y = (x.cast_signed() - k).cast_unsigned();
-            while x < n && y < m && a[x] == b[y] {
-                x += 1;
-                y += 1;
-            }
-            v[at(k)] = x;
-            if x >= n && y >= m {
-                break 'outer;
-            }
-        }
-    }
-    // Walk back through the saved frontiers.
+    let mut same = Vec::new();
+    let furthest = (a.len() + b.len()).div_ceil(2);
+    let mut reached = [vec![0; 2 * furthest + 1], vec![0; 2 * furthest + 1]];
+    common((a, 0), (b, 0), &mut reached, &mut same);
     let mut ops = Vec::new();
-    let (mut x, mut y) = (n, m);
-    for (d, v) in trace.iter().enumerate().rev() {
-        let d = d.cast_signed();
-        let get = |k: isize| v[(k + d).cast_unsigned()];
-        let k = x.cast_signed() - y.cast_signed();
-        let down = k == -d || (k != d && get(k - 1) < get(k + 1));
-        let pk = if down { k + 1 } else { k - 1 };
-        // where this round's snake starts: after the previous round's edit
-        // (round 0's starts at the beginning)
-        let (px, py) = if d == 0 {
-            (0, 0)
+    let (mut x, mut y) = (0, 0);
+    for (i, j) in same {
+        ops.extend((x..i).map(Op::Del));
+        ops.extend((y..j).map(Op::Add));
+        ops.push(Op::Same(i, j));
+        (x, y) = (i + 1, j + 1);
+    }
+    ops.extend((x..a.len()).map(Op::Del));
+    ops.extend((y..b.len()).map(Op::Add));
+    ops
+}
+
+/// Adds the pairs of lines a shortest script keeps to `same`, in order. `a`
+/// and `b` are parts, each with where it starts. They are split where their
+/// script is halfway, so that the memory grows with the lines, not with the
+/// square of those that differ.
+fn common<T: PartialEq>(
+    (a, x): (&[T], usize),
+    (b, y): (&[T], usize),
+    reached: &mut [Vec<usize>; 2],
+    same: &mut Vec<(usize, usize)>,
+) {
+    let start = a.iter().zip(b).take_while(|(a, b)| a == b).count();
+    same.extend((0..start).map(|i| (x + i, y + i)));
+    let (a, x, b, y) = (&a[start..], x + start, &b[start..], y + start);
+    let ends = a.iter().rev().zip(b.iter().rev());
+    let end = ends.take_while(|(a, b)| a == b).count();
+    let (n, m) = (a.len() - end, b.len() - end);
+    if n > 0 && m > 0 {
+        let (i, j) = halfway(&a[..n], &b[..m], reached);
+        common((&a[..i], x), (&b[..j], y), reached, same);
+        common((&a[i..n], x + i), (&b[j..m], y + j), reached, same);
+    }
+    same.extend((0..end).map(|i| (x + n + i, y + m + i)));
+}
+
+/// Where a shortest script from `a` to `b` has made half of its changes: the
+/// paths from the start and from the end, each a change longer every round,
+/// meet there. `a` and `b` are not empty, and neither their first nor their
+/// last lines are the same: there are changes on both sides of it.
+fn halfway<T: PartialEq>(a: &[T], b: &[T], [ahead, back]: &mut [Vec<usize>; 2]) -> (usize, usize) {
+    let (n, m) = (a.len(), b.len());
+    // v[at(k)]: how far along diagonal k (x - y = k) a side has come, counted
+    // from its own end; diagonal k of one side is delta - k of the other
+    let delta = n.cast_signed() - m.cast_signed();
+    let middle = (ahead.len() / 2).cast_signed();
+    let at = |k: isize| (k + middle).cast_unsigned();
+    // where round d gets to on diagonal k, before the lines both have
+    let next = |v: &[usize], d: isize, k: isize| {
+        let x = if k == -d || (k != d && v[at(k - 1)] < v[at(k + 1)]) {
+            v[at(k + 1)]
         } else {
-            let px = get(pk);
-            (px, (px.cast_signed() - pk).cast_unsigned())
+            v[at(k - 1)] + 1
         };
-        while x > px && y > py {
-            x -= 1;
-            y -= 1;
-            ops.push(Op::Same(x, y));
-        }
-        if d > 0 {
-            if down {
-                y -= 1;
-                ops.push(Op::Add(y));
-            } else {
-                x -= 1;
-                ops.push(Op::Del(x));
+        (x, (x.cast_signed() - k).cast_unsigned())
+    };
+    (ahead[at(1)], back[at(1)]) = (0, 0);
+    let mut d = 0;
+    loop {
+        for k in (-d..=d).step_by(2) {
+            let from = next(ahead, d, k);
+            let (mut x, mut y) = from;
+            while x < n && y < m && a[x] == b[y] {
+                (x, y) = (x + 1, y + 1);
+            }
+            ahead[at(k)] = x;
+            if delta % 2 != 0 && (delta - k).abs() < d && x + back[at(delta - k)] >= n {
+                return from;
             }
         }
+        for k in (-d..=d).step_by(2) {
+            let (mut x, mut y) = next(back, d, k);
+            while x < n && y < m && a[n - 1 - x] == b[m - 1 - y] {
+                (x, y) = (x + 1, y + 1);
+            }
+            back[at(k)] = x;
+            if delta % 2 == 0 && (delta - k).abs() <= d && x + ahead[at(delta - k)] >= n {
+                return (n - x, m - y);
+            }
+        }
+        d += 1;
     }
-    ops.reverse();
-    ops
 }
 
 /// The hunks of a unified diff, line by line, with `context` lines around
@@ -247,5 +274,23 @@ mod tests {
         assert_eq!(of("a\nb", "a\nx\nb", 0), ["@@ -1,0 +2,1 @@", "+x"]);
         assert_eq!(of("a\nx\nb", "a\nb", 0), ["@@ -2,1 +1,0 @@", "-x"]);
         assert_eq!(of("", "x", 3), ["@@ -0,0 +1,1 @@", "+x"]);
+    }
+
+    /// The most memory this process has had, in MiB.
+    fn peak() -> u64 {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        let line = status.lines().find(|l| l.starts_with("VmHWM:")).unwrap();
+        let kib = line.split_whitespace().nth(1).unwrap();
+        kib.parse::<u64>().unwrap() / 1024
+    }
+
+    #[test]
+    fn unlike_texts_take_memory_for_their_lines_alone() {
+        let a: Vec<u32> = (0..4000).collect();
+        let b: Vec<u32> = (4000..8000).collect();
+        let before = peak();
+        assert_eq!(diff(&a, &b).len(), 8000);
+        // each round's frontier kept would be 488 MiB
+        assert!(peak() - before < 250, "{before} MiB, then {}", peak());
     }
 }

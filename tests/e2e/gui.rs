@@ -101,7 +101,7 @@ fn doctor() -> String {
 
 fn install() {
     let row = doctor();
-    assert!(row.contains("not installed: gd gui install"), "{row}");
+    assert!(row.contains("not installed: `gd gui install`"), "{row}");
     let dir = plugin();
     assert!(dir.starts_with(base()), "{}", dir.display());
     for f in ["gd.properties", "Module.manifest", "lib/gd.jar"] {
@@ -114,7 +114,7 @@ fn install() {
     let ours = std::fs::read_to_string(&properties).unwrap();
     std::fs::write(&properties, ours.replace("build=", "build=0")).unwrap();
     let row = doctor();
-    assert!(row.contains("is another gd's: gd gui install"), "{row}");
+    assert!(row.contains("is another gd's: `gd gui install`"), "{row}");
     std::fs::write(&properties, "name=gd\n").unwrap();
     let (_, err) = gd_err(&["gui", "install"]);
     assert!(err.contains("is not gd's"), "{err}");

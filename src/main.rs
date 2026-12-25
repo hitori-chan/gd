@@ -6,6 +6,7 @@ use gd::app::{App, Session};
 use gd::cli;
 use gd::cmds;
 use gd::error::{Error, exitcode};
+use gd::notes;
 
 fn main() {
     let cli = cli::parse();
@@ -36,12 +37,12 @@ fn run(cli: cli::Cli) -> i32 {
             let written = stdout
                 .write_all(out.as_bytes())
                 .and_then(|()| stdout.flush());
-            gd::notes::flush();
+            notes::flush();
             match written {
                 Ok(()) => exitcode::OK,
                 Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => exitcode::OK,
                 Err(e) => {
-                    error(&format!("write stdout: {e}"), &[]);
+                    notes::error(&format!("write stdout: {e}"), &[]);
                     exitcode::RUNTIME
                 }
             }
@@ -64,20 +65,9 @@ fn fail(app: Option<&App>, e: &anyhow::Error, default: i32) -> i32 {
             "in {d}, the workspace default (-d picks another program)"
         ));
     }
-    error(&format!("{e:#}"), &tips);
+    notes::error(&format!("{e:#}"), &tips);
     if gd::watch::interrupted() {
         return exitcode::INTERRUPTED;
     }
     ours.map_or(default, Error::exit_code)
-}
-
-/// `error: MSG`, then a `tip:` line for each way on, as clap prints its
-/// errors; colored where clap colors its own.
-fn error(msg: &str, tips: &[String]) {
-    let (err, tip) = (cli::STYLES.get_error(), cli::STYLES.get_valid());
-    let mut out = format!("{err}error:{err:#} {msg}\n");
-    for t in tips {
-        out.push_str(&format!("  {tip}tip:{tip:#} {t}\n"));
-    }
-    anstream::eprint!("{out}");
 }

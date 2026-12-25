@@ -9,7 +9,6 @@
 //! second connection (control commands answer while the lane works), so
 //! quick calls never draw anything.
 
-use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
@@ -19,6 +18,7 @@ use serde_json::{Value as Json, json};
 
 use crate::client::{BridgeClient, Sibling};
 use crate::error::exitcode::INTERRUPTED as INTERRUPTED_STATUS;
+use crate::notes::put;
 
 /// Set by a stop signal.
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
@@ -122,7 +122,7 @@ impl Drop for Watch {
             s.call = None;
         }
         if s.shown {
-            eprint!("\r\x1b[K");
+            put("\r\x1b[K");
             s.shown = false;
         }
     }
@@ -171,7 +171,6 @@ fn run() {
         if s.generation != generation || s.call.is_none() {
             continue; // that call ended meanwhile
         }
-        let mut err = std::io::stderr().lock();
         if cancel {
             cancelled = generation;
             let (Some((_, c)), Some(job)) = (conn.as_mut(), job) else {
@@ -181,16 +180,15 @@ fn run() {
             };
             // Over our own status line on a terminal; plain text elsewhere.
             let clear = if show { "\r\x1b[K" } else { "" };
-            let _ = writeln!(err, "{clear}[gd] cancelling job {} ({cmd})…", job.id);
+            put(&format!("{clear}[gd] cancelling job {} ({cmd})…\n", job.id));
             s.shown = false;
-            drop((err, s));
+            drop(s);
             let _ = c.call("cancel", json!({ "job_id": job.id }));
             CANCELLED.store(true, Ordering::SeqCst);
             continue;
         }
         let line = status_line(&cmd, job.as_ref(), since.elapsed());
-        let _ = write!(err, "\r\x1b[K{}", clip(&line, stderr_width()));
-        let _ = err.flush();
+        put(&format!("\r\x1b[K{}", clip(&line, stderr_width())));
         s.shown = true;
     }
 }

@@ -170,3 +170,18 @@ fn a_reply_comes_in_time_or_not() {
         "{r:?}"
     );
 }
+
+#[test]
+fn nobody_reading_stderr_ends_nothing() {
+    let p = Place::new();
+    p.file("ws/tool", "");
+    p.bridge("agx", &["tool"], |_| Say::Data(json!({"language": "x86"})));
+    let open = |stderr: std::io::PipeWriter| p.command(&["open", "tool"]).stderr(stderr).output();
+    let (read, write) = std::io::pipe().unwrap();
+    drop(read);
+    // a note, which is about the alias
+    let r = Said::of(open(write).unwrap());
+    assert_eq!((r.code, &*r.out), (Some(0), "opened tool: x86\n"));
+    let r = p.gd(&["ls", "-o", "ids", "--fields", "name"]);
+    assert_eq!(r.out, "kext\ntool\n", "{r:?}");
+}

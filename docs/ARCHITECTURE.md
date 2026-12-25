@@ -526,7 +526,7 @@ src/config/        settings: GD_<KEY>, .gd.local.toml, .gd.toml, config.toml; ke
 src/ghidra.rs      Ghidra and JDK discovery
 src/client.rs      the bridge client: calls, timeouts by command, reconnects
 src/watch.rs       the status line and Ctrl-C for a long call
-src/notes.rs       the `[gd]` notes on stderr
+src/notes.rs       stderr: the `[gd]` notes, errors and their tips
 src/error.rs       errors with their tips, and the exit codes
 src/transport.rs   endpoint file, connecting, a line out and a line back by a deadline
 src/wait.rs        deadlines, and waiting for a file descriptor

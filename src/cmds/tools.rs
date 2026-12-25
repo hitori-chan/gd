@@ -258,15 +258,11 @@ pub fn batch(app: &App, session: &mut Option<Session>, a: &BatchArgs) -> Result<
             }
             Err(e) => {
                 failed.push(i + 1);
-                // as main prints an error: the message, then its ways on
-                eprintln!("error: line {}: {e:#}", i + 1);
-                for t in e
+                let tips = e
                     .downcast_ref::<crate::error::Error>()
                     .map(crate::error::Error::hints)
-                    .unwrap_or_default()
-                {
-                    eprintln!("  tip: {t}");
-                }
+                    .unwrap_or_default();
+                crate::notes::error(&format!("line {}: {e:#}", i + 1), &tips);
                 if crate::watch::interrupted() || (!a.keep_going && n + 1 < lines.len()) {
                     stopped_at = Some(i + 1);
                     break;

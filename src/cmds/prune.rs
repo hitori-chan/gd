@@ -118,8 +118,7 @@ pub fn prune(app: &App, a: &PruneArgs, full: &Commands) -> Result<String> {
     }
     if asks {
         super::print(&list(&found)?);
-        eprint!("delete {}? [y/N] ", what(&found));
-        let _ = std::io::stderr().flush();
+        crate::notes::put(&format!("delete {}? [y/N] ", what(&found)));
         let mut answer = String::new();
         std::io::stdin().lock().read_line(&mut answer)?;
         if !matches!(answer.trim(), "y" | "Y" | "yes") {

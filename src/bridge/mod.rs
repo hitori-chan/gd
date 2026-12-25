@@ -26,6 +26,7 @@ use crate::client::BridgeClient;
 use crate::config::Config;
 use crate::error::{Code, Error};
 use crate::ghidra::{Ghidra, Jdk};
+use crate::notes::note;
 
 pub use crate::transport::EndpointFile;
 pub use compile::{ensure_compiled, hex_of, source_build_id};
@@ -168,20 +169,17 @@ pub fn ensure(
             Probe::Live(l) => return Ok(*l),
             Probe::Refused(e) => return Err(e.into()),
             Probe::Stale { reason, .. } => {
-                if !quiet {
-                    let why = if reason.contains("build") {
-                        "built from other sources"
-                    } else {
-                        reason.as_str()
-                    };
-                    eprintln!("[gd] {compile}restarting the bridge for {name} ({why})…");
-                }
+                let why = if reason.contains("build") {
+                    "built from other sources"
+                } else {
+                    reason.as_str()
+                };
+                let what = format!("{compile}restarting the bridge for {name} ({why})…");
+                note(quiet, &what);
                 stop(project_path, config, true)?;
             }
             Probe::Down => {
-                if !quiet {
-                    eprintln!("[gd] {compile}starting the bridge for {name}…");
-                }
+                note(quiet, &format!("{compile}starting the bridge for {name}…"));
             }
         }
         spawn(project_path, &ghidra, &jdk, &start, config)
@@ -388,17 +386,12 @@ pub fn stop(project_path: &Path, config: &Config, quiet: bool) -> Result<()> {
 pub fn stop_with(project_path: &Path, config: &Config, quiet: bool, save: bool) -> Result<()> {
     not_in_gui(project_path)?;
     let dir = state_dir(project_path)?;
-    let note = |msg: String| {
-        if !quiet {
-            eprintln!("[gd] {msg}");
-        }
-    };
     if let Some((bridge, ef)) = running(project_path, &dir)? {
         let pid = bridge.pid();
         let grace = config.shutdown_timeout();
         let answered = match &ef {
             Some(ef) => {
-                note(format!("stopping bridge pid {pid}…"));
+                note(quiet, &format!("stopping bridge pid {pid}…"));
                 // `shutdown` waits as long as saving takes: not on a bridge
                 // that answers nothing.
                 let answer = BridgeClient::connect(ef, PING).and_then(|mut c| {
@@ -417,13 +410,17 @@ pub fn stop_with(project_path: &Path, config: &Config, quiet: bool, save: bool) 
         };
         let gone = if answered {
             bridge.wait_gone(grace) || {
-                note(format!("bridge pid {pid} does not exit: killing it"));
+                note(
+                    quiet,
+                    &format!("bridge pid {pid} does not exit: killing it"),
+                );
                 bridge.kill()
             }
         } else if save {
-            note(format!(
-                "terminating bridge pid {pid}, which does not answer…"
-            ));
+            note(
+                quiet,
+                &format!("terminating bridge pid {pid}, which does not answer…"),
+            );
             bridge.terminate(grace)
         } else {
             bridge.kill()

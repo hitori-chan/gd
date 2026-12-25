@@ -241,7 +241,8 @@ impl BridgeClient {
             }
         };
         if self.verbose {
-            eprintln!("[gd] {cmd} {:.1} ms", started.elapsed().as_secs_f64() * 1e3);
+            let ms = started.elapsed().as_secs_f64() * 1e3;
+            crate::notes::note(false, &format!("{cmd} {ms:.1} ms"));
         }
         if resp.id != id && resp.id != 0 {
             self.poisoned = true;

@@ -67,16 +67,18 @@ impl Drop for Scratch {
     }
 }
 
-/// sha256 of the project's path, hex, first 16 chars. Its folder is
-/// resolved (`<dir>/<name>` itself is no file), so a project reached through
-/// a link has one bridge.
+/// sha256 of the project's path, hex, first 16 chars. Links in it are
+/// resolved, so a project reached through one has one bridge; of what isn't
+/// made yet (`<dir>/<name>` itself never is a file), those above it.
 pub fn project_hash(project_path: &Path) -> String {
-    let canonical = match (project_path.parent(), project_path.file_name()) {
-        (Some(dir), Some(name)) => dir
-            .canonicalize()
-            .map_or_else(|_| project_path.to_path_buf(), |d| d.join(name)),
-        _ => project_path.to_path_buf(),
-    };
+    let canonical = project_path
+        .ancestors()
+        .skip(1)
+        .find_map(|dir| {
+            let below = project_path.strip_prefix(dir).ok()?;
+            Some(dir.canonicalize().ok()?.join(below))
+        })
+        .unwrap_or_else(|| project_path.to_path_buf());
     let mut h = Sha256::new();
     h.update(canonical.to_string_lossy().as_bytes());
     let digest = h.finalize();
@@ -135,6 +137,11 @@ mod tests {
         std::fs::create_dir(&real).unwrap();
         std::os::unix::fs::symlink(&real, &link).unwrap();
         assert_eq!(project_hash(&real.join("p")), project_hash(&link.join("p")));
+        // the same before its folder is made as after
+        let first = project_hash(&link.join("projects/p"));
+        std::fs::create_dir(real.join("projects")).unwrap();
+        assert_eq!(project_hash(&link.join("projects/p")), first);
+        assert_eq!(project_hash(&real.join("projects/p")), first);
     }
 
     #[test]

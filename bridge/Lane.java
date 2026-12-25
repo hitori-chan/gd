@@ -136,10 +136,12 @@ public final class Lane {
                     + " jobs); retry shortly");
             }
         }
+        String dropped = "job " + job.id + " (" + cmd + ") cancelled before it started";
         try {
-            return ft.get();
+            JsonObject reply = ft.get();
+            return reply != null ? reply : Json.errResp(id, Err.Code.CANCELLED.wire, dropped);
         } catch (CancellationException e) {
-            return Json.errResp(id, Err.Code.CANCELLED.wire, "job " + job.id + " (" + cmd + ") cancelled before it started");
+            return Json.errResp(id, Err.Code.CANCELLED.wire, dropped);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return Json.errResp(id, Err.Code.INTERNAL.wire, "interrupted");

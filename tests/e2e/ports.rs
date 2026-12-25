@@ -1196,6 +1196,8 @@ fn patched_ways() {
             "fn noret 0x101122 --off",
             "patch rm 0x101122",
         ],
+        // right behind the call, of code that is none by then
+        &[ends, "patch bytes 0x10117d 0606", goes, "patch rm 0x10117d"],
         // in two cases of the switch, which Ghidra so doesn't find
         &[
             ends,

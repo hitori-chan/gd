@@ -392,7 +392,7 @@ public final class Rerouted {
     }
 
     /** No instruction is longer: x86's. */
-    private static final int LONGEST = 15;
+    static final int LONGEST = 15;
 
     /** No stub is longer. */
     private static final int STUB = 32;

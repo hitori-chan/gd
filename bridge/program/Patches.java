@@ -170,6 +170,18 @@ public final class Patches {
         return false;
     }
 
+    /** The `n` bytes from `a` on, or as many as its block has, before any
+     *  patch; null when none is there. */
+    public static byte[] before(Program p, Address a, int n) throws MemoryAccessException, NoValueException {
+        byte[] had = new byte[(int) Math.min(n, p.getMemory().getBlock(a).getEnd().subtract(a) + 1)];
+        boolean any = false;
+        for (int i = 0; i < had.length; i++) {
+            had[i] = original(p, a.add(i));
+            any |= had[i] != p.getMemory().getByte(a.add(i));
+        }
+        return any ? had : null;
+    }
+
     /** The byte that was at `a` before any patch: the file's, or what the
      *  loader made of it. */
     static byte original(Program p, Address a) throws MemoryAccessException, NoValueException {

@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 
 import bridge.program.Gaps;
 import bridge.program.Handlers;
+import bridge.program.Patches;
 import bridge.program.Prog;
 import bridge.program.Rewritten;
 import bridge.program.Unread;
@@ -283,11 +284,16 @@ public final class Returns {
         return false;
     }
 
-    /** What `a` is as code, read as such or not; null for none. */
+    /** What `a` is as code, read as such or not, or was before a patch made
+     *  it none; null for none. */
     private Instruction at(Address a) {
         Instruction in = p.getListing().getInstructionAt(a);
+        if (in != null) return in;
+        PseudoDisassembler dis = new PseudoDisassembler(p);
         try {
-            return in != null ? in : new PseudoDisassembler(p).disassemble(a);
+            in = dis.disassemble(a);
+            byte[] had = in == null ? Patches.before(p, a, Rerouted.LONGEST) : null;
+            return had == null ? in : dis.disassemble(a, had);
         } catch (Exception e) {
             return null;
         }

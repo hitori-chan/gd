@@ -128,8 +128,14 @@ fn unsaved_writes() {
 
     // --fresh replaces a program once the new one is there.
     std::fs::write(&keep, "not a binary").unwrap();
-    gd_err(&["open", "keep", "--fresh"]);
+    let (_, err) = gd_err(&["open", "keep", "--fresh"]);
     assert!(noted("keep", "before import"), "a failed --fresh");
+    let aside = std::fs::read_dir(base().join("state/gd/replaced"));
+    let aside = aside.into_iter().flatten().count();
+    assert!(
+        aside == 0 && !err.contains("keep held"),
+        "it holds all: {err}"
+    );
     assert_eq!(writes("keep"), 1, "the undo history after a failed --fresh");
     std::fs::copy(&hello, &keep).unwrap();
     gd_ok(&["open", "keep", "--fresh", "--no-analyze"]);

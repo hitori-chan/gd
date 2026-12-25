@@ -19,6 +19,8 @@ import ghidra.program.model.address.AddressOutOfBoundsException;
 import ghidra.program.model.address.AddressOverflowException;
 import ghidra.program.model.address.AddressSpace;
 import ghidra.program.model.data.ArrayDataType;
+import ghidra.program.model.data.BuiltInDataTypeManager;
+import ghidra.program.model.data.CategoryPath;
 import ghidra.program.model.data.PointerDataType;
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.DataTypeManager;
@@ -482,15 +484,16 @@ public final class Resolve {
     }
 
     /** A type by name or C type string: an exact program type ("/a/b" path or
-     *  bare name), else Ghidra's own parser over the program + built-in types
-     *  ("uint", "unsigned long", "char *", "uint[8]", "qa_point *"). */
+     *  bare name; one that isn't C's in backquotes: Quoted), else Ghidra's own
+     *  parser over the program + built-in types ("uint", "unsigned long",
+     *  "char *", "uint[8]", "qa_point *"), of the size it has here. */
     public static DataType dataType(Program p, String name) {
         if (name == null || name.isBlank()) return null;
         DataType dt = programType(p, name);
-        if (dt != null || name.startsWith("/")) return dt;
+        if (dt != null || name.startsWith("/") || Quoted.type(name) != null) return dt;
         DataTypeManager dtm = p.getDataTypeManager();
         try {
-            return new DataTypeParser(dtm, dtm, null, DataTypeParser.AllowedDataTypes.ALL).parse(plainC(name));
+            return new DataTypeParser(dtm, dtm, null, DataTypeParser.AllowedDataTypes.ALL).parse(plainC(name)).clone(dtm);
         } catch (Exception e) {
             return null;
         }
@@ -501,7 +504,14 @@ public final class Resolve {
     static DataType programType(Program p, String name) {
         DataTypeManager dtm = p.getDataTypeManager();
         if (name.startsWith("/")) return atPath(dtm, name.trim());
-        String t = plainC(name);
+        String[] q = Quoted.type(name);
+        if (q == null) return byName(dtm, plainC(name));
+        DataType dt = q[0].startsWith("/") ? inPlace(dtm, q[0]) : byName(dtm, q[0]);
+        return dt == null ? null : behind(dtm, dt, q[1]);
+    }
+
+    /** At the top, or anywhere. */
+    private static DataType byName(DataTypeManager dtm, String t) {
         DataType dt = dtm.getDataType(t.startsWith("/") ? t : "/" + t);
         if (dt != null) return dt;
         List<DataType> found = new ArrayList<>();
@@ -522,7 +532,8 @@ public final class Resolve {
 
     /** `Foo` of `struct Foo *[4]`. */
     private static String bare(String t) {
-        return plainC(t).replaceAll("(?:\\s*(?:\\*\\d*|\\[\\d*\\]))+$", "");
+        String[] q = Quoted.type(t);
+        return q != null ? q[0] : plainC(t).replaceAll("(?:\\s*(?:\\*\\d*|\\[\\d*\\]))+$", "");
     }
 
     private static final Pattern PATH_TYPE = Pattern.compile("(/.*?[^\\s*\\[\\]])\\s*((?:\\*\\d*|\\[\\d+\\]|\\s)*)");
@@ -530,12 +541,33 @@ public final class Resolve {
 
     /** `/Demangler/IOService *[4]`: a path, and what C puts after a type. */
     private static DataType atPath(DataTypeManager dtm, String s) {
-        DataType dt = dtm.getDataType(s);
+        DataType dt = inPlace(dtm, s);
         java.util.regex.Matcher m = PATH_TYPE.matcher(s);
         if (dt != null || !m.matches()) return dt;
-        dt = dtm.getDataType(m.group(1));
-        java.util.regex.Matcher w = POINTER_OR_DIMS.matcher(m.group(2));
-        while (dt != null && w.find()) {
+        dt = inPlace(dtm, m.group(1));
+        return dt == null ? null : behind(dtm, dt, m.group(2));
+    }
+
+    /** The type of that path, or Ghidra's own (`/string`). A slash in a name
+     *  (Go's) has a backslash before it; without, Ghidra finds most. */
+    private static DataType inPlace(DataTypeManager dtm, String path) {
+        DataType dt = null;
+        try {
+            CategoryPath at = new CategoryPath(path);
+            if (!at.isRoot()) dt = dtm.getDataType(at.getParent(), at.getName());
+        } catch (IllegalArgumentException e) {
+            return null; // `/a//b`
+        }
+        if (dt == null) dt = dtm.getDataType(path);
+        if (dt != null || path.lastIndexOf('/') > 0) return dt;
+        DataType own = BuiltInDataTypeManager.getDataTypeManager().getDataType(path);
+        return own == null ? null : own.clone(dtm);
+    }
+
+    /** `dt` with the pointers and dimensions of `s` behind it. */
+    private static DataType behind(DataTypeManager dtm, DataType dt, String s) {
+        java.util.regex.Matcher w = POINTER_OR_DIMS.matcher(s);
+        while (w.find()) {
             if (w.group(2) == null) {
                 dt = w.group(1).isEmpty() ? dtm.getPointer(dt) : new PointerDataType(dt, Integer.parseInt(w.group(1)) / 8, dtm);
                 continue;
@@ -588,7 +620,7 @@ public final class Resolve {
         DataType dt = dataType(p, name);
         if (dt instanceof Structure s) return s;
         if (dt != null) throw Err.badArgs("not a structure: " + name);
-        List<String> like = typesLike(p, plainC(name), Suggest.MAX);
+        List<String> like = typesLike(p, bare(name), Suggest.MAX);
         throw Err.notFound("type not found: " + name)
             .hint(like.isEmpty() ? "`gd type create 'struct " + plainC(name) + ";'` makes an empty one" : Suggest.hint(like));
     }

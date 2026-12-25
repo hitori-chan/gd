@@ -185,7 +185,7 @@ public final class Baseline {
     }
 
     private static String text(Function f) {
-        return TypeC.prototype(f.getSignature(true), f.getName());
+        return TypeC.prototype(f);
     }
 
     private static boolean kept(Program p, String map, Address at, String value) {

@@ -18,6 +18,7 @@ reported and the rest still run. The source of each fixture in
 | `workspace` | `aliases_and_settings` | | `.gd.toml` found from a subdirectory, `use`, `ls`, `rm`, aliases |
 | | `a_file_changes` | a copy of `hello` | two `open`s of one file at once: one program; the file written again, the same and changed: the note, and `--fresh` |
 | | `dot_paths` | | a project path with a part starting with `.` refused before any JVM |
+| | `from_elsewhere` | a repository whose settings name a program | `open` and `use` run none of it |
 | | `fail_fast` | | a bad filter, a missing project or workspace: errors with no JVM started |
 | | `prune` | copies of `hello` in a `projects_dir` of their own | `gd prune`: nothing without `--yes` and a terminal, kept what is open, holds work or isn't listed, a project left empty gone but not one with an archive of types, the log; which commands count as a use |
 | `read` | `queries` | `hello`, `versions.so` | `fn`, `sym` (imports, exports), `str`, `xref`; list options, `--fields`, filters on fields rows leave out |
@@ -86,6 +87,7 @@ reported and the rest still run. The source of each fixture in
 | | `prefixed` | `prefixed.o` (prefixed.s) | Linux's `__pfx_f` and `__cfi_f`, the room before `f`: labels; a `.quad key - .` |
 | | `btf` | `btf_module.o`, `btf_outside.o`, `btf_plain.o`, `btf_kernel.btf`, `btf_vmlinux.o`, `btf_big.o`, `btf_i386.o`, `btf_bpf.o` (btf.c) | a module's types and prototypes with its kernel, another one, and none; one built outside the kernel's tree, and one without BTF; functions in assembly; `container_of`; types in themselves; bit fields on a big-endian processor; an eBPF program's, its helpers and what it calls of its kernel; none of them in an export; a compressed module |
 | `golang` | `tables` | `goclient` (stripped arm64 Mach-O, Go 1.27) | the tables of a Go newer than Ghidra knows: names, types, fields' tags; none of it in `export` |
+| | `types` | `goclient` | every type as `export` writes it, read into an empty program (`types/There.java`): the same type |
 | | `prototypes` | `goclient` | parameters from the stack check, from the trace record, none |
 | | `reads_as_source` | `goclient` | the C: arguments, the stack over calls, calls that never return; a caller's `loc` |
 | | `whole` | `goclient` | calls of the scheduler, which come back: `mcall` never returns by its own code; no function made of a part of one |

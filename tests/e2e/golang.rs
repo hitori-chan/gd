@@ -11,12 +11,26 @@ fn golang() {
         &[],
         phases![
             tables,
+            types,
             prototypes,
             reads_as_source,
             whole,
             resumed,
             every_processor
         ],
+    );
+}
+
+/// What `export` would write of each type makes the same one in a program
+/// without it: names with spaces, braces and slashes, arrays of no length,
+/// structures with nothing in them.
+fn types() {
+    let code = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/e2e/types/There.java");
+    let out = gd_ok(&["java", "-F", code, "-o", "json"]);
+    let d = json_obj("types", &out);
+    assert!(
+        d["types"].as_u64() > Some(700) && d.get("wrong").is_none(),
+        "{d}"
     );
 }
 

@@ -52,8 +52,8 @@ public final class Annotations {
     private final LongPredicate byHand;
     private final AddressSet base;
     private final JsonArray rows = new JsonArray();
-    /** The types set by hand, each after those it holds. */
-    private final Set<DataType> types = new LinkedHashSet<>();
+    /** Set by hand. */
+    private final Set<DataType> types = new HashSet<>();
 
     private Annotations(Req r) {
         this.r = r;
@@ -136,38 +136,8 @@ public final class Annotations {
                 || dt instanceof FunctionDefinition;
             if (named && byHand.test(dt.getLastChangeTime()) && !dt.getCategoryPath().getPath().startsWith("/ELF")) found.add(dt);
         }
-        found.sort(Comparator.comparing(DataType::getPathName));
-        Set<DataType> all = new HashSet<>(found), open = new HashSet<>();
-        for (DataType dt : found) place(dt, all, open);
-        // A pointer to a structure needs it declared.
-        for (DataType dt : types) if (dt instanceof Composite c) add("type", "create", TypeC.declaration(c));
-        for (DataType dt : types) {
-            r.checkCancelled();
-            add("type", "create", TypeC.definition(dt));
-        }
-    }
-
-    /** `dt` after the types of `all` it holds by value. */
-    private void place(DataType dt, Set<DataType> all, Set<DataType> open) {
-        dt = TypeC.base(dt);
-        if (!all.contains(dt) || types.contains(dt) || !open.add(dt)) return;
-        List<DataType> held = new ArrayList<>();
-        if (dt instanceof Composite c) {
-            for (DataTypeComponent m : c.getDefinedComponents()) held.add(m.getDataType());
-        } else if (dt instanceof TypeDef t) {
-            held.add(t.getDataType());
-        } else if (dt instanceof FunctionDefinition f) {
-            held.add(f.getReturnType());
-            for (ParameterDefinition a : f.getArguments()) held.add(a.getDataType());
-        }
-        for (DataType h : held) {
-            DataType b = TypeC.base(h);
-            // a structure behind a pointer is only declared before; an enum,
-            // a typedef or a function's type has no declaration
-            boolean pointer = TypeC.pointer(h);
-            if (!pointer || !(b instanceof Composite)) place(b, all, open);
-        }
-        types.add(dt);
+        types.addAll(found);
+        for (String c : TypeC.definitions(found)) add("type", "create", c);
     }
 
     // ── what is set at addresses ───────────────────────────────────────────
@@ -185,7 +155,7 @@ public final class Annotations {
         for (Function f : Baseline.functions(p)) {
             r.checkCancelled();
             if (f.getSignatureSource() == SourceType.USER_DEFINED && !Baseline.own(f)) {
-                add("type", "apply", target(f), TypeC.prototype(f.getSignature(true), f.getName()));
+                add("type", "apply", target(f), TypeC.prototype(f));
             }
         }
     }

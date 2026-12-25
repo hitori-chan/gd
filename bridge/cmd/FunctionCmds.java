@@ -16,6 +16,7 @@ import bridge.code.Declared;
 import bridge.program.Gaps;
 import bridge.program.Names;
 import bridge.program.Prog;
+import bridge.program.Quoted;
 import bridge.program.Resolve;
 import bridge.program.Variadics;
 import bridge.program.Unread;
@@ -233,9 +234,11 @@ public final class FunctionCmds {
         Function f = r.functionExact("target");
         FunctionDefinitionDataType def;
         FunctionSignatureParser parser = new FunctionSignatureParser(p.getDataTypeManager(), null);
-        Matcher says = NORETURN.matcher(Resolve.plainC(sig));
+        Quoted quoted = new Quoted();
+        String text = Resolve.plainC(quoted.hide(sig));
+        Matcher says = NORETURN.matcher(text);
         boolean never = says.find();
-        String c = never ? says.replaceAll(" ").replaceAll("\\s+", " ").trim() : Resolve.plainC(sig);
+        String c = never ? says.replaceAll(" ").replaceAll("\\s+", " ").trim() : text;
         // A calling convention before the parameters (`int __stdcall
         // f(int n)`): the parser reads none. `syscall(` is a function's name.
         String conv = null;
@@ -249,9 +252,14 @@ public final class FunctionCmds {
             }
         }
         try {
-            // One naming a type by its path, which Ghidra's parser can't read.
-            FunctionDefinitionDataType own = c.matches("(?s).*(?:^|[\\s(,])/.*") ? new TypeC(p).function(c) : null;
-            def = own != null ? own : parser.parse(f.getSignature(), c);
+            // A type by its path, or a name in backquotes: Ghidra's parser
+            // can read neither.
+            String all = quoted.shown(c);
+            boolean own = !all.equals(c) || c.matches("(?s).*(?:^|[\\s(,])/.*");
+            FunctionDefinitionDataType d = own ? new TypeC(p).function(all) : null;
+            def = d != null ? d : parser.parse(f.getSignature(), all);
+        } catch (Err e) {
+            throw e;
         } catch (Exception e) {
             // A prototype without the name: `int (char *s)`.
             int paren = c.indexOf('(');

@@ -1,8 +1,8 @@
 //! The workspace: `.gd.toml`, found in the current directory or a parent,
 //! and `.gd.local.toml` beside it, read on top of it. Beside settings they
-//! name the workspace's Ghidra project, and their `[db]` table maps aliases to the binaries imported as programs (paths
-//! relative to the file; the program is named after its alias), or to the
-//! part of one opened by itself:
+//! name the workspace's Ghidra project, and their `[db]` table maps aliases
+//! to the binaries imported as programs (paths relative to the file; the
+//! program is named after its alias), or to the part of one opened by itself:
 //!
 //! ```toml
 //! project = "agx"
@@ -20,9 +20,9 @@
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use crate::error::{Code, Error, Result};
+use crate::git;
 
 pub const FILE: &str = ".gd.toml";
 /// One's own part of it, beside `.gd.toml`: the same keys, read on top.
@@ -158,34 +158,6 @@ pub fn files(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// git tracks `file` (false without git, or outside a repository).
-fn tracked(file: &Path) -> bool {
-    git(file, &["ls-files", "--error-unmatch", "--"])
-}
-
-/// git ignores `file` (false without git, or outside a repository).
-#[must_use]
-pub fn ignored(file: &Path) -> bool {
-    git(file, &["check-ignore", "-q", "--"])
-}
-
-/// `git -C DIR ARGS NAME` succeeded, for `file` as DIR/NAME.
-fn git(file: &Path, args: &[&str]) -> bool {
-    let (Some(dir), Some(name)) = (file.parent(), file.file_name()) else {
-        return false;
-    };
-    Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .arg(name)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
-}
-
 fn shared(dir: &Path) -> bool {
     std::fs::metadata(dir).is_ok_and(|m| m.permissions().mode() & 0o002 != 0)
 }
@@ -242,7 +214,7 @@ impl Workspace {
     pub fn alias_file(&self, cwd: &Path) -> PathBuf {
         let dir = self.dir.as_deref().unwrap_or(cwd);
         let (shared, local) = (dir.join(FILE), dir.join(LOCAL));
-        if local.is_file() || shared.is_file() && tracked(&shared) {
+        if local.is_file() || shared.is_file() && git::tracks(&shared) {
             local
         } else {
             shared
@@ -540,8 +512,8 @@ mod tests {
             let ws = Workspace::load(find(d.path()).as_deref()).unwrap();
             ws.alias_file(d.path())
         };
-        let git = |args: &[&str]| {
-            let git = Command::new("git")
+        let run = |args: &[&str]| {
+            let git = std::process::Command::new("git")
                 .arg("-C")
                 .arg(d.path())
                 .args(args)
@@ -549,15 +521,15 @@ mod tests {
             assert!(git.unwrap().status.success(), "git {args:?}");
         };
         assert_eq!(to(), shared, "none yet");
-        git(&["init", "-q"]);
+        run(&["init", "-q"]);
         std::fs::write(&shared, "").unwrap();
         assert_eq!(to(), shared, "not tracked");
-        git(&["add", FILE]);
+        run(&["add", FILE]);
         assert_eq!(to(), local, "tracked");
-        assert!(!ignored(&local));
+        assert!(!git::ignored(&local, None));
         std::fs::write(d.path().join(".gitignore"), format!("{LOCAL}\n")).unwrap();
-        assert!(ignored(&local));
-        git(&["rm", "-q", "--cached", FILE]);
+        assert!(git::ignored(&local, None));
+        run(&["rm", "-q", "--cached", FILE]);
         std::fs::write(&local, "").unwrap();
         assert_eq!(to(), local, "it exists");
     }

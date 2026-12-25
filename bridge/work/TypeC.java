@@ -6,23 +6,28 @@ import java.util.regex.Pattern;
 
 import bridge.Err;
 import bridge.program.Bytes;
+import bridge.program.Quoted;
 import bridge.program.Resolve;
 
 import ghidra.program.model.data.*;
 import ghidra.program.model.data.Enum;
 import ghidra.program.model.lang.CompilerSpec;
+import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.FunctionSignature;
 import ghidra.program.model.listing.Program;
 import ghidra.util.InvalidNameException;
+import ghidra.util.exception.DuplicateNameException;
 import ghidra.util.exception.InvalidInputException;
 
 /** Types as C that says all of them, for `type create` to make the same
  *  type of in another program. `__fixed(SIZE)` and `__at(OFFSET)`, IDA's,
- *  give what C leaves to the compiler, and a type outside the root category
- *  goes by its path (`/Demangler/IOService *`). */
+ *  give what C leaves to the compiler; a type outside the root category
+ *  goes by its path (`/Demangler/IOService *`), and a name that isn't C's
+ *  is in backquotes (Quoted). */
 public final class TypeC {
     private final Program p;
     private final DataTypeManager dtm;
+    private final Quoted quoted = new Quoted();
 
     public TypeC(Program p) {
         this.p = p;
@@ -42,9 +47,45 @@ public final class TypeC {
     }
 
     /** `t` holds its base behind a pointer, not in itself. */
-    static boolean pointer(DataType t) {
+    private static boolean pointer(DataType t) {
         while (t instanceof Array a) t = a.getDataType();
         return t instanceof Pointer;
+    }
+
+    /** What makes `types` in a program without them, one after another: a
+     *  pointer to a structure needs it declared, all else what it names. */
+    public static List<String> definitions(Collection<DataType> types) {
+        List<DataType> sorted = new ArrayList<>(types);
+        sorted.sort(Comparator.comparing(DataType::getPathName));
+        Set<DataType> all = new HashSet<>(types), open = new HashSet<>(), placed = new LinkedHashSet<>();
+        for (DataType dt : sorted) place(dt, all, open, placed);
+        List<String> out = new ArrayList<>();
+        for (DataType dt : placed) if (dt instanceof Composite c) out.add(declaration(c));
+        for (DataType dt : placed) if (!(dt instanceof Composite c && c.isNotYetDefined())) out.add(definition(dt));
+        return out;
+    }
+
+    /** `dt` after the types of `all` it holds by value. */
+    private static void place(DataType dt, Set<DataType> all, Set<DataType> open, Set<DataType> placed) {
+        dt = base(dt);
+        if (!all.contains(dt) || placed.contains(dt) || !open.add(dt)) return;
+        List<DataType> held = new ArrayList<>();
+        if (dt instanceof Composite c) {
+            for (DataTypeComponent m : c.getDefinedComponents()) held.add(m.getDataType());
+        } else if (dt instanceof TypeDef t) {
+            held.add(t.getDataType());
+        } else if (dt instanceof FunctionDefinition f) {
+            held.add(f.getReturnType());
+            for (ParameterDefinition a : f.getArguments()) held.add(a.getDataType());
+        }
+        for (DataType h : held) {
+            DataType b = base(h);
+            // a structure behind a pointer is only declared before; an enum,
+            // a typedef or a function's type has no declaration
+            boolean pointer = pointer(h);
+            if (!pointer || !(b instanceof Composite)) place(b, all, open, placed);
+        }
+        placed.add(dt);
     }
 
     /** `t` as a command names it: `uint`, `Drv *`, `/Demangler/IOService *[4]`. */
@@ -61,19 +102,30 @@ public final class TypeC {
     }
 
     private static String path(DataType t) {
-        return t instanceof BuiltInDataType || t.getCategoryPath().isRoot() ? t.getName() : t.getPathName();
+        String name = t.getName();
+        if (t.getCategoryPath().isRoot() && name.indexOf('/') < 0 && !(t instanceof BuiltInDataType && shared(t))) return Quoted.quote(name);
+        return Quoted.quote(new CategoryPath(t.getCategoryPath(), name).getPath());
+    }
+
+    /** The program has another type of that name (Go's `string`), which the
+     *  name alone would lead to in a program that has no use of this one. */
+    private static boolean shared(DataType t) {
+        if (t.getDataTypeManager() == null) return false;
+        List<DataType> named = new ArrayList<>();
+        t.getDataTypeManager().findDataTypes(t.getName(), named);
+        return named.stream().anyMatch(o -> !(o instanceof BuiltInDataType));
     }
 
     /** `struct __fixed(0x88) Drv;`: one of that size, unless there is one. */
-    static String declaration(Composite c) {
+    private static String declaration(Composite c) {
         return head(c) + ";";
     }
 
     private static String head(Composite c) {
-        return (c instanceof Union ? "union" : "struct") + " __fixed(" + Bytes.hex(c.isNotYetDefined() ? 0 : c.getLength()) + ") " + path(c);
+        return (c instanceof Union ? "union" : "struct") + " __fixed(" + Bytes.hex(c.isZeroLength() ? 0 : c.getLength()) + ") " + path(c);
     }
 
-    static String definition(DataType dt) {
+    public static String definition(DataType dt) {
         StringBuilder b = new StringBuilder();
         switch (dt) {
             case Composite c -> {
@@ -85,10 +137,12 @@ public final class TypeC {
                     b.append(' ');
                     if (c instanceof Structure) {
                         b.append("__at(").append(Bytes.hex(m.getOffset()));
-                        if (bits != null) b.append(", ").append(m.getLength()).append(", ").append(bits.getBitOffset());
+                        // a string's length is the member's, not its type's
+                        if (bits != null || m.getLength() != 0 && m.getLength() != t.getLength()) b.append(", ").append(m.getLength());
+                        if (bits != null) b.append(", ").append(bits.getBitOffset());
                         b.append(") ");
                     }
-                    b.append(declare(bits != null ? bits.getBaseDataType() : t, name));
+                    b.append(declare(bits != null ? bits.getBaseDataType() : t, Quoted.quote(name)));
                     if (bits != null) b.append(" : ").append(bits.getDeclaredBitSize());
                     b.append(';');
                 }
@@ -98,7 +152,7 @@ public final class TypeC {
                 b.append("enum __fixed(").append(e.getLength()).append(") ").append(path(e)).append(" {");
                 String sep = " ";
                 for (String n : e.getNames()) {
-                    b.append(sep).append(n).append(" = ").append(Bytes.hex(e.getValue(n)));
+                    b.append(sep).append(Quoted.quote(n)).append(" = ").append(Bytes.hex(e.getValue(n)));
                     sep = ", ";
                 }
                 b.append(" };");
@@ -117,6 +171,11 @@ public final class TypeC {
         return w + (w.endsWith("*") ? "" : " ") + name + dims;
     }
 
+    /** `f`'s, with its name. */
+    static String prototype(Function f) {
+        return prototype(f.getSignature(true), Quoted.quote(f.getName()));
+    }
+
     /** `int __stdcall NAME(char *s, ...)`. */
     static String prototype(FunctionSignature f, String name) {
         StringBuilder b = new StringBuilder(word(f.getReturnType())).append(' ');
@@ -126,7 +185,7 @@ public final class TypeC {
         String sep = "";
         for (ParameterDefinition a : f.getArguments()) {
             String n = a.getName();
-            b.append(sep).append(n == null || n.isEmpty() ? word(a.getDataType()) : declare(a.getDataType(), n));
+            b.append(sep).append(n == null || n.isEmpty() ? word(a.getDataType()) : declare(a.getDataType(), Quoted.quote(n)));
             sep = ", ";
         }
         if (f.hasVarArgs()) b.append(sep).append("...");
@@ -137,17 +196,18 @@ public final class TypeC {
     // ── reading ────────────────────────────────────────────────────────────
 
     private static final Pattern FIXED = Pattern.compile("(struct|union|enum)\\s+__fixed\\(\\s*(\\w+)\\s*\\)\\s*([^{;]+?)\\s*(?:\\{(.*)\\}\\s*)?;?", Pattern.DOTALL);
-    private static final Pattern AT = Pattern.compile("__at\\(\\s*(\\w+)\\s*(?:,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*)?\\)\\s*(.*)", Pattern.DOTALL);
+    private static final Pattern AT = Pattern.compile("__at\\(\\s*(\\w+)\\s*(?:,\\s*(\\d+)\\s*(?:,\\s*(\\d+)\\s*)?)?\\)\\s*(.*)", Pattern.DOTALL);
     private static final Pattern NAMED = Pattern.compile("(.*[\\s*])([^\\s*\\[\\]]+)\\s*((?:\\[\\d+\\])*)", Pattern.DOTALL);
 
     /** The type `def` makes, stored (in a transaction); null when it is C
      *  for Ghidra's own parser. */
-    public DataType create(String def) throws Exception {
+    public DataType create(String c) throws Exception {
+        String def = quoted.hide(c);
         Matcher m = FIXED.matcher(def);
         if (m.matches()) {
             int size = number(m.group(2), def);
             String body = m.group(4);
-            CategoryPath at = place(m.group(3));
+            CategoryPath at = place(quoted.name(m.group(3)));
             if (m.group(1).equals("enum")) {
                 if (body == null) throw Err.badArgs("an enum has its values: enum __fixed(4) NAME { A = 0, … }");
                 return enumeration(at, size, body);
@@ -155,19 +215,32 @@ public final class TypeC {
             return composite(at, m.group(1).equals("union"), size, body);
         }
         if (def.contains("__fixed")) {
-            throw Err.badArgs("cannot read: " + def).hint("one at a time: struct __fixed(0x20) NAME { __at(0x8) int n; };");
+            throw Err.badArgs("cannot read: " + c).hint("one at a time: struct __fixed(0x20) NAME { __at(0x8) int n; };");
         }
         String t = def.replaceFirst(";\\s*$", "");
         if (!t.startsWith("typedef ") || t.contains("{") || t.contains("(*")) return null;
         t = t.substring(8).trim();
         if (t.contains("(")) {
-            FunctionDefinitionDataType f = function(t);
-            return f == null ? null : dtm.addDataType(f, DataTypeConflictHandler.REPLACE_HANDLER);
+            FunctionDefinitionDataType f = prototype(t);
+            return f == null ? null : store(f);
         }
         Declared d = declared(t);
-        if (d == null || d.type == null) return null;
+        if (d == null || !known(d)) return null;
         CategoryPath at = place(d.name);
-        return dtm.addDataType(new TypedefDataType(at.getParent(), at.getName(), d.type, dtm), DataTypeConflictHandler.REPLACE_HANDLER);
+        return store(new TypedefDataType(at.getParent(), at.getName(), d.type, dtm));
+    }
+
+    /** `made` in the program, in the place of one of its name. Ghidra calls
+     *  a second type of a name `Foo.conflict`, and takes one for the other
+     *  as a type comes: this one comes by another name. */
+    private DataType store(DataType made) throws InvalidNameException, DuplicateNameException, DataTypeDependencyException {
+        String name = made.getName();
+        DataType old = dtm.getDataType(made.getCategoryPath(), name);
+        made.setName(dtm.getUniqueName(made.getCategoryPath(), "gd"));
+        DataType now = dtm.addDataType(made, DataTypeConflictHandler.REPLACE_HANDLER);
+        if (old != null) dtm.replaceDataType(old, now, false);
+        now.setName(name);
+        return now;
     }
 
     /** Where a type goes: its category and its name. */
@@ -175,27 +248,28 @@ public final class TypeC {
         return name.startsWith("/") ? new CategoryPath(name) : new CategoryPath(CategoryPath.ROOT, name);
     }
 
-    private static int number(String s, String in) {
+    private int number(String s, String in) {
         try {
             return Integer.decode(s);
         } catch (NumberFormatException e) {
-            throw Err.badArgs("not a number: " + s + " in " + in);
+            throw Err.badArgs("not a number: " + s + " in " + quoted.shown(in));
         }
     }
 
-    private DataType enumeration(CategoryPath at, int size, String body) {
+    private DataType enumeration(CategoryPath at, int size, String body) throws Exception {
         EnumDataType e = new EnumDataType(at.getParent(), at.getName(), size, dtm);
+        Enum old = dtm.getDataType(new DataTypePath(at.getParent(), at.getName())) instanceof Enum o ? o : null;
         for (String v : body.split(",")) {
             if (v.isBlank()) continue;
             String[] nv = v.split("=");
             try {
-                String n = nv[1].trim();
-                e.add(nv[0].trim(), n.startsWith("0x") ? Long.parseUnsignedLong(n.substring(2), 16) : Long.parseLong(n));
+                String name = quoted.name(nv[0].trim()), n = nv[1].trim();
+                e.add(name, n.startsWith("0x") ? Long.parseUnsignedLong(n.substring(2), 16) : Long.parseLong(n), old == null ? null : old.getComment(name));
             } catch (RuntimeException x) {
-                throw Err.badArgs("not NAME = VALUE in " + size + " bytes: " + v.trim());
+                throw Err.badArgs("not NAME = VALUE in " + size + " bytes: " + quoted.shown(v.trim()));
             }
         }
-        return dtm.addDataType(e, DataTypeConflictHandler.REPLACE_HANDLER);
+        return store(e);
     }
 
     private DataType composite(CategoryPath at, boolean union, int size, String body) throws Exception {
@@ -206,11 +280,18 @@ public final class TypeC {
         // Filled where it is: what holds it or points at it stays with it,
         // and it can point at itself.
         Composite c = old instanceof Composite o && (o instanceof Union) == union ? o
-            : (Composite) dtm.addDataType(made, DataTypeConflictHandler.REPLACE_HANDLER);
+            : (Composite) store(made);
         if (body == null) return c;
+        // the comments of its members, which C has no place for, stay
+        Map<String, String> said = new HashMap<>();
+        for (DataTypeComponent m : c.getDefinedComponents()) {
+            if (m.getComment() != null) said.put(where(m), m.getComment());
+        }
         if (c instanceof Structure s) {
             s.deleteAll();
-            s.setPackingEnabled(false);
+            // one without a member and a size is else only declared, and
+            // takes a byte in what holds it
+            s.setPackingEnabled(size == 0 && body.isBlank());
             if (size > 0) s.setLength(size);
         } else {
             for (int i = c.getNumComponents(); i-- > 0; ) c.delete(i);
@@ -224,7 +305,7 @@ public final class TypeC {
             String decl = placed ? a.group(4) : member;
             int colon = decl.lastIndexOf(" : ");
             Declared d = declared(colon < 0 ? decl : decl.substring(0, colon));
-            if (d == null) throw Err.badArgs("a member needs a type and a name: " + member);
+            if (d == null) throw Err.badArgs("a member needs a type and a name: " + quoted.shown(member));
             if (d.type == null) throw Err.notFound("type not found: " + d.typeText + " (member " + d.name + ")");
             if (!(c instanceof Structure s)) {
                 if (colon < 0) c.add(d.type, d.name, null);
@@ -232,35 +313,57 @@ public final class TypeC {
                 continue;
             }
             int off = placed ? number(a.group(1), member) : next;
-            int len = d.type.getLength();
-            if (placed && a.group(2) != null && colon > 0) {
+            int len = DataTypeComponent.usesZeroLengthComponent(d.type) ? 0 : placed && a.group(2) != null ? number(a.group(2), member) : d.type.getLength();
+            if (placed && a.group(3) != null && colon > 0) {
                 s.insertBitFieldAt(off, number(a.group(2), member), number(a.group(3), member), d.type,
                     number(decl.substring(colon + 3).trim(), member), d.name, null);
                 continue;
             }
-            if (colon >= 0) throw Err.badArgs("a bit field needs its place, __at(OFFSET, BYTES, BIT): " + member);
+            if (colon >= 0) throw Err.badArgs("a bit field needs its place, __at(OFFSET, BYTES, BIT): " + quoted.shown(member));
             if (len < 0 || off + len > size) {
-                throw Err.badArgs(d.name + " ends past the structure's " + Bytes.hex(size) + " bytes: " + member);
+                throw Err.badArgs(d.name + " ends past the structure's " + Bytes.hex(size) + " bytes: " + quoted.shown(member));
             }
             if (len == 0) s.insertAtOffset(off, d.type, 0, d.name, null);
             else s.replaceAtOffset(off, d.type, len, d.name, null);
             next = off + len;
         }
+        for (DataTypeComponent m : c.getDefinedComponents()) {
+            String s = said.get(where(m));
+            if (s != null) m.setComment(s);
+        }
         return c;
+    }
+
+    /** A member's place in its structure; in a union, all of whose members
+     *  are at one, its name. */
+    private static String where(DataTypeComponent m) {
+        if (m.getParent() instanceof Union) return m.getFieldName();
+        return m.getOffset() + (m.getDataType() instanceof BitFieldDataType b ? ":" + b.getBitOffset() : "");
     }
 
     /** `TYPE NAME[DIMS]`: the name, and the type (null: none of its name). */
     private record Declared(DataType type, String typeText, String name) {}
 
+    /** `d` has a type; one that Ghidra's own parser can't read either is an
+     *  error. */
+    private static boolean known(Declared d) {
+        if (d.type == null && (d.typeText.contains("`") || d.typeText.contains("/"))) throw Err.notFound("type not found: " + d.typeText);
+        return d.type != null;
+    }
+
     private Declared declared(String s) {
         Matcher m = NAMED.matcher(s.trim());
         if (!m.matches()) return null;
-        String text = m.group(1).trim() + m.group(3);
-        return new Declared(Resolve.dataType(p, text), text, m.group(2));
+        String text = quoted.shown(m.group(1).trim() + m.group(3));
+        return new Declared(Resolve.dataType(p, text), text, quoted.name(m.group(2)));
     }
 
     /** `RET [CONVENTION] NAME(PARAMS)`; null when a type isn't known. */
-    public FunctionDefinitionDataType function(String s) throws InvalidInputException, InvalidNameException {
+    public FunctionDefinitionDataType function(String c) throws InvalidInputException, InvalidNameException {
+        return prototype(quoted.hide(c));
+    }
+
+    private FunctionDefinitionDataType prototype(String s) throws InvalidInputException, InvalidNameException {
         int open = s.indexOf('('), close = s.lastIndexOf(')');
         if (open < 0 || close < open) return null;
         String before = s.substring(0, open).trim(), cc = null;
@@ -273,7 +376,7 @@ public final class TypeC {
             }
         }
         Declared f = declared(before);
-        if (f == null || f.type == null) return null;
+        if (f == null || !known(f)) return null;
         CategoryPath at = place(f.name);
         var def = new FunctionDefinitionDataType(at.getParent(), at.getName(), dtm);
         def.setReturnType(f.type);
@@ -285,9 +388,9 @@ public final class TypeC {
                 def.setVarArgs(true);
                 continue;
             }
-            DataType bare = Resolve.dataType(p, a);
+            DataType bare = Resolve.dataType(p, quoted.shown(a));
             Declared d = bare != null ? new Declared(bare, a, null) : declared(a);
-            if (d == null || d.type == null) return null;
+            if (d == null || !known(d)) return null;
             args.add(new ParameterDefinitionImpl(d.name, d.type, null));
         }
         def.setArguments(args.toArray(ParameterDefinition[]::new));

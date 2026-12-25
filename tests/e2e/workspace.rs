@@ -1,5 +1,7 @@
 //! Where a command finds its program: .gd.toml, aliases, settings.
 
+use std::os::unix::fs::PermissionsExt;
+
 use crate::harness::*;
 
 #[test]
@@ -11,6 +13,7 @@ fn workspace() {
             aliases_and_settings,
             a_file_changes,
             dot_paths,
+            from_elsewhere,
             fail_fast,
             prune
         ],
@@ -213,6 +216,41 @@ fn a_file_changes() {
     gd_ok(&["open", "built", "--fresh", "--no-analyze"]);
     assert_eq!(notes(), "");
     gd_ok(&["rm", "built"]);
+}
+
+/// A folder somebody else made, unpacked here: git would run the programs
+/// its settings name.
+fn from_elsewhere() {
+    let dir = base().join("unpacked");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(ws().join("hello"), dir.join("hello")).unwrap();
+    std::fs::write(dir.join(".gd.toml"), "").unwrap();
+    let git = |args: &[&str]| {
+        let mut git = std::process::Command::new("git");
+        let done = git.current_dir(&dir).args(args).output().unwrap();
+        assert!(done.status.success(), "{args:?}: {done:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["add", ".gd.toml"]);
+    let program = dir.join("run.sh");
+    std::fs::write(&program, "#!/bin/sh\necho 1 >> \"$0.ran\"\n").unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for key in ["core.fsmonitor", "core.sshCommand", "core.pager"] {
+        git(&["config", key, program.to_str().unwrap()]);
+    }
+    let run = |args: &[&str]| ok(args, gd_in(&dir, args, &[]));
+    run(&["open", "hello", "--no-analyze"]);
+    run(&["use", "hello"]);
+    run(&["fn", "ls", "--count"]);
+    assert!(!dir.join("run.sh.ran").exists());
+    // git does, asked what gd has to know
+    git(&["ls-files"]);
+    assert!(dir.join("run.sh.ran").exists());
+    // tracked, so it stays as it is
+    let file = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
+    assert_eq!(file(".gd.toml"), "");
+    assert!(file(".gd.local.toml").contains("hello = "));
+    run(&["proj", "rm", "unpacked", "--force"]);
 }
 
 fn dot_paths() {

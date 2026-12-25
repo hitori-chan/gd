@@ -640,6 +640,23 @@ fn export() {
             "union ex_any { unsigned bits : 3; unsigned more : 9; int whole; };",
         ],
         &["type", "field", "ex_all", "0x60", "late", "ex_node *[2]"],
+        // each holds or points to the other; an array without a length
+        &[
+            "type",
+            "create",
+            "struct ex_ring { struct ex_link *link; }; struct ex_link { struct ex_ring ring; char rest[]; };",
+        ],
+        // names that aren't C's
+        &[
+            "type",
+            "create",
+            "struct __fixed(8) `ex pair<int, int>` { int a; int b; };",
+        ],
+        &[
+            "type",
+            "create",
+            "typedef `ex pair<int, int>` *`ex; ptr`[2];",
+        ],
         &["sym", "rename", "add", "sum_two"],
         &["sym", "rename", glob.trim(), "ex_data"],
         &[
@@ -678,6 +695,8 @@ fn export() {
         "union __fixed(0x4) ex_any { uint bits : 3; uint more : 9; int whole; };",
         "enum __fixed(4) ex_mode { BAD = 0xffffffffffffffff, OFF = 0x0 };",
         "(ex_all *all, int b)'",
+        "struct __fixed(0x8) ex_link { __at(0x0) ex_ring ring; __at(0x8) char rest[0]; };",
+        "typedef `ex pair<int, int>` *`ex; ptr`[2];",
         " ex_data\n",
         " total\n",
         r#" $'of "both"\nor -1'"#,

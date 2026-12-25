@@ -1,6 +1,6 @@
 //! `gd open`: a file imported, or the program an earlier import made.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value as Json, json};
 
@@ -11,6 +11,7 @@ use crate::cmds::program::rel_to_cwd;
 use crate::cmds::{images, message, object, shell_word};
 use crate::config::tilde;
 use crate::error::{Code, Error};
+use crate::used;
 use crate::workspace::{self, Entry};
 use anyhow::{Context, Result};
 
@@ -126,32 +127,30 @@ fn import(
         }
     };
     workspace::check_alias(&alias)?;
-    if let Some(other) = app.ws.alias(&alias).filter(|e| !e.is(entry)) {
+    let another_alias = || {
         let part = entry
             .field()
             .map_or(String::new(), |(k, v)| format!(" --{k} {}", shell_word(v)));
-        return Err(Error::hinted(
-            Code::BadArgs,
-            format!(
-                "{alias} already names {} in this workspace",
-                app.ws.show_entry(other)
-            ),
-            [format!(
-                "`gd open {}{part} --name ALIAS` imports it under another alias",
-                shell_word(&entry.file.to_string_lossy())
-            )],
+        format!(
+            "`gd open {}{part} --name ALIAS` imports it under another alias",
+            shell_word(&entry.file.to_string_lossy())
         )
-        .into());
+    };
+    if let Some(other) = app.ws.alias(&alias).filter(|e| !e.is(entry)) {
+        let other = app.ws.show_entry(other);
+        let why = format!("{alias} already names {other} in this workspace");
+        return Err(Error::hinted(Code::BadArgs, why, [another_alias()]).into());
     }
     // The project: the `project` setting, else one named after the
     // workspace's directory, written to the workspace file.
-    let (project, new_project) = match app.config.project() {
-        Some(p) => (app.project_at(&p)?, None),
+    let (name, new) = match app.config.project() {
+        Some(p) => (p, false),
         None => {
-            let name = project_for(ws_file.parent().unwrap_or(Path::new("/")))?;
-            (app.project_at(&name)?, Some(name))
+            let dir = ws_file.parent().unwrap_or(Path::new("/"));
+            (free_project(app, dir, &entry.file)?, true)
         }
     };
+    let project = app.project_at(&name)?;
     let btf = match &a.btf {
         Some(f) => {
             let f = app.config.cwd().join(f);
@@ -163,6 +162,24 @@ fn import(
         None => None,
     };
     let exists = bridge::project_programs(&project).contains(&format!("/{alias}"));
+    // One this workspace has no alias for may be another's in the project,
+    // made of another file. (One it has may have moved with it.)
+    if exists
+        && known.as_deref() != Some(alias.as_str())
+        && let Some(file) = used::of(&project, &alias).file
+        && file != entry.file
+    {
+        let db = shell_word(&format!("{name}:{alias}"));
+        return Err(Error::hinted(
+            Code::BadArgs,
+            format!(
+                "project {name} has a program {alias} made of {}",
+                tilde(&file)
+            ),
+            [another_alias(), format!("`-d {db}` is that program")],
+        )
+        .into());
+    }
     let input = if exists && !a.fresh {
         loaded_once(a, &alias)?;
         None
@@ -181,12 +198,12 @@ fn import(
     )?;
     let s = session.insert(Session::from_live(live, project.clone(), app));
     s.client.set_program(Some(alias.clone()));
-    if let Some(name) = &new_project {
-        workspace::set_project(&ws_file, name)?;
+    if new {
+        workspace::set_project(&ws_file, &name)?;
     }
     let record = |app: &App| -> Result<()> {
         workspace::add(&ws_file, &alias, entry)?;
-        crate::used::mark(&project, &alias, Some(&entry.file));
+        used::mark(&project, &alias, Some(&entry.file));
         if known.as_deref() != Some(alias.as_str()) {
             let ws = workspace::Workspace::load(ws_file.parent())?;
             crate::cmds::note(
@@ -341,6 +358,39 @@ fn opened(app: &App, alias: &str, what: &str, d: &Json) -> Result<String> {
         line.push_str(&format!("; recovery: {}", fixed.join(", ")));
     }
     Ok(message(app, &line))
+}
+
+/// The project for a new workspace in `dir` whose first program is made of
+/// `file`: named after the directory, `NAME-2` and on when that one is
+/// another workspace's.
+fn free_project(app: &App, dir: &Path, file: &Path) -> Result<String> {
+    let name = project_for(dir)?;
+    let mut free = name.clone();
+    let mut has = None;
+    for n in 2.. {
+        let Some(other) = anothers(&app.project_at(&free)?, dir, file) else {
+            break;
+        };
+        has.get_or_insert(other);
+        free = format!("{name}-{n}");
+    }
+    if let Some(other) = has {
+        let what = format!("the project is {free}: {name} has {}", tilde(&other));
+        crate::cmds::note(app, &what);
+    }
+    Ok(free)
+}
+
+/// A file the project has a program of, when the project isn't of a
+/// workspace in `dir`, whose own file may be lost: `file` is none of its
+/// files, and none is below `dir`. None, too, when no file is known.
+fn anothers(project: &Path, dir: &Path, file: &Path) -> Option<PathBuf> {
+    let files: Vec<PathBuf> = bridge::project_programs(project)
+        .iter()
+        .filter_map(|p| used::of(project, p).file)
+        .collect();
+    let own = files.iter().any(|f| f == file || f.starts_with(dir));
+    files.into_iter().next().filter(|_| !own)
 }
 
 /// A project name for a workspace in `dir`: its name. Never `~` or `/`

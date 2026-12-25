@@ -58,7 +58,12 @@ impl Place {
 
     /// gd in the workspace.
     fn gd(&self, args: &[&str]) -> Said {
-        Said::of(self.command(args).output().unwrap())
+        self.gd_in("ws", args)
+    }
+
+    fn gd_in(&self, dir: &str, args: &[&str]) -> Said {
+        let mut cmd = self.command(args);
+        Said::of(cmd.current_dir(self.at(dir)).output().unwrap())
     }
 
     /// Where gd looks for the bridge of `project`.
@@ -415,4 +420,61 @@ fn a_lines_options_are_its_own() {
     p.file("ws/lines", "info\nsave --timeout 1");
     let r = p.gd(&["batch", "lines"]);
     assert!(r.err.contains("line 2: no reply in 1s"), "{r:?}");
+}
+
+/// Two directories of one name: each has its project.
+#[test]
+fn a_project_is_one_directorys() {
+    let p = Place::new();
+    let info = |_: &str| Say::Data(json!({"language": "x86"}));
+    for file in ["a/src/tool", "b/src/tool", "b/src/other", "c/src/tool"] {
+        p.file(file, file);
+    }
+    let first = p.bridge("src", &["tool"], info);
+    // not known to be another's: as a project Ghidra made
+    let r = p.gd_in("a/src", &["open", "tool"]);
+    assert!(
+        r.code == Some(0) && r.err.contains("[gd] tool = tool in .gd.toml"),
+        "{r:?}"
+    );
+    let second = p.bridge("src-2", &[], info);
+    let r = p.gd_in("b/src", &["open", "tool"]);
+    assert!(
+        r.out == "imported tool: x86\n"
+            && r.err.contains("[gd] the project is src-2: src has ")
+            && r.err.contains("/a/src/tool\n"),
+        "{r:?}"
+    );
+    assert_eq!((first.count("import"), second.count("import")), (0, 1));
+    let of = |dir: &str| std::fs::read_to_string(p.at(dir).join(".gd.toml")).unwrap();
+    assert!(
+        of("b/src").contains("project = \"src-2\""),
+        "{}",
+        of("b/src")
+    );
+
+    // a directory whose .gd.toml is lost gets its project again
+    p.has("src-2", &["tool"]);
+    std::fs::remove_file(p.at("b/src/.gd.toml")).unwrap();
+    let r = p.gd_in("b/src", &["open", "other"]);
+    assert!(of("b/src").contains("project = \"src-2\""), "{r:?}");
+
+    // in a project that is shared, a program is of the file it was made of
+    p.file("c/src/.gd.toml", "project = \"src\"\n");
+    for fresh in [None, Some("--fresh")] {
+        let args = ["open", "tool"]
+            .into_iter()
+            .chain(fresh)
+            .collect::<Vec<_>>();
+        let r = p.gd_in("c/src", &args);
+        assert!(
+            r.code == Some(2)
+                && r.err
+                    .contains("error: project src has a program tool made of ")
+                && r.err.contains("/c/src/tool --name ALIAS` imports it")
+                && r.err.contains("`-d src:tool` is that program"),
+            "{r:?}"
+        );
+    }
+    assert_eq!(first.count("import"), 0);
 }

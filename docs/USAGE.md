@@ -43,7 +43,8 @@ flowchart LR
 records it in the workspace under an alias.
 
 - The project is a plain Ghidra project, `<projects_dir>/<name>.gpr`,
-  named after the workspace's directory the first time. The program's
+  named after the workspace's directory the first time: `src`, or `src-2`
+  when `src` holds programs of another directory's files. The program's
   name in it is the alias.
 - The import runs Ghidra's auto-analysis, then gd's [recovery
   passes](PASSES.md): functions Ghidra splits, misses or

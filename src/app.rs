@@ -191,10 +191,9 @@ impl App {
     /// `timeout.decompile`.
     #[must_use]
     pub fn decompile_timeout(&self) -> u32 {
-        self.cli.timeout.map_or_else(
-            || self.config.decompile_timeout_secs(),
-            |t| u32::try_from(t).unwrap_or(u32::MAX),
-        )
+        self.cli
+            .timeout
+            .unwrap_or_else(|| self.config.decompile_timeout_secs())
     }
 
     /// The decompiler's time per function when a command reads many: one it
@@ -213,7 +212,7 @@ impl App {
     pub fn search_timeout(&self) -> Option<std::time::Duration> {
         self.cli.timeout.map_or_else(
             || self.config.long_read_timeout(),
-            |t| (t > 0).then(|| std::time::Duration::from_secs(t)),
+            |t| (t > 0).then(|| std::time::Duration::from_secs(t.into())),
         )
     }
 
@@ -377,7 +376,7 @@ impl Session {
         client.set_timeouts(&app.config);
         // --timeout 0: as long as it takes
         if let Some(t) = app.cli.timeout {
-            client.set_timeout((t > 0).then(|| std::time::Duration::from_secs(t)));
+            client.set_timeout((t > 0).then(|| std::time::Duration::from_secs(t.into())));
         }
         client.set_watch(!app.cli.quiet && std::io::stderr().is_terminal());
         Self {

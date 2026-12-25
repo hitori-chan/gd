@@ -57,8 +57,10 @@ pub struct Cli {
     pub verbose: u8,
 
     /// Seconds Ghidra may spend on the command [default: timeout.call]
-    #[arg(long, global = true, value_name = "SECS", hide = true)]
-    pub timeout: Option<u64>,
+    // The bridge and the decompiler count milliseconds in an int.
+    #[arg(long, global = true, value_name = "SECS", hide = true,
+          value_parser = clap::value_parser!(u32).range(..=i64::from(i32::MAX / 1000)))]
+    pub timeout: Option<u32>,
 }
 
 #[derive(Subcommand, Debug)]

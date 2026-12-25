@@ -201,6 +201,16 @@ fn sizes_take_hex() {
 }
 
 #[test]
+fn a_timeout_has_a_limit() {
+    let secs = |n: &str| try_parse_from(argv(&format!("info --timeout {n}"))).map(|c| c.timeout);
+    assert_eq!(secs("0").unwrap(), Some(0));
+    assert_eq!(secs("2147483").unwrap(), Some(2_147_483));
+    for much in ["2147484", "99999999999999999"] {
+        assert!(secs(much).is_err(), "{much}");
+    }
+}
+
+#[test]
 fn requires_bridge_matrix() {
     for (line, needs) in [
         ("doctor", false),

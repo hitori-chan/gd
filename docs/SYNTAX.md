@@ -22,7 +22,7 @@ These work anywhere on the line:
 |---|---|
 | `-d DB`, `--db DB` | the program: an alias, a binary an alias names, a program of the project, or `PROJECT:NAME`; without it, the workspace's default |
 | `-o FORMAT`, `--format FORMAT` | the [output format](#output-formats); `--json` is `-o json` |
-| `--timeout SECS` | how long to wait for the reply, and the decompiler for one function ([Usage](USAGE.md#long-commands)) |
+| `--timeout SECS` | how long to wait for the reply, and the decompiler for one function ([Usage](USAGE.md#long-commands)): 24 days at most |
 | `-q`, `--quiet` | no notes on stderr, but the line saying that a list was cut |
 | `-v`, `--verbose` | timings on stderr |
 

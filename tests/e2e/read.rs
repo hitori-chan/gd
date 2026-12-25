@@ -133,6 +133,24 @@ fn queries() {
         .filter_map(|r| r["name"].as_str().map(str::to_string))
         .collect();
     assert_eq!(names, ["main"], "exports: {out}");
+    // Of a name in two versions, both.
+    gd_ok(&["open", "versions.so"]);
+    let get = rows(&on(
+        "versions",
+        &["sym", "ls", "-f", "export AND name ~ get"],
+    ));
+    assert_eq!(get.len(), 2, "{get:?}");
+    assert!(on("versions", &["info", "--json"]).contains("\"exports\": 3"));
+    // The file's own metadata counts when asked for, its notes never.
+    let to = |args: &[&str]| rows(&gd_ok(&[&["xref", "to", "main"], args].concat()));
+    let (few, more) = (to(&[]), to(&["--all"]));
+    assert!(
+        few.len() < more.len() && few.iter().all(|r| more.contains(r)),
+        "{more:?}"
+    );
+    let stats = json_obj("info", &gd_ok(&["info", "--stats"]));
+    let notes = gd_ok(&["cmt", "ls", "--count"]);
+    assert_eq!(stats["comments"].to_string(), notes.trim(), "{stats}");
     // Imports carry their stub in memory, not EXTERNAL:nnnn.
     let out = gd_ok(&["sym", "ls", "-f", "import", "--limit", "0"]);
     assert!(

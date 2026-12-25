@@ -22,6 +22,7 @@ fn scripts() {
          public class E2eWrite extends GhidraScript {\n\
            @Override public void run() throws Exception {\n\
              println(\"fns=\" + currentProgram.getFunctionManager().getFunctionCount());\n\
+             println(\"x\".repeat(70_000));\n\
              java.nio.file.Files.writeString(java.nio.file.Path.of(getScriptArgs()[0]), \"ok\\n\");\n\
            }\n\
          }\n",
@@ -42,6 +43,8 @@ fn scripts() {
     let out = ok(&args, gd_in(&dir, &args, &[]));
     // What the script printed, as printed, on a pipe too.
     assert!(out.starts_with("fns="), "script output: {out}");
+    let long = out.matches('x').count();
+    assert_eq!(long, 70_000, "all of a long line");
     assert!(
         dir.join("written.txt").is_file(),
         "written in the caller's dir"

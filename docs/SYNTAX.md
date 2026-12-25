@@ -222,7 +222,6 @@ JSON.
 | `csv`, `tsv` | with a header row |
 | `ids` | the first column (address or name) only; a list in it, an item per line |
 | `tree` | `cg` rows nested under their caller or callee |
-| `count` | the number of rows, as `--count` |
 | `c`, `asm` | `dec` and `dis` text |
 
 A write prints one line in a format for people (`renamed FUN_00401000 to

@@ -133,6 +133,20 @@ fn sysregs() {
         code == Some(1) && err.contains("TPIDR_EL1"),
         "{code:?} {err}"
     );
+    // A constant in more places than are listed: said.
+    let sha1 = 0x5a82_7999_u32.to_le_bytes();
+    let many = [&sha1[..], &[0; 12]].concat().repeat(20);
+    std::fs::write(ws().join("sha1.bin"), many).unwrap();
+    gd_ok(&[&["open", "sha1.bin", "--no-analyze"][..], &raw].concat());
+    let o = gd(&["-d", "sha1", "find", "crypto"]);
+    let (out, note) = (
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr),
+    );
+    assert!(
+        rows(&out).len() == 16 && note.contains("a constant's first 16 places in each block"),
+        "{note} {out}"
+    );
     gd_ok(&["open", "hello", "--no-analyze"]);
     let (code, err) = gd_err(&["-d", "hello", "find", "sysreg", "TPIDR_EL1"]);
     assert!(code == Some(2) && err.contains("x86"), "{code:?} {err}");

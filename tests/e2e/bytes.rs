@@ -217,6 +217,11 @@ fn layouts() {
         "hello text"
     );
     assert_eq!(read(&["0x8000000", "--as", "u32[4]"]).len(), 4);
+    let r = read(&["0x8000010", "--as", "ptr[2][1]"]);
+    assert!(
+        r.len() == 2 && r[1]["address"] == "08000018" && r[1].to_string().contains("ram+0x70"),
+        "{r:?}"
+    );
     assert_eq!(read(&["0x8000000", "--as", "unsigned int"])[0]["dec"], "3");
 
     // What isn't a type, or says two counts.

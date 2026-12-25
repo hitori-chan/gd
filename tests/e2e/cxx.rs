@@ -11,6 +11,7 @@ fn cxx() {
         &[],
         phases![
             cxx_classes,
+            virtual_calls,
             rtti_elsewhere,
             rtti_static,
             rtti_places,
@@ -21,6 +22,18 @@ fn cxx() {
             system_tables
         ],
     );
+}
+
+/// Virtual calls whose target has its lowest bit cleared first, which picks
+/// the instruction set (tests/fixtures/vcalls.cpp).
+fn virtual_calls() {
+    for cpu in ["arm", "thumb", "mips", "rv64"] {
+        gd_ok(&["open", &format!("vcalls_{cpu}.o"), "--name", cpu]);
+        for (method, by) in [("Port::send", "hello"), ("Port::close", "bye")] {
+            let r = rows(&on(cpu, &["find", "calls", method]));
+            assert!(r.len() == 1 && fname(&r[0]) == by, "{cpu} {method}: {r:?}");
+        }
+    }
 }
 
 /// Which base a second vtable is for, where an empty one is at the same
@@ -64,6 +77,10 @@ fn rtti_elsewhere() {
     assert_eq!(d["vtables_named"], 4, "{d}");
     gd_ok(&["open", "rtti32.obj", "--name", "ms32"]);
     gd_ok(&["open", "rtti_macho.o", "--name", "macho"]);
+    // Exports are counted as they are listed.
+    let listed = on("ms", &["sym", "ls", "-f", "export", "--count"]);
+    let info = json_obj("info", &on("ms", &["info"]));
+    assert_eq!(info["exports"].to_string(), listed.trim(), "{info}");
     let slot = |db: &str| if db == "ms32" { 4 } else { 8 };
     // In Microsoft's ABI a method that overrides a second base's has no slot
     // in the class's first table.
@@ -453,6 +470,7 @@ fn recovery() {
         &gd_ok(&["open", "recover.o", "--name", "plain", "--no-recover"]),
     );
     assert!(plain.get("jump_tables").is_none(), "{plain}");
+    assert!(plain.get("strings_added").is_none(), "{plain}");
     let size = |db: &str| {
         json_obj("fn get", &on(db, &["fn", "get", "dispatch"]))["size"]
             .as_u64()
@@ -507,6 +525,11 @@ fn iokit() {
     assert!(
         class("Mid")["size"] == 48 && class("Mid").get("vtable").is_none(),
         "a registered class without a vtable: {out}"
+    );
+    let slots = rows(&io(&["class", "slots", "Mid"]));
+    assert!(
+        slots.iter().any(|s| s["target"] == "Mid::ping"),
+        "{slots:?}"
     );
     // The import gives a registered class its structure: its size, and its
     // vtable with a member per slot; its virtual methods take `this`.

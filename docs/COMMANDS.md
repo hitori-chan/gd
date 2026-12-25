@@ -155,7 +155,7 @@ references (slower).
 | `file_missing` | that file isn't there any more |
 | `analyzed` | `false` of a program imported with `--no-analyze`: `gd open DB --analyze` analyses it |
 | `relocations_left` | relocations of an object file Ghidra can't apply, by type: the code there has wrong addresses, and `dis` marks each |
-| `recovered` | what the recovery passes found, by count (`strings`: those Ghidra's search leaves out), and in a Go program the functions gd named by Go's table of them where Ghidra has no reader for it (`go_functions`), the parameters (`go_prototypes`) and field tags (`go_tags`) it set, in a Rust one its literals (`rust_literals`) |
+| `recovered` | what the recovery passes found, by count (`strings_added`: those Ghidra's search leaves out), and in a Go program the functions gd named by Go's table of them where Ghidra has no reader for it (`go_functions`), the parameters (`go_prototypes`) and field tags (`go_tags`) it set, in a Rust one its literals (`rust_literals`) |
 
 ```console
 $ gd info --fields program,imagebase,memory_bytes,functions,language,global_symbols,imports,exports,strings,blocks
@@ -1035,7 +1035,13 @@ says so.
 | `gd patch export FILE` | write the imported binary with the patches applied |
 
 - A patch over code clears the instructions it touches, writes the bytes
-  and disassembles them again, so `dis` and `dec` see the new code.
+  and disassembles them again, so `dis` and `dec` see the new code: also
+  what comes after, as far as a longer or shorter instruction moves the
+  next one's start. A note says where bytes are left that are no code.
+- `patch rm` restores the instructions with what analysis and you had said
+  of them: references, where a computed call goes, a call that never
+  returns.
+- Patched instructions next to each other are one range.
 - A patch over data keeps the data's type.
 - `patch nop` assembles a NOP for the address's own mode (ARM or Thumb,
   RISC-V compressed) and checks it decodes as one; it writes all of them

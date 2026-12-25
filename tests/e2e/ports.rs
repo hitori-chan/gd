@@ -37,6 +37,7 @@ fn ports() {
             tails_ppc64,
             vectors,
             registers,
+            registers_behind_ram,
             miswritten,
             fatal,
             linux,
@@ -314,6 +315,17 @@ fn by_words() {
         r.len() == 11 && r.iter().all(|x| x["kind"] == "store"),
         "{r:?}"
     );
+    // A call is written over with its delay slot, and both are back after.
+    let code = || on("tables_mips", &["dis", "0x202d8", "-n", "8", "-o", "jsonl"]);
+    let were = code();
+    on("tables_mips", &["patch", "nop", "0x202e0"]);
+    let r = rows(&code());
+    assert!(
+        r.len() == 8 && r[2]["text"].as_str() == Some("nop"),
+        "{r:?}"
+    );
+    on("tables_mips", &["patch", "rm", "0x202e0"]);
+    assert_eq!(code(), were);
 }
 
 /// What a 64-bit ELF program has in memory, and where that starts.
@@ -1152,6 +1164,36 @@ fn registers() {
     assert!(of("20000000")["volatile"].is_null(), "RAM: {map:?}");
 }
 
+/// Registers behind the RAM gd gave a raw image, but far from the program:
+/// every write to them stays.
+fn registers_behind_ram() {
+    let code: [u32; 7] = [
+        0xd2a0_21e8, // mov x8, #0x10f0000
+        0xb900_0100, // str w0, [x8]
+        0xd2a0_3009, // mov x9, #0x1800000
+        0x5280_002a, // mov w10, #1
+        0xb900_012a, // str w10, [x9]
+        0xb900_013f, // str wzr, [x9]
+        0xd65f_03c0, // ret
+    ];
+    let bytes: Vec<u8> = code.iter().flat_map(|w| w.to_le_bytes()).collect();
+    std::fs::write(ws().join("behind_ram.bin"), bytes).unwrap();
+    let raw = ["--language", "AARCH64:LE:64:v8A", "--base", "0x100000"];
+    let name = ["open", "behind_ram.bin", "--name", "far"];
+    gd_ok(&[&name[..], &raw].concat());
+    on("far", &["fn", "create", "0x100000"]);
+    gd_ok(&["open", "far", "--analyze"]);
+    let map = rows(&on("far", &["mem", "map"]));
+    let of = |a: &str| map.iter().find(|r| r["start"] == a);
+    assert!(
+        of("010f0000").is_some_and(|r| r["volatile"].is_null())
+            && of("01800000").is_some_and(|r| r["volatile"] == true),
+        "{map:?}"
+    );
+    let c = on("far", &["dec", "0x100000"]);
+    assert_eq!(c.matches("DAT_01800000 = ").count(), 2, "{c}");
+}
+
 /// Relocations Ghidra's loader writes wrongly: a store's on RISC-V, those of
 /// the TOC on 64-bit little-endian PowerPC.
 fn miswritten() {
@@ -1614,6 +1656,23 @@ fn btf() {
     assert!(
         code == Some(2) && err.contains("is of Linux 7.3.10-fixture") && err.contains("7.4.10"),
         "{err}"
+    );
+    // Its own part of the kernel's broken: opened without the types, and said.
+    let mut broken = std::fs::read(ws().join("btf_outside.o")).unwrap();
+    let magic = [0x9f, 0xeb, 1, 0];
+    let parts: Vec<_> = (0..broken.len())
+        .filter(|&i| broken[i..].starts_with(&magic))
+        .collect();
+    assert_eq!(parts.len(), 2, ".BTF and .BTF.base");
+    // its third type, `struct list`: a pointer to a type it doesn't have
+    let list = parts[1] + 64 + 4;
+    broken[list..list + 8].copy_from_slice(&[0, 0, 0, 2, 0xff, 0xff, 0xff, 0x7f]);
+    std::fs::write(ws().join("base.o"), broken).unwrap();
+    let o = gd(&["open", "base.o"]);
+    let note = String::from_utf8_lossy(&o.stderr).into_owned();
+    assert!(
+        o.status.success() && note.contains("its .BTF.base is broken: no types are from it"),
+        "{note}"
     );
     // No compiler makes these; the program opens without them.
     for (file, card, why) in [

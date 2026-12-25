@@ -11,7 +11,7 @@ fn write() {
     subject(
         "write",
         &["hello"],
-        phases![mutations, project_lock, binary_export, export],
+        phases![mutations, project_lock, binary_export, patched_code, export],
     );
 }
 
@@ -334,6 +334,93 @@ fn binary_export() {
     assert_eq!(bytes[offset], 0x71);
 }
 
+/// A patch over code: what comes behind is read again as far as it moves,
+/// and `patch rm` brings back what was known of the instructions, too.
+fn patched_code() {
+    gd_ok(&["open", "hello", "--name", "pc"]);
+    let pc = |args: &[&str]| on("pc", args);
+    let all = || {
+        let dis = pc(&["dis", "main", "-o", "jsonl"]);
+        let from = pc(&["xref", "from", "main"]);
+        [dis, from, pc(&["dec", "main"])].join("\n")
+    };
+    let text = |at: &str, n: &str| -> Vec<String> {
+        rows(&pc(&["dis", at, "-n", n, "-o", "jsonl"]))
+            .iter()
+            .map(|r| format!("{} {}", r["address"].as_str().unwrap(), r["text"]))
+            .collect()
+    };
+    let undo = |at: &str, bytes: u64, were: &str| {
+        let d = json_obj("patch rm", &pc(&["patch", "rm", at]));
+        assert_eq!(d["reverted"], bytes, "{at}: {d}");
+        assert_eq!(all(), were, "{at}: as it was");
+        assert_eq!(pc(&["patch", "ls"]), "", "{at}: no patch left");
+    };
+    let were = all();
+    // `push rbp` made `mov eax,imm32`, which takes the four bytes behind it.
+    pc(&["patch", "bytes", "main", "b8"]);
+    assert_eq!(
+        text("main", "3"),
+        [
+            r#"004011a1 "MOV EAX,0x48e58948""#,
+            r#"004011a6 "SUB ESP,0x10""#,
+            r#"004011a9 "MOV ESI,0x15""#
+        ]
+    );
+    undo("main", 1, &were);
+    // Several instructions, calls among them.
+    pc(&["patch", "nop", "0x4011b3", "-n", "3"]);
+    let nops = text("0x4011b3", "14");
+    assert!(
+        nops[..13].iter().all(|i| i.ends_with(r#""NOP""#)) && nops[13].contains("MOV RSI,RAX"),
+        "{nops:?}"
+    );
+    undo("0x4011b3", 13, &were);
+    // One patch, though a byte between is the file's.
+    pc(&["patch", "bytes", "0x4011a9", "be 16 00 00 00 bf 16"]);
+    let r = rows(&pc(&["patch", "ls"]));
+    assert!(
+        r.len() == 1 && r[0]["size"] == 6 && r[0]["bytes"] == "16 00 00 00 bf 16",
+        "{r:?}"
+    );
+    undo("0x4011a9", 6, &were);
+    // What is no instruction is said.
+    let o = gd(&["-d", "pc", "patch", "bytes", "0x4011e3", "06"]);
+    let note = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        note.contains("1 byte of what was code there is no instruction now, from 004011e3 on"),
+        "{note}"
+    );
+    undo("0x4011e3", 1, &were);
+
+    // A call that never returns ends its function: what only the code behind
+    // it calls stays, and the function is whole again with `--off`.
+    let functions = || pc(&["fn", "ls", "--fields", "address,size,name"]);
+    let before = functions();
+    pc(&["fn", "noret", "msg"]);
+    let short = all();
+    assert!(!short.contains("printf"), "ends at the call:\n{short}");
+    assert!(functions().contains("printf"), "{}", functions());
+    // Written over and back, the call still doesn't return.
+    pc(&["patch", "nop", "0x4011bb"]);
+    undo("0x4011bb", 5, &short);
+    pc(&["fn", "noret", "msg", "--off"]);
+    assert_eq!((functions(), all()), (before, were));
+    let set = pc(&["export"]);
+    assert!(!set.contains("fn rm"), "{set}");
+
+    // A function's name goes, not the function; one Ghidra makes up stays.
+    pc(&["sym", "rm", "compute"]);
+    let f = json_obj("fn get", &pc(&["fn", "get", "0x40116a"]));
+    assert_eq!(f["name"], "FUN_0040116a", "{f}");
+    let (code, err) = gd_err(&["-d", "pc", "sym", "rm", "FUN_0040116a"]);
+    assert!(
+        code == Some(2) && err.contains("a name Ghidra makes up"),
+        "{code:?} {err}"
+    );
+    gd_ok(&["rm", "pc", "--force"]);
+}
+
 /// `export`: what was set, as commands that set it again.
 fn export() {
     gd_ok(&["open", "hello", "--name", "ex"]);
@@ -374,6 +461,11 @@ fn export() {
             "create",
             "struct ex_all { struct ex_node first; enum ex_mode mode; ex_cb cb; struct ex_all *self; };",
         ],
+        &[
+            "type",
+            "create",
+            "union ex_any { unsigned bits : 3; unsigned more : 9; int whole; };",
+        ],
         &["type", "field", "ex_all", "0x60", "late", "ex_node *[2]"],
         &["sym", "rename", "add", "sum_two"],
         &["sym", "rename", glob.trim(), "ex_data"],
@@ -410,6 +502,7 @@ fn export() {
         "struct __fixed(0x70) ex_all { __at(0x0) ex_node first; ",
         "__at(0x60) ex_node *late[2]; };'",
         "uint hi : 5;",
+        "union __fixed(0x4) ex_any { uint bits : 3; uint more : 9; int whole; };",
         "enum __fixed(4) ex_mode { BAD = 0xffffffffffffffff, OFF = 0x0 };",
         "(ex_all *all, int b)'",
         " ex_data\n",

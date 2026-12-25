@@ -200,6 +200,11 @@ fn accesses() {
             "ring_push write", // slots[r->head]: slots start there
         ]
     );
+    // "Any" inside another pointer isn't looked for: said, not left out.
+    for t in ["*(*($p + 8) + 4)", "*(g_recs[$k] + 8)"] {
+        let (code, err) = gd_err(&["-d", "access", "xref", "to", t]);
+        assert_eq!(code, Some(2), "{t}: {err}");
+    }
     let (code, err) = gd_err(&["-d", "access", "xref", "to", "*(g_recs + "]);
     assert!(
         code == Some(2) && err.contains("write one as dec prints it"),

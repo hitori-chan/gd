@@ -4,8 +4,9 @@ gd against real Ghidra: a file and a test per subject, each in a scratch
 workspace with a project, a bridge, `XDG_*` and `GD_PROJECTS_DIR` of its
 own (`harness.rs`). A subject's phases run in order; a failing one is
 reported and the rest still run. The source of each fixture in
-`tests/fixtures` says how it was built. [Contributing](../../CONTRIBUTING.md#test)
-has how to run them.
+`tests/fixtures` says how it was built; the compilers were clang and LLD
+23.1, GCC 16.2, binutils 2.47, pahole 1.32, Rust 1.101 and Go 1.27.
+[Contributing](../../CONTRIBUTING.md#test) has how to run them.
 
 | Subject | Phase | Fixtures | Covers |
 |---|---|---|---|
@@ -18,7 +19,7 @@ has how to run them.
 | | `dot_paths` | | a project path with a part starting with `.` refused before any JVM |
 | | `fail_fast` | | a bad filter, a missing project or workspace: errors with no JVM started |
 | | `prune` | copies of `hello` in a `projects_dir` of their own | `gd prune`: nothing without `--yes` and a terminal, kept what is open, holds work or isn't listed, a project left empty gone but not one with an archive of types, the log; which commands count as a use |
-| `read` | `queries` | `hello` | `fn`, `sym` (imports, exports), `str`, `xref`; list options, `--fields`, filters on fields rows leave out |
+| `read` | `queries` | `hello`, `versions.so` | `fn`, `sym` (imports, exports), `str`, `xref`; list options, `--fields`, filters on fields rows leave out |
 | | `addresses` | `hello`, `unreached.o` | `addr`, `name+off` targets, `mem read`; the calls in code the C leaves out |
 | | `targets` | `targets.so` | overloads by their parameters, strings by their text, addresses as objdump and IDA have them; a name of several: said by a read, refused by a write |
 | | `decompile` | `hello` | `dec` windows, `--grep`, `--no-locals`, `--out DIR/`; `fn mem`; `lvar ls`; `dis -C` |
@@ -33,8 +34,10 @@ has how to run them.
 | `write` | `mutations` | `hello` | every write and its output: tags (of functions and other addresses), comments, `lvar` (a comment through a rename, a type and a prototype), `type create` (C, expressions, `struct S;`), `type field`, `type apply` (calling conventions), patches; `cg`; undo names, undo and redo |
 | | `project_lock` | `hello` | a project another process holds refused, its lock kept |
 | | `binary_export` | `hello` | `patch export`: the imported file with only the patched bytes changed |
+| | `patched_code` | `hello` | a patch that moves the instructions behind it, one over calls, one with a byte that stays; `patch rm`: the listing, the references and the C as they were; `fn noret` and `--off`, `sym rm` |
 | | `export` | `hello` | `export` of one of each setting, `--analyze`, also one that Ctrl-C ends: the same settings and functions; `--fresh`, `batch`, `export`: the same file; an untouched program has none; what `--out` won't write over |
 | `cxx` | `cxx_classes` | `shapes` (stripped C++) | classes and bases from RTTI, `class slots`, x86-64 virtual calls |
+| | `virtual_calls` | `vcalls_*.o` | those of ARM, Thumb, MIPS and RISC-V, which clear the target's lowest bit first |
 | | `rtti_elsewhere` | `rtti.dll`, `rtti32.obj`, `rtti_macho.o` | the same from Microsoft's RTTI, 64-bit and 32-bit, and Mach-O's; labels where vtable pointers point; `ltmp0` no function's name |
 | | `rtti_static` | `statics` (stripped, static) | classes where the C++ runtime has no symbols; second bases' slots; a class without a vtable |
 | | `rtti_places` | `places.so`, `places.dll` | the base a second vtable is for beside an empty one, by its own vtable, by its being there once, or as another library's; none beside a virtual one |
@@ -67,6 +70,7 @@ has how to run them.
 | | `tails_ppc64` | `tails_ppc64.so` | 64-bit PowerPC (ELFv2): functions with two entries, r2 after a call by a stub; one removed, through another analysis; code nothing refers to |
 | | `vectors` | made by the test | raw Cortex-M: functions from the vector table, Thumb pointers and an odd ADDR; the note where nothing is found |
 | | `registers` | `registers.bin` | a raw image's device registers: both of two writes, every read, in the C and in `fn mem`; its RAM, which is no device |
+| | `registers_behind_ram` | made by the test | registers behind that RAM, far from the program |
 | | `miswritten` | `undefined_riscv64.o`, `undefined_powerpc64le.o` | a store's offset, the TOC's loads |
 | | `fatal` | `fatal_riscv64.o`, `fatal_x86_64.o` | functions that end in a call that never returns: by unwind tables whose relocations Ghidra writes as 0, and before padding; half of an address, which is no reference |
 | | `linux` | `kernel_x86_64.o`, `kernel_terse.o` (no files and lines), `kernel_aarch64.o` | Linux's tables (warnings, static keys, faults) and sizes of symbols: whose code is whose, a warning's C and the arguments its message asks for, what `dec` says it lacks |

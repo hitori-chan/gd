@@ -32,7 +32,7 @@ public final class TypeC {
     // ── writing ────────────────────────────────────────────────────────────
 
     /** `t` without its pointers and arrays. */
-    static DataType base(DataType t) {
+    public static DataType base(DataType t) {
         while (true) {
             if (t instanceof Array a) t = a.getDataType();
             else if (t instanceof Pointer q && q.getDataType() != null) t = q.getDataType();

@@ -72,16 +72,21 @@ public final class ScriptCmds {
             PrintWriter pw = new PrintWriter(bos, true, StandardCharsets.UTF_8);
             ScriptControls out = new ScriptControls(pw, pw, r.m);
             user.set(state, out);
+            long before = target == null ? 0 : target.getModificationNumber();
             try {
                 user.execute(state, out);
             } catch (CancelledException e) {
                 throw e;
-            } catch (Exception e) {
+            } catch (VirtualMachineError e) {
+                throw e; // out of memory, say, which the lane reports
+            } catch (Throwable e) {
                 // Where in the script, and what it printed before failing.
                 pw.flush();
                 String printed = bos.toString(StandardCharsets.UTF_8).strip();
                 throw Err.internal("script " + className + " failed: " + cause(e) + at(e, className)
-                    + (printed.isEmpty() ? "" : "\noutput before the failure:\n" + printed));
+                    + (printed.isEmpty() ? "" : "\noutput before the failure:\n" + printed))
+                    .hint(target == null || target.getModificationNumber() == before ? null
+                        : "what it changed before that stays: `gd undo` takes it back");
             } finally {
                 pw.flush();
             }

@@ -188,12 +188,8 @@ public final class Resolve {
             if (a != null) return a;
             throw Err.badArgs("cannot resolve address: " + s);
         }
-        // A section that isn't loaded is a space of its own: `.symtab::00000000`.
-        int colons = t.lastIndexOf("::");
-        AddressSpace section = colons < 1 ? null : p.getAddressFactory().getAddressSpace(t.substring(0, colons));
-        if (section != null && t.substring(colons + 2).matches("(?:0x)?[0-9a-fA-F]{1,16}")) {
-            return section.getAddress(Long.parseUnsignedLong(t.substring(colons + 2).replaceFirst("^0x", ""), 16));
-        }
+        Address there = inSpace(p, t);
+        if (there != null) return there;
         // 3) Auto-names encode their address in hex: FUN_00101159.
         Matcher auto = AUTO_NAME.matcher(t);
         if (auto.matches()) t = "0x" + (auto.group(1) != null ? auto.group(1) : auto.group(2));
@@ -219,6 +215,20 @@ public final class Resolve {
         }
     }
 
+    /** An overlay's address or that of a section that isn't loaded, each a
+     *  space of its own (`ov1::00401000`, `.symtab::00000000`), or null. */
+    private static Address inSpace(Program p, String t) {
+        int colons = t.lastIndexOf("::");
+        AddressSpace s = colons < 1 ? null : p.getAddressFactory().getAddressSpace(t.substring(0, colons));
+        if (s == null || !t.substring(colons + 2).matches("(?:0x)?[0-9a-fA-F]{1,16}")) return null;
+        return s.getAddress(Long.parseUnsignedLong(t.substring(colons + 2).replaceFirst("^0x", ""), 16));
+    }
+
+    /** `s` says an address and no name, in `p`'s spaces too. */
+    public static boolean isAddr(Program p, String s) {
+        return isNumericAddr(s) || s != null && inSpace(p, s.trim()) != null;
+    }
+
     /** Address-shaped token: 0x…, digits, an auto-name, or space:offset. */
     public static boolean isNumericAddr(String s) {
         if (s == null) return false;
@@ -233,7 +243,7 @@ public final class Resolve {
      *  to the containing function's entry); a name resolves to its function
      *  entry or symbol address. */
     public static Address addrOrFunctionStart(Program p, String s) {
-        if (s != null && !isNumericAddr(s.trim())) {
+        if (s != null && !isAddr(p, s)) {
             Function f = function(p, s);
             if (f != null) return codeAddr(f);
         }
@@ -370,7 +380,7 @@ public final class Resolve {
      *  name, or a name plus an offset (`main+0x2c`). */
     public static Function function(Program p, String s) {
         if (s == null) return null;
-        if (isNumericAddr(s)) return functionAtAddr(p, s);
+        if (isAddr(p, s)) return functionAtAddr(p, s);
         List<Function> exact = functionsNamed(p, s);
         return exact.isEmpty() ? null : exact.get(0);
     }
@@ -380,7 +390,7 @@ public final class Resolve {
         Function f = function(p, t);
         if (f != null) return f;
         if (Overloads.at(t) > 0) throw nothing(p, t);
-        if (isNumericAddr(t)) {
+        if (isAddr(p, t)) {
             Address a = addr(p, t);
             if (!p.getMemory().contains(a)) throw notInMemory(p, a);
             throw Err.notFound("no function contains " + a).hint("`gd fn create " + a + "` makes one");
@@ -388,10 +398,19 @@ public final class Resolve {
         throw Err.notFound("no function named '" + t + "'").hint(Suggest.functions(p, t)).hint(SendRows.close(p, t));
     }
 
+    /** The name in `t`, which may have an offset (`init+0x10`), or null: an
+     *  address. */
+    public static String nameIn(Program p, String t) {
+        if (t == null) return null;
+        Matcher off = OFFSET_EXPR.matcher(t.trim());
+        String name = off.matches() && symbolsNamed(p, t.trim()).isEmpty() ? off.group(1) : t;
+        return isAddr(p, name) ? null : name;
+    }
+
     /** What `t` names that isn't at `took`: nothing for an address. An
      *  import and its stubs are one. As a target takes each back. */
     public static List<String> others(Program p, String t, Address took) {
-        if (t == null || isNumericAddr(t)) return List.of();
+        if (t == null || isAddr(p, t)) return List.of();
         Map<Address, String> all = new LinkedHashMap<>();
         int best = 0;
         for (Symbol s : symbolsNamed(p, t)) {
@@ -426,7 +445,9 @@ public final class Resolve {
      *  name. Never a substring guess — a miss lists candidates instead. */
     public static Function functionExact(Program p, String s) {
         if (s == null || s.isBlank()) throw Err.badArgs("target required");
-        if (isNumericAddr(s)) {
+        if (isAddr(p, s)) {
+            String name = nameIn(p, s);
+            if (name != null && functionsNamed(p, name).size() > 1) functionExact(p, name); // says which
             Function f = functionAtAddr(p, s);
             if (f != null) return f;
             Address a = addr(p, s);
@@ -488,6 +509,22 @@ public final class Resolve {
         return found.isEmpty() ? null : found.get(0);
     }
 
+    /** The types with the name in `t` (`Foo *`) when none is at the top,
+     *  where a bare name leads, and there are several. */
+    public static List<DataType> sameNamed(Program p, String t) {
+        String name = t == null ? "" : bare(t);
+        DataTypeManager dtm = p.getDataTypeManager();
+        List<DataType> found = new ArrayList<>();
+        if (name.isEmpty() || name.startsWith("/") || dtm.getDataType("/" + name) != null) return found;
+        dtm.findDataTypes(name, found);
+        return found.size() > 1 ? found : List.of();
+    }
+
+    /** `Foo` of `struct Foo *[4]`. */
+    private static String bare(String t) {
+        return plainC(t).replaceAll("(?:\\s*(?:\\*\\d*|\\[\\d*\\]))+$", "");
+    }
+
     private static final Pattern PATH_TYPE = Pattern.compile("(/.*?[^\\s*\\[\\]])\\s*((?:\\*\\d*|\\[\\d+\\]|\\s)*)");
     private static final Pattern POINTER_OR_DIMS = Pattern.compile("\\*(\\d*)|((?:\\[\\d+\\])+)");
 
@@ -528,7 +565,7 @@ public final class Resolve {
 
     /** The error for a type there isn't. */
     static Err noType(Program p, String name, String what) {
-        String base = name == null ? "" : plainC(name).replaceAll("(?:\\s*(?:\\*|\\[\\d*\\]))+$", "");
+        String base = name == null ? "" : bare(name);
         List<String> like = typesLike(p, base, Suggest.MAX);
         String hint = like.isEmpty() ? Suggest.types(p, base) : Suggest.hint(like);
         return Err.notFound(what + " not found: " + name).hint(hint.isEmpty() ? "`gd type create` defines one" : hint);

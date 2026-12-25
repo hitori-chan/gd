@@ -28,12 +28,16 @@ public final class Lane {
     /** Job-scoped monitor. Cancel always works and is sticky (a task can
      *  neither disable nor clear a job-level cancel); progress, maximum and
      *  message are recorded so `jobs` can report them. */
-    static final class Monitor extends TaskMonitorAdapter {
+    static final class Monitor extends TaskMonitorAdapter implements Req.Keeps {
         private final AtomicLong progress = new AtomicLong();
         private volatile long maximum;
         private volatile String message;
+        /** What the job changed is kept: a cancel is too late. */
+        private boolean kept;
 
         Monitor() { super(true); }
+
+        @Override public void kept() { kept = true; }
 
         @Override public void setCancelEnabled(boolean enable) {}
 
@@ -70,7 +74,7 @@ public final class Lane {
         final String from;
         final Monitor monitor = new Monitor();
         final long queuedMs = System.currentTimeMillis();
-        volatile String state = "queued"; // queued → running → done | failed | cancelled
+        private volatile String state = "queued"; // queued → running → done | failed | cancelled
         volatile long startedMs = -1, durationMs = -1;
         volatile String error;
         volatile Future<JsonObject> future;
@@ -80,6 +84,13 @@ public final class Lane {
             this.cmd = cmd;
             this.prog = prog == null || prog.isBlank() ? null : prog;
             this.from = from;
+        }
+
+        /** Out of the queue, to run or cancelled there: whoever is first. */
+        synchronized boolean leaveQueue(String to) {
+            if (!state.equals("queued")) return false;
+            state = to;
+            return true;
         }
 
         boolean finished() { return state.equals("done") || state.equals("failed") || state.equals("cancelled"); }
@@ -144,16 +155,16 @@ public final class Lane {
     }
 
     private JsonObject runJob(long id, Job job, Task task) {
+        if (!job.leaveQueue("running")) return null; // nobody waits for it
         job.startedMs = System.currentTimeMillis();
-        job.state = "running";
         active.set(job);
         String state = "failed";
         String error = null;
         try {
-            job.monitor.checkCancelled(); // cancelled in the queue→run race
             Memory.start();
             JsonObject d = task.run(job.monitor);
-            if (job.monitor.isCancelled()) throw new CancelledException();
+            // Ghidra ends some work early without a word when it is cancelled.
+            if (!job.monitor.kept) job.monitor.checkCancelled();
             if (d != null && Memory.ranOut(null)) {
                 JsonArray notes = d.has("notes") ? d.getAsJsonArray("notes") : new JsonArray();
                 notes.add(Memory.said() + ", so this isn't all there is: " + Memory.more());
@@ -169,6 +180,7 @@ public final class Lane {
                 msg = "job " + job.id + " (" + job.cmd + ") cancelled";
                 // A handler may say what the cancel left behind.
                 if (root instanceof Err e && e.code == Err.Code.CANCELLED) msg += ": " + e.getMessage();
+                else if (job.monitor.kept) msg += ", but what it had changed by then stays";
                 state = "cancelled";
             } else if (Memory.ranOut(root) && !(root instanceof Err)) {
                 System.err.println("bridge: out of memory in " + job.cmd + ": " + root);
@@ -228,7 +240,8 @@ public final class Lane {
         synchronized (this) { closed = true; }
         if (idle(patience)) return true;
         for (Job j : jobs.values()) {
-            if (j.state.equals("queued") && j.future != null && j.future.cancel(false)) {
+            if (j.leaveQueue("cancelled")) {
+                j.future.cancel(false);
                 finish(j, "cancelled", "bridge shutdown");
             }
         }
@@ -319,8 +332,8 @@ public final class Lane {
         String what = "job " + target.id + " (" + target.cmd + ")", msg;
         if (target.finished()) {
             msg = what + " already finished: " + target.state;
-        } else if (target.state.equals("queued") && target.future != null && target.future.cancel(false)) {
-            target.monitor.cancel();
+        } else if (target.leaveQueue("cancelled")) {
+            target.future.cancel(false);
             finish(target, "cancelled", null);
             exec.purge();
             msg = "cancelled queued " + what;

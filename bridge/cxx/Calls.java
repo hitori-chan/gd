@@ -79,7 +79,7 @@ public final class Calls {
     /** `Class::method` that no function has (pure virtual, inherited), or
      *  null. */
     private static Target method(Req r, Vtables vts, String t) throws Exception {
-        if (Resolve.isNumericAddr(t) || !Resolve.functionsNamed(r.p, t).isEmpty()) return null;
+        if (Resolve.isAddr(r.p, t) || !Resolve.functionsNamed(r.p, t).isEmpty()) return null;
         Map<Long, Map<Integer, Ptrauth.Declaration>> m = Ptrauth.declarations(r.p, vts, t, r.m);
         return m == null ? null : new Target(t, null, m.keySet(), m);
     }

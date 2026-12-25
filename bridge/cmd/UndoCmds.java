@@ -43,7 +43,7 @@ public final class UndoCmds {
         }
         if (done.isEmpty()) {
             throw Err.badState(redo ? "nothing to redo" : "nothing to undo")
-                .hint(redo ? null : "the history starts when the bridge opens the program");
+                .hint(redo ? null : "the history starts when the bridge opens the program, and again with each save");
         }
         return Json.obj(redo ? "redone" : "undone", done);
     }

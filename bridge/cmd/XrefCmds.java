@@ -112,7 +112,7 @@ public final class XrefCmds {
         if (sites != null) return Json.rows(sites);
         if (addr == null) throw Resolve.nothing(p, target);
         Function f = p.getFunctionManager().getFunctionAt(addr);
-        if (f != null && f.isThunk() && Resolve.isNumericAddr(target)) f = null;
+        if (f != null && f.isThunk() && Resolve.isAddr(p, target)) f = null;
         JsonArray rows = new JsonArray();
         boolean all = r.bool("all", false);
         Iterable<Reference> refs = f == null ? p.getReferenceManager().getReferencesTo(addr) : Prog.refsTo(p, f, all);

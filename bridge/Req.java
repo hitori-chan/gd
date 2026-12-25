@@ -11,10 +11,12 @@ import com.google.gson.JsonObject;
 import bridge.program.Prog;
 import bridge.program.Resolve;
 import bridge.program.Revision;
+import bridge.work.TypeC;
 
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
+import ghidra.program.model.address.AddressSpace;
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.Structure;
 import ghidra.program.model.listing.Function;
@@ -29,6 +31,11 @@ public final class Req {
     @FunctionalInterface
     public interface Body {
         void run() throws Exception;
+    }
+
+    /** A job's monitor, which is told when what the job changed stays. */
+    interface Keeps {
+        void kept();
     }
 
     public final Programs programs;
@@ -88,10 +95,11 @@ public final class Req {
 
     public Integer integerOrNull(String key) {
         JsonElement e = prim(key);
+        if (e == null) return null;
         try {
-            return e == null ? null : e.getAsInt();
-        } catch (Exception ex) {
-            return null;
+            return e.getAsBigDecimal().intValueExact(); // getAsInt cuts it to 32 bits
+        } catch (ArithmeticException | NumberFormatException ex) {
+            throw Err.badArgs(key + " " + e.getAsString() + " is no number up to " + Integer.MAX_VALUE);
         }
     }
 
@@ -133,7 +141,10 @@ public final class Req {
     public AddressSetView range() {
         String s = opt("start"), e = opt("end");
         if (s == null && e == null) return null;
-        return new AddressSet(s == null ? Prog.ramMin(p) : Resolve.addr(p, s), e == null ? Prog.ramMax(p) : Resolve.addr(p, e));
+        Address from = s == null ? null : Resolve.addr(p, s), to = e == null ? null : Resolve.addr(p, e);
+        if (from != null && to != null && !from.hasSameAddressSpace(to)) throw Err.badArgs(from + " and " + to + " are in two address spaces");
+        AddressSpace in = (from != null ? from : to).getAddressSpace();
+        return new AddressSet(from == null ? Prog.lowest(p, in) : from, to == null ? Prog.highest(p, in) : to);
     }
 
     // ── targets ────────────────────────────────────────────────────────────
@@ -154,6 +165,11 @@ public final class Req {
     /** Says that `a`, which `t` names, is one of several: good enough to
      *  read, not to write. */
     public void oneOf(String t, Address a) {
+        String name = Resolve.nameIn(p, t);
+        if (name != null && !name.equals(t)) { // `init+0x10`
+            t = name;
+            a = Resolve.addr(p, name);
+        }
         List<String> others = Resolve.others(p, t, a);
         if (others.isEmpty()) return;
         String is = Resolve.said(p, t, a), more = others.size() > 4 ? ", …" : "", all = String.join(", ", others.subList(0, Math.min(4, others.size()))) + more;
@@ -202,7 +218,7 @@ public final class Req {
     /** function for a token. One of several with the name: the others are
      *  said. */
     public Function functionOf(String t) {
-        if (Resolve.isNumericAddr(t) && Resolve.function(p, t) == null) {
+        if (Resolve.isAddr(p, t) && Resolve.function(p, t) == null) {
             Address a = Resolve.addr(p, t), one = meant(a);
             if (!one.equals(a)) return Resolve.functionFor(p, one.toString());
         }
@@ -225,22 +241,58 @@ public final class Req {
         return s;
     }
 
-    /** The type arg `key`; not_found "<what> not found: name". */
+    /** The type arg `key`; not_found "<what> not found: name". One of
+     *  several that aren't alike is good enough to read, not to write. */
     public DataType type(String key, String what) {
-        return Resolve.type(p, opt(key), what);
+        DataType dt = Resolve.type(p, opt(key), what);
+        oneOf(opt(key), dt, false);
+        return dt;
+    }
+
+    /** The type arg `key`, to change that one: another alike is another. */
+    public DataType own(String key) {
+        DataType dt = Resolve.type(p, opt(key), "type");
+        oneOf(opt(key), dt, true);
+        return dt;
     }
 
     public Structure struct(String key) {
-        return Resolve.struct(p, opt(key));
+        Structure s = Resolve.struct(p, opt(key));
+        oneOf(opt(key), s, true);
+        return s;
+    }
+
+    private void oneOf(String t, DataType dt, boolean alike) {
+        List<DataType> all = Resolve.sameNamed(p, t);
+        if (all.isEmpty()) return;
+        DataType base = TypeC.base(dt), is = all.contains(base) ? base : all.get(0);
+        List<String> others = all.stream().filter(o -> o != is && (alike || !o.isEquivalent(is))).map(DataType::getPathName).toList();
+        if (others.isEmpty()) return;
+        String not = String.join(", ", others.subList(0, Math.min(4, others.size()))) + (others.size() > 4 ? ", …" : "");
+        note(others.size() + 1 + " types have the name " + is.getName() + ": this is " + is.getPathName() + ", not " + not);
+        guessed = Err.badArgs(others.size() + 1 + " types have the name " + is.getName() + ": " + is.getPathName() + ", " + not).hint("use its path");
     }
 
     // ── transactions ───────────────────────────────────────────────────────
 
     /** Run `body` in a transaction on the target program: commit on success,
-     *  roll back on any Throwable (Errors included), then rethrow. */
+     *  roll back on any Throwable (Errors included) or when the job was
+     *  cancelled meanwhile, then rethrow. */
     public <T> T tx(String name, Callable<T> body) throws Exception {
         if (guessed != null) throw guessed;
-        return tx(p, name, body);
+        T out = tx(p, name, () -> {
+            T done = body.call();
+            if (guessed != null) throw guessed;
+            m.checkCancelled();
+            return done;
+        });
+        kept();
+        return out;
+    }
+
+    /** What the request has changed so far stays, cancelled or not. */
+    public void kept() {
+        if (m instanceof Keeps k) k.kept();
     }
 
     public void tx(String name, Body body) throws Exception {

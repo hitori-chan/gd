@@ -16,7 +16,7 @@ import bridge.program.Resolve;
 import bridge.program.Scan;
 
 import ghidra.program.model.address.Address;
-import ghidra.program.model.address.AddressSet;
+import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.Program;
@@ -39,7 +39,6 @@ public final class FindCmds {
         Program p = r.p;
         String pattern = r.opt("pattern");
         int limit = r.limit(1000);
-        String startS = r.opt("start"), endS = r.opt("end");
         if (pattern == null) throw Err.badArgs("pattern required");
         java.util.regex.Pattern rx = null;
         if (r.bool("regex", false)) {
@@ -50,8 +49,7 @@ public final class FindCmds {
             }
         }
         String pat = squeeze(pattern);
-        AddressSet view = new AddressSet(startS != null ? Resolve.addr(p, startS) : Prog.ramMin(p),
-            endS != null ? Resolve.addr(p, endS) : Prog.ramMax(p));
+        AddressSetView in = r.range(), view = in == null ? p.getMemory() : in;
         JsonArray rows = new JsonArray();
         boolean truncated = false;
         for (var iit = p.getListing().getInstructions(view, true); iit.hasNext(); ) {

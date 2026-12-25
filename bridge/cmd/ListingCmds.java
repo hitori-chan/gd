@@ -54,7 +54,7 @@ public final class ListingCmds {
         Integer countArg = r.integerOrNull("count"), context = r.integerOrNull("context");
         String endS = r.opt("end");
         // A function by name, with no count or end: all of its body.
-        Function whole = countArg == null && endS == null && !Resolve.isNumericAddr(target) ? Resolve.function(p, target) : null;
+        Function whole = countArg == null && endS == null && !Resolve.isAddr(p, target) ? Resolve.function(p, target) : null;
         if (whole != null && whole.isExternal()) whole = Prog.containing(p, Resolve.codeAddr(whole));
         Address addr = r.inMemory(Resolve.addrOrFunctionStart(p, target));
         r.oneOf(target, addr);
@@ -72,7 +72,7 @@ public final class ListingCmds {
         }
         int count = whole != null ? Integer.MAX_VALUE : countArg != null ? countArg : context != null ? context + 1 : 20;
         Address stop = endS != null ? r.addr("end") : null;
-        AddressSetView span = whole != null ? whole.getBody() : new AddressSet(addr, stop == null ? Prog.ramMax(p) : stop);
+        AddressSetView span = whole != null ? whole.getBody() : new AddressSet(addr, stop == null ? Prog.highest(p, addr.getAddressSpace()) : stop);
         JsonArray rows = new JsonArray();
         for (Instruction it : before) rows.add(row(p, it, null));
         int n = 0;

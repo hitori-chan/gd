@@ -264,19 +264,21 @@ public final class Prog {
         return v.getNumAddresses();
     }
 
-    public static Address ramMin(Program p) { return ramBound(p, false); }
+    /** The first address of the image base's space that is in memory. */
+    public static Address ramMin(Program p) { return lowest(p, p.getImageBase().getAddressSpace()); }
 
-    public static Address ramMax(Program p) { return ramBound(p, true); }
+    public static Address lowest(Program p, AddressSpace in) { return bound(p, in, false); }
 
-    /** Lowest block start / highest block end in the image base's space. */
-    private static Address ramBound(Program p, boolean max) {
+    public static Address highest(Program p, AddressSpace in) { return bound(p, in, true); }
+
+    private static Address bound(Program p, AddressSpace in, boolean max) {
         Address best = null;
         for (MemoryBlock b : p.getMemory().getBlocks()) {
-            if (b.getStart().getAddressSpace() != p.getImageBase().getAddressSpace()) continue;
+            if (!b.getStart().getAddressSpace().equals(in)) continue;
             Address x = max ? b.getEnd() : b.getStart();
             if (best == null || (max ? x.compareTo(best) > 0 : x.compareTo(best) < 0)) best = x;
         }
-        return best == null ? p.getImageBase() : best;
+        return best == null ? in.getMinAddress() : best;
     }
 
     /** Hex of the first `max` bytes of [at, at+len), "…" when longer. */

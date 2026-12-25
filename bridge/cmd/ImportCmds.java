@@ -70,7 +70,10 @@ public final class ImportCmds {
         if (old != null && !r.bool("replace", false)) {
             throw Err.badArgs("program already exists: " + name).hint("`gd open FILE --name NEW` imports another copy");
         }
-        if (old != null) r.programs.notShown(old);
+        if (old != null) {
+            r.programs.notShown(old);
+            r.programs.unchanged(old, r.opt("state"));
+        }
         String kernel = old == null ? null : Kernel.of(old.getMetadata());
         // Under its name, in place of an old program, only once it is all
         // there: an import that fails, is cancelled or dies with the bridge

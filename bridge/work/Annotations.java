@@ -7,6 +7,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import bridge.Json;
+import bridge.Programs;
 import bridge.Registry;
 import bridge.Req;
 import bridge.cmd.LvarCmds;
@@ -76,7 +77,7 @@ public final class Annotations {
         comments();
         tags();
         JsonObject d = Json.rows(rows);
-        Json.putAll(d, "program", p.getDomainFile().getName(), "sha256", p.getExecutableSHA256());
+        Json.putAll(d, "program", p.getDomainFile().getName(), "sha256", p.getExecutableSHA256(), "state", Programs.state(p));
         return d;
     }
 
@@ -192,7 +193,7 @@ public final class Annotations {
 
     /** Whether calls come back, where someone knows better. */
     private void returns() throws CancelledException {
-        AddressSet found = Baseline.foundNever(p);
+        AddressSet found = Baseline.foundNever(p).subtract(Baseline.saidNever(p));
         for (Function f : Baseline.functions(p)) {
             r.checkCancelled();
             boolean was = found.contains(f.getEntryPoint());

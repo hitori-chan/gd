@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 
 import bridge.Err;
 import bridge.Json;
+import bridge.Programs;
 import bridge.Registry;
 import bridge.Req;
 import bridge.program.Elf;
@@ -57,7 +58,7 @@ public final class InfoCmds {
     private static JsonObject info(Req r) throws CancelledException {
         ProgramCmds.noteEntryOutside(r, r.p);
         String detail = r.opt("detail");
-        if (detail == null || detail.equals("meta")) return info(r.p);
+        if (detail == null || detail.equals("meta")) return Json.putAll(info(r.p), "sha256", r.p.getExecutableSHA256(), "state", Programs.state(r.p));
         if (detail.equals("summary")) return Json.merge(info(r.p), summary(r.p, DataScan.of(r.p)));
         if (detail.equals("stats")) return Json.merge(info(r.p), stats(r));
         throw Err.badArgs("detail must be meta, summary or stats: " + detail);

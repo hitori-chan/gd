@@ -62,6 +62,7 @@ public final class ProgramCmds {
     private static JsonObject delete(Req r) {
         DomainFile df = r.programs.resolve(r.opt("program"));
         r.programs.notShown(df);
+        r.programs.unchanged(df, r.opt("state"));
         if (r.bool("check", false)) return Json.obj("deleted", null);
         r.programs.close(df.getPathname());
         KeptC.delete(df);

@@ -263,6 +263,27 @@ public final class Programs {
         }
     }
 
+    /** Refuse to delete or replace `df` when it isn't as it was at `state`,
+     *  when the one who asks looked at it: another wrote since. */
+    public void unchanged(DomainFile df, String state) {
+        if (state != null && !state.equals(state(df))) {
+            throw Err.badState(df.getName() + " has changed since gd looked at it: it stays").hint("try again");
+        }
+    }
+
+    private String state(DomainFile df) {
+        Open o = open.get(df.getPathname());
+        return o == null ? save(df) : state(o.p);
+    }
+
+    private static final String PROCESS = ProcessHandle.current().pid() + "." + System.currentTimeMillis();
+
+    /** A program's state: as it was saved, or as changed since. */
+    public static String state(Program p) {
+        String saved = save(p.getDomainFile());
+        return p.isChanged() ? saved + "." + PROCESS + "." + p.getModificationNumber() : saved;
+    }
+
     /** Commit the project's own files. A GUI's saves its tools with them:
      *  that is the GUI's to do. */
     public void commit() {

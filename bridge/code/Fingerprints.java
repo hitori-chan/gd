@@ -48,15 +48,7 @@ public final class Fingerprints {
         r.prog("fingerprints", "Each function's code with addresses masked and what it refers to, to match another build's",
             q -> new Fingerprints(q).all());
         r.prog("revision", "What tells the program's state from another: its save, or this process's count of changes",
-            q -> Json.obj("id", q.p.getDomainFile().getFileID(), "state", state(q.p)));
-    }
-
-    private static final String PROCESS = ProcessHandle.current().pid() + "." + System.currentTimeMillis();
-
-    /** The program's state: as it was saved, or as changed since. */
-    static String state(Program p) {
-        String saved = Programs.save(p.getDomainFile());
-        return p.isChanged() ? saved + "." + PROCESS + "." + p.getModificationNumber() : saved;
+            q -> Json.obj("id", q.p.getDomainFile().getFileID(), "state", Programs.state(q.p)));
     }
 
     private final Req r;

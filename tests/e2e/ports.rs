@@ -619,6 +619,10 @@ fn unwound_arm() {
         !s.contains(&"000204fa".into()),
         "where the table ends, none starts: {s:?}"
     );
+    assert!(
+        s.contains(&"000204fc".into()),
+        "the veneer that `kind` alone goes to, by a branch: {s:?}"
+    );
     // A pointer to `after`, which Ghidra types by its symbol's size.
     assert_eq!(d["pointers"], 1, "{d}");
     let r = rows(&on("thumb", &["xref", "to", "0x20478"]));
@@ -681,6 +685,10 @@ fn threaded() {
     assert_eq!(switches(&x64(&["dec", "0x401000"])), 0);
     x64(&["fn", "noret", "entry", "--off"]);
     assert!(all() == were, "{}", x64(&["fn", "ls"]));
+    // Nor do they go with the function, once it is there again.
+    x64(&["fn", "rm", "0x401000"]);
+    x64(&["fn", "create", "0x401000"]);
+    assert!(x64(&["dec", "0x401000"]) == were[0]);
 }
 
 /// A program's first 64 KB are never there under an operating system: a write
@@ -1001,6 +1009,18 @@ fn kept_behind() {
     assert!(never());
     kept(&["fn", "noret", "f", "--off"]);
     assert_eq!(all(), were);
+
+    // With a NOP right behind each call, no function is made of what follows.
+    let coff = |args: &[&str]| on("coff", args);
+    let there = coff(&["fn", "ls"]);
+    coff(&["fn", "noret", "elsewhere"]);
+    let short = coff(&["fn", "ls", "--fields", "name"]);
+    assert!(
+        short.contains("first") && !short.contains("FUN_"),
+        "{short}"
+    );
+    coff(&["fn", "noret", "elsewhere", "--off"]);
+    assert_eq!(coff(&["fn", "ls"]), there);
 
     // In any order: what is said of `f` holds, whatever is said of what it
     // calls, and taken back it leaves nothing.

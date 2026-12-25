@@ -202,12 +202,18 @@ public final class NoReturn {
             Function f = p.getFunctionManager().getFunctionContaining(call.getMinAddress());
             if (f != null) callers.add(f);
             if (go && Handlers.recovered(call)) continue;
+            Address nops = null; // Ghidra reads again what these lead to
             for (Instruction next = p.getListing().getInstructionAt(after); next != null; next = p.getListing().getInstructionAt(next.getMaxAddress().next())) {
                 Address a = next.getMinAddress();
                 if (another(next) || pads.contains(a) || used(a)) break;
-                if (Gaps.padding(next)) continue; // a constant may be behind it
-                dead.add(a);
-                break;
+                if (Gaps.nop(next)) {
+                    if (nops == null) nops = a;
+                } else if (Gaps.padding(next)) { // a constant may be behind it
+                    nops = null;
+                } else {
+                    dead.add(nops == null ? a : nops);
+                    break;
+                }
             }
         }
         if (!dead.isEmpty()) new ClearFlowAndRepairCmd(dead, known(m), data, false, true).applyTo(p, m);

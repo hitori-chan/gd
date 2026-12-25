@@ -138,8 +138,6 @@ public final class Returns {
                 if (NoReturn.jumps(call) || last(call, m)) continue;
                 if (call.getFlowOverride() == FlowOverride.CALL_RETURN) call.setFlowOverride(FlowOverride.NONE);
                 Address on = call.getFallThrough();
-                // what `NoReturn.end` left there
-                for (Instruction nop; on != null && (nop = p.getListing().getInstructionAt(on)) != null && Gaps.nop(nop); ) on = nop.getFallThrough();
                 if (on != null && p.getListing().getUndefinedDataAt(on) != null) unread.add(on);
                 Function by = p.getFunctionManager().getFunctionContaining(call.getMinAddress());
                 if (by == null) continue;

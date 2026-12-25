@@ -19,6 +19,7 @@ import bridge.program.Prog;
 import bridge.program.Resolve;
 import bridge.program.Variadics;
 import bridge.program.Unread;
+import bridge.recover.CasesAway;
 import bridge.recover.Followed;
 import bridge.recover.Returns;
 import bridge.work.Baseline;
@@ -168,6 +169,7 @@ public final class FunctionCmds {
                 throw Err.badArgs(at.size() == 1 ? why : "cannot create any of the " + at.size() + " functions; the first: "
                     + rows.firstEntry().getValue().get("error").getAsString()).hint("`gd dis " + first + "` shows what is there");
             }
+            read.add(CasesAway.back(p, r.m));
             Followed.follow(p, read, r.m);
             Followed.signatures(p, made, r.m);
         });
@@ -181,7 +183,9 @@ public final class FunctionCmds {
         String name = Names.qn(f);
         Address entry = f.getEntryPoint();
         r.tx("Delete function " + name, () -> {
+            CasesAway cases = CasesAway.before(r.p, r.m);
             Prog.remove(r.p, entry);
+            cases.settle(List.of());
             Baseline.ends(r.p, entry, null);
         });
         return Json.obj("deleted", name, "address", entry);

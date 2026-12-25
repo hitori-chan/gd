@@ -64,7 +64,10 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
   `die` took more than ten minutes. `ProgramCmds.settle` protects every
   start the unwind tables have (`UnwindTable.known`) before each run, which
   forgets them: git takes four minutes in all, with the same functions in
-  tar, readelf and bash.
+  tar, readelf and bash. It then reads again what the code before what it
+  cleared leads to: from a NOP left behind the call that is all of it, as a
+  function of its own, for which the one it was in goes. `NoReturn.end` has
+  such a NOP cleared too.
 - **What starts analysis**: a program's `AutoAnalysisManager`, once there is
   one, queues some for each change made to it, and `ClearFlowAndRepairCmd`
   runs what is queued. It has variables on the stack made again, without
@@ -149,7 +152,7 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
   a namespace of the function, at the jump and each case. The decompiler
   dies of one it doesn't come to (12.2: the jump was patched, or is behind a
   call that never returns), whatever the function; `CasesAway` takes them out
-  of the way meanwhile. They go with their function, also when it becomes a
+  of the way meanwhile. They go with a function that is removed, also when it becomes a
   thunk, as `fixupFunctionBody` makes one of nothing but a call.
 - **The assembler** takes an instruction's shortest encoding. On x86 a `CALL`,
   `JMP` or `PUSH` of a number so gets the prefix 66h, by which it goes to, or

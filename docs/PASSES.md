@@ -402,7 +402,7 @@ its first bytes alone doesn't end the one around it.
 **Tails** (`Tails.java`). On ARM Ghidra has its Shared returns turned off.
 What nothing calls is a function there if two others end with a jump to it,
 or one alone does past another's start, right after it gave `lr` back its
-value. So is a linker's veneer.
+value. So is a linker's veneer, which a conditional jump may go to as well.
 
 **Stubs of imports** (`Jumps.java`). Ghidra names none of RISC-V's and
 LoongArch's PLT, whose jump links a register no function returns by, nor

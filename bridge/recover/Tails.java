@@ -42,9 +42,12 @@ final class Tails {
             m.checkCancelled();
             if (f.isThunk()) continue;
             for (Instruction in : p.getListing().getInstructions(f.getBody(), true)) {
-                if (in.getFlowType() != RefType.UNCONDITIONAL_JUMP || in.getFlows().length != 1) continue;
+                boolean may = in.getFlowType() == RefType.CONDITIONAL_JUMP;
+                if (!may && in.getFlowType() != RefType.UNCONDITIONAL_JUMP || in.getFlows().length != 1) continue;
                 Address t = in.getFlows()[0];
+                if (may && !veneer(p, t)) continue;
                 to.computeIfAbsent(t, k -> new LinkedHashSet<>()).add(f);
+                if (may) continue;
                 if (restored(p, in) && past(p, in.getMinAddress(), t, own)) left.add(t);
             }
         }
@@ -52,8 +55,9 @@ final class Tails {
         for (Map.Entry<Address, Set<Function>> e : to.entrySet()) {
             m.checkCancelled();
             Address t = e.getKey();
-            if (p.getFunctionManager().getFunctionAt(t) != null || !jumpedTo(p, t)) continue;
-            if (left.contains(t) || veneer(p, t)) {
+            boolean linker = veneer(p, t);
+            if (p.getFunctionManager().getFunctionAt(t) != null || !jumpedTo(p, t, linker)) continue;
+            if (left.contains(t) || linker) {
                 found.add(t);
                 continue;
             }
@@ -121,12 +125,14 @@ final class Tails {
         return false;
     }
 
-    /** Only jumps that are nothing else lead to `t`. */
-    private static boolean jumpedTo(Program p, Address t) {
+    /** Only jumps that are nothing else lead to `t`; to a veneer, a branch
+     *  may as well. */
+    private static boolean jumpedTo(Program p, Address t, boolean linker) {
         Instruction in = p.getListing().getInstructionAt(t);
         if (in == null || in.getFallFrom() != null) return false;
         for (Reference r : p.getReferenceManager().getReferencesTo(t)) {
-            if (r.getReferenceType().isFlow() && r.getReferenceType() != RefType.UNCONDITIONAL_JUMP) return false;
+            RefType by = r.getReferenceType();
+            if (by.isFlow() && by != RefType.UNCONDITIONAL_JUMP && !(linker && by == RefType.CONDITIONAL_JUMP)) return false;
         }
         return true;
     }

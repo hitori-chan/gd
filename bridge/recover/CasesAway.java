@@ -64,7 +64,7 @@ public final class CasesAway {
 
     /** Before a change that may take a function away, or make it a thunk:
      *  Ghidra then drops all that is in its namespace. */
-    static CasesAway before(Program p, TaskMonitor m) throws CancelledException {
+    public static CasesAway before(Program p, TaskMonitor m) throws CancelledException {
         CasesAway s = new CasesAway(p, m);
         for (Symbol jump : p.getSymbolTable().getSymbols(JUMP)) {
             m.checkCancelled();
@@ -81,7 +81,7 @@ public final class CasesAway {
         return new CasesAway(p, m).settle(functions);
     }
 
-    AddressSetView settle(Collection<Function> functions) throws CancelledException {
+    public AddressSetView settle(Collection<Function> functions) throws CancelledException {
         AddressSet read = new AddressSet();
         for (Function f : functions) {
             if (f.isDeleted()) continue;
@@ -104,7 +104,7 @@ public final class CasesAway {
 
     /** Code is back, or a function: give the cases put away of any there is
      *  (in the write's transaction); what was read as code by that. */
-    static AddressSetView back(Program p, TaskMonitor m) throws CancelledException {
+    public static AddressSetView back(Program p, TaskMonitor m) throws CancelledException {
         CasesAway s = new CasesAway(p, m);
         StringPropertyMap away = p.getUsrPropertyManager().getStringPropertyMap(AWAY);
         AddressSet read = new AddressSet(), of = new AddressSet();

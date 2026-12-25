@@ -9,7 +9,7 @@ use serde_json::{Value as Json, json};
 
 use super::{note, on_other};
 use crate::app::{App, Session};
-use crate::bridge::{matches_dir, private_dir, source_build_id};
+use crate::bridge::{matches_dir, private_dir, project_hash, source_build_id};
 use crate::error::Error;
 use crate::matching::fingerprint::Program;
 use crate::matching::pair::Pair;
@@ -19,20 +19,23 @@ const KEPT: usize = 32;
 
 /// This program's functions matched with OTHER's.
 pub fn pair(app: &App, s: &mut Session, other: &str) -> Result<Pair> {
-    let revision = |s: &mut Session| Ok(s.client.call("revision", json!({}))?);
-    let here = revision(s)?;
-    let (_, there) = on_other(app, s, Some(other), revision)?;
-    if here["id"] == there["id"] {
+    // Which program, and its state. In a copy of a project each has the id
+    // it has in the other.
+    let revision = |s: &mut Session| {
+        let r = s.client.call("revision", json!({}))?;
+        let id = r["id"].as_str().unwrap_or("0");
+        Ok((
+            format!("{}.{id}", project_hash(&s.project)),
+            r["state"].clone(),
+        ))
+    };
+    let (this, here) = revision(s)?;
+    let (_, (that, there)) = on_other(app, s, Some(other), revision)?;
+    if this == that {
         return Err(Error::Usage(format!("{other} is this program (-d picks this side)")).into());
     }
-    let key = |r: &Json| r["id"].as_str().unwrap_or("0").to_string();
-    let file = matches_dir()?.join(format!("{}-{}.json", key(&here), key(&there)));
-    let made = json!([
-        here["state"],
-        there["state"],
-        env!("CARGO_PKG_VERSION"),
-        source_build_id()
-    ]);
+    let file = matches_dir()?.join(format!("{this}-{that}.json"));
+    let made = json!([here, there, env!("CARGO_PKG_VERSION"), source_build_id()]);
     if let Some(p) = kept(&file, &made) {
         return Ok(p);
     }

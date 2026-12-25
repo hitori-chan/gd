@@ -478,3 +478,40 @@ fn a_project_is_one_directorys() {
     }
     assert_eq!(first.count("import"), 0);
 }
+
+/// What `diff prog` asks of a program with one function `f`.
+fn one_function() -> Json {
+    json!({
+        "program": "kext", "sha256": "ab", "base": "0x0", "prefix": "",
+        "functions": [{"at": 16, "name": "f"}],
+        "data": [], "pointers": "", "vtables": [], "imports": [],
+    })
+}
+
+/// A program and its copy have one id, and go through the same states.
+#[test]
+fn a_copy_of_a_project_is_another() {
+    let p = Place::new();
+    let [_, copy, new] = [("agx", "1"), ("copy", "1"), ("new", "2")].map(|(project, id)| {
+        p.bridge(project, &["kext"], move |cmd| match cmd {
+            "revision" => Say::Data(json!({"id": id, "state": "5"})),
+            _ => Say::Data(one_function()),
+        })
+    });
+    let same = |args: &[&str]| {
+        let r = p.gd(args);
+        assert_eq!(r.code, Some(0), "{args:?}: {r:?}");
+    };
+    same(&["diff", "prog", "--vs", "copy:kext"]);
+    same(&["diff", "prog", "--vs", "new:kext"]);
+    // kept, but not for the copy
+    same(&["diff", "prog", "--vs", "new:kext"]);
+    assert_eq!(new.count("fingerprints"), 1);
+    same(&["-d", "copy:kext", "diff", "prog", "--vs", "new:kext"]);
+    assert_eq!(
+        (copy.count("fingerprints"), new.count("fingerprints")),
+        (2, 2)
+    );
+    let r = p.gd(&["diff", "prog", "--vs", "kext"]);
+    assert!(r.err.contains("error: kext is this program"), "{r:?}");
+}

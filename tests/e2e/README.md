@@ -39,6 +39,7 @@ reported and the rest still run. The source of each fixture in
 | | `export` | `hello` | `export` of one of each setting, `--analyze`, also one that Ctrl-C ends: the same settings and functions; `--fresh`, `batch`, `export`: the same file; an untouched program has none; what `--out` won't write over |
 | `cxx` | `cxx_classes` | `shapes` (stripped C++) | classes and bases from RTTI, `class slots`, x86-64 virtual calls |
 | | `virtual_calls` | `vcalls_*.o` | those of ARM, Thumb, MIPS and RISC-V, which clear the target's lowest bit first |
+| | `one_name` | `twice.so` | two files' classes of one name: rows for each |
 | | `rtti_elsewhere` | `rtti.dll`, `rtti32.obj`, `rtti_macho.o` | the same from Microsoft's RTTI, 64-bit and 32-bit, and Mach-O's; labels where vtable pointers point; `ltmp0` no function's name |
 | | `rtti_static` | `statics` (stripped, static) | classes where the C++ runtime has no symbols; second bases' slots; a class without a vtable |
 | | `rtti_places` | `places.so`, `places.dll` | the base a second vtable is for beside an empty one, by its own vtable, by its being there once, or as another library's; none beside a virtual one |

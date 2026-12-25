@@ -12,6 +12,7 @@ fn cxx() {
         phases![
             cxx_classes,
             virtual_calls,
+            one_name,
             rtti_elsewhere,
             rtti_static,
             rtti_places,
@@ -34,6 +35,23 @@ fn virtual_calls() {
             assert!(r.len() == 1 && fname(&r[0]) == by, "{cpu} {method}: {r:?}");
         }
     }
+}
+
+/// Two files' classes of one name, in their anonymous namespaces
+/// (tests/fixtures/twice.cpp).
+fn one_name() {
+    gd_ok(&["open", "twice.so"]);
+    let name = "(anonymous namespace)::Impl";
+    let ls: Vec<_> = rows(&on("twice", &["class", "ls", "Impl"]));
+    let slots: Vec<_> = ls.iter().map(|r| (&r["class"], &r["slots"])).collect();
+    assert_eq!(
+        slots,
+        [(&json!(name), &json!(2)), (&json!(name), &json!(3))]
+    );
+    let o = gd(&["-d", "twice", "class", "slots", name]);
+    let note = String::from_utf8_lossy(&o.stderr);
+    assert!(note.contains("2 classes have the name"), "{note}");
+    assert_eq!(rows(&String::from_utf8_lossy(&o.stdout)).len(), 5);
 }
 
 /// Which base a second vtable is for, where an empty one is at the same

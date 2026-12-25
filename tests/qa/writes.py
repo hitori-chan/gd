@@ -203,7 +203,7 @@ check(
 )
 check("save", ["save", *P])
 out_bin = os.path.join(W, "corpus_patched")
-check("patch export", ["patch", "export", out_bin, *P], pred=lambda o, e: j(o)["patches"] >= 2 or o)
+check("patch export", ["patch", "export", out_bin, "--force", *P], pred=lambda o, e: j(o)["patches"] >= 2 or o)
 
 
 def run_patched(o, e):

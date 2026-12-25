@@ -9,7 +9,7 @@ pub struct DisArgs {
     /// An address, or a function (its name or entry: all of it)
     #[arg(value_name = "ADDR")]
     pub target: String,
-    /// Instructions (default 20; a function: all of it)
+    /// Instructions [default: 20; a function: all of it]
     #[arg(short = 'n', value_name = "N")]
     pub num: Option<usize>,
     /// Up to this address, inclusive
@@ -25,8 +25,8 @@ pub struct DisArgs {
 
 #[derive(Args, Debug, Clone)]
 pub struct DecArgs {
-    /// Functions (gd help targets; - reads them from stdin, a line each;
-    /// with --at, default: the one holding ADDR)
+    /// Functions (gd help targets; - reads them from stdin, a line each)
+    /// [default with --at: the one holding ADDR]
     #[arg(value_name = "FUNC", required_unless_present = "at")]
     pub targets: Vec<String>,
     /// Only lines A to B, numbered (1-based, inclusive; A: to the end)
@@ -44,7 +44,7 @@ pub struct DecArgs {
     #[arg(long, value_name = "N", allow_hyphen_values = true,
           conflicts_with_all = ["lines", "grep", "at", "context"])]
     pub case: Option<String>,
-    /// Lines around --grep matches or --at (--at: default 3)
+    /// Lines around --grep matches or --at [default: 0; --at: 3]
     #[arg(short = 'C', long, value_name = "N")]
     pub context: Option<usize>,
     /// Each line's address in front of it
@@ -118,7 +118,7 @@ pub enum FnCmd {
         /// Their entry points; -: the first word of each line of stdin
         #[arg(value_name = "ADDR", required = true)]
         targets: Vec<String>,
-        /// One's last address (default: Ghidra finds the end)
+        /// One's last address [default: Ghidra finds the end]
         #[arg(long, value_name = "ADDR")]
         end: Option<String>,
     },
@@ -176,7 +176,7 @@ pub enum CgCmd {
         /// A function, a method no function has (pure virtual), a vtable slot (Class::vtable+0x10) or an Objective-C selector (save:)
         #[arg(value_name = "FUNC")]
         target: String,
-        /// Levels (default 1)
+        /// Levels [default: 1]
         #[arg(long, value_name = "N")]
         depth: Option<usize>,
         #[command(flatten)]
@@ -187,7 +187,7 @@ pub enum CgCmd {
         /// A function (gd help targets)
         #[arg(value_name = "FUNC")]
         target: String,
-        /// Levels (default 1)
+        /// Levels [default: 1]
         #[arg(long, value_name = "N")]
         depth: Option<usize>,
         #[command(flatten)]
@@ -261,14 +261,14 @@ pub enum MemCmd {
         /// An address or name (gd help targets)
         #[arg(value_name = "ADDR")]
         address: String,
-        /// Bytes to dump (default 64); with --as, bytes to read as values
+        /// Bytes to dump [default: 64]; with --as, bytes to read as values
         #[arg(value_parser = size)]
         size: Option<usize>,
         /// u8…u64, i8…i64, f32, f64, ptr, a type (field by field), T[N], or
         /// a layout: 'struct { u32 n; char name[56]; void *fn; }'
         #[arg(long = "as", value_name = "TYPE")]
         as_: Option<String>,
-        /// Values to read with --as (default 1, or what SIZE holds); of a
+        /// Values to read with --as [default: 1, or what SIZE holds]; of a
         /// structure, one row each
         #[arg(short = 'n', value_name = "N", value_parser = size, requires = "as_", conflicts_with = "size")]
         num: Option<usize>,
@@ -384,8 +384,8 @@ pub enum FindCmd {
         /// The value: 0x85930c04, 1234, -8, -0x1000
         #[arg(value_name = "VALUE", allow_negative_numbers = true)]
         value: String,
-        /// Bytes it has in data: 1, 2, 4 or 8 (default 4, or 8 when it
-        /// needs them)
+        /// Bytes it has in data: 1, 2, 4 or 8 [default: 4, or 8 when it
+        /// needs them]
         #[arg(long, value_name = "N")]
         size: Option<usize>,
         /// Its two 32-bit halves, each on its own

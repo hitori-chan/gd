@@ -151,7 +151,7 @@ A list over the program shows:
 Set, `limit` caps both (`gd cfg set limit 200`). A list of what you asked
 for shows all of it anywhere: a function's instructions (`dis`), the
 addresses given (`addr`), a class's slots, a function's variables, the
-memory blocks. Their `--help` says `default: all`.
+memory blocks. Their `--help` says `[default: all]`.
 
 A sort orders every row before the cut, and a count counts every row.
 

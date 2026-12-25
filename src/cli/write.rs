@@ -228,7 +228,7 @@ pub enum PatchCmd {
         /// An address or name (gd help targets)
         #[arg(value_name = "ADDR")]
         address: String,
-        /// Bytes (default: the whole patched range)
+        /// Bytes [default: the whole patched range]
         #[arg(value_name = "LEN", value_parser = size)]
         len: Option<usize>,
     },

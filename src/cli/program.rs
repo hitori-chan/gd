@@ -6,16 +6,16 @@ use std::path::PathBuf;
 
 #[derive(Args, Debug, Clone)]
 pub struct OpenArgs {
-    /// A binary to import, or a program by alias or name (default: -d's
-    /// program, else the workspace's default)
+    /// A binary to import, or a program by alias or name [default: -d's
+    /// program, else the workspace's default]
     #[arg(value_name = "FILE")]
     pub file: Option<PathBuf>,
-    /// Alias in .gd.toml, the program's name in the project (default:
-    /// the file's name)
+    /// Alias in .gd.toml, the program's name in the project [default:
+    /// the file's name]
     #[arg(long, value_name = "ALIAS")]
     pub name: Option<String>,
     /// A fat Mach-O's slice to open, by its architecture: arm64, arm64e,
-    /// x86_64 (default: the first)
+    /// x86_64 [default: the first]
     #[arg(long, value_name = "ARCH", conflicts_with = "base")]
     pub arch: Option<String>,
     /// A kernelcache's kext to open, by its bundle id or the last part of
@@ -148,7 +148,7 @@ pub struct DiffFnArgs {
     /// A function here
     #[arg(value_name = "FUNC")]
     pub a: String,
-    /// Another function here (default: FUNC in --vs)
+    /// Another function here [default: FUNC in --vs]
     #[arg(value_name = "FUNC_B")]
     pub b: Option<String>,
     /// The other program: an alias, NAME or PROJECT:NAME, as -d takes
@@ -181,7 +181,7 @@ pub struct DiffDataArgs {
     /// The other program: an alias, NAME or PROJECT:NAME, as -d takes
     #[arg(long, value_name = "OTHER")]
     pub vs: Option<String>,
-    /// The other side's address (default: ADDR); without --vs, in this
+    /// The other side's address [default: ADDR]; without --vs, in this
     /// program
     #[arg(long, value_name = "ADDR")]
     pub vs_addr: Option<String>,
@@ -197,7 +197,7 @@ pub struct ExportArgs {
     /// For OTHER, another build: each address moved to its match there
     #[arg(long = "for", value_name = "OTHER")]
     pub for_: Option<String>,
-    /// Write them to FILE (default: print them)
+    /// Write them to FILE [default: print them]
     #[arg(long, value_name = "FILE")]
     pub out: Option<PathBuf>,
     /// Write over a FILE that holds settings this program lacks

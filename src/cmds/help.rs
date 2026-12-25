@@ -62,8 +62,8 @@ is any text; one written as a regular expression (`a|b`, `^AGX`) is one.
 *Other list options:*
   `--fields a,b`\tkeep these columns, in this order; -a,b drops them
   `--sort a,-b`\tsort by a, then b descending
-  `--limit N`\tat most N rows; 0 = all (default: 100 on a terminal, all
-  \tin a pipe)
+  `--limit N`\tat most N rows, 0 for all [default: 100 on a terminal,
+  \tall in a pipe]
   `--count`\tprint the number of rows
 *Examples:*
   gd fn ls -f 'size > 200 AND name ~ crypt' --sort -size

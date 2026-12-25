@@ -76,8 +76,8 @@ pub struct RawArgs {
 #[cfg(feature = "setup")]
 #[derive(Args, Debug)]
 pub struct SetupArgs {
-    /// Install directory (default: ~/.local/share/ghidra, where discovery
-    /// looks)
+    /// Install directory [default: ~/.local/share/ghidra, where discovery
+    /// looks]
     #[arg(long, value_name = "DIR")]
     pub dir: Option<PathBuf>,
 }

@@ -24,7 +24,7 @@ pub struct QueryOpts {
     /// Sort by fields; -field descends
     #[arg(long, value_name = "A,-B", allow_hyphen_values = true)]
     pub sort: Option<String>,
-    /// At most N rows (0 = all; default: 100 on a terminal, all in a pipe)
+    /// At most N rows, 0 for all [default: 100 on a terminal, all in a pipe]
     #[arg(long, value_name = "N")]
     pub limit: Option<usize>,
     /// Print the row count
@@ -35,7 +35,7 @@ pub struct QueryOpts {
 /// `--limit` where rows aren't capped: their number is what was asked for
 /// (a function's instructions, the addresses given, a class's slots).
 pub(super) fn uncapped(a: clap::Arg) -> clap::Arg {
-    a.help("At most N rows (default: all)")
+    a.help("At most N rows [default: all]")
 }
 
 impl QueryOpts {

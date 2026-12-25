@@ -119,7 +119,7 @@ plus Ghidra's work.
 |---|---|
 | `gd save` | saves the program |
 | `gd close [--no-save]` | saves every open program of the project (or not) and stops its bridge |
-| `gd status` | the running bridges: `project`, `pid`, `program`, `also` (other programs open), `up`, `busy` (the job running), `ghidra` |
+| `gd status` | the running bridges, and what a busy one does ([its fields](COMMANDS.md#gd-save-gd-close-gd-status)) |
 
 - One bridge per project serves all its programs. The last four used stay
   open; past that the oldest is saved and closed.
@@ -322,13 +322,13 @@ after the other, and it is written whole or not at all.
 | `GHIDRA_JAVA_OPTIONS`, `GHIDRA_HEADLESS_JAVA_OPTIONS` | more options for its JVM |
 | `JAVA_HOME` | the JDK, when Ghidra's launcher can't run |
 | `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, `XDG_RUNTIME_DIR` | gd's directories; used only when absolute |
-| `NO_COLOR`, `TERM=dumb`, `CLICOLOR_FORCE` | colors in help: the first two turn them off, the last on |
+| `XDG_DATA_HOME` | where `gd setup` puts Ghidra and gd looks for one (`~/.local/share`) |
+| `NO_COLOR`, `TERM=dumb`, `CLICOLOR_FORCE` | colors in help and errors: the first two turn them off, the last on |
 | `COLUMNS` | the table width, on a terminal that reports none |
 
-The bridge's JVM takes `-Xmx` from `GHIDRA_HEADLESS_MAXMEM`, else
-`GHIDRA_MAXMEM`, else a quarter of the machine's memory (2 GB at least, 8
-at most), and honours `GHIDRA_JAVA_OPTIONS` and
-`GHIDRA_HEADLESS_JAVA_OPTIONS`.
+`GHIDRA_HEADLESS_MAXMEM` goes before `GHIDRA_MAXMEM`. With neither, the
+bridge gets a quarter of the memory of the machine or the container, 2 GB at
+least and 8 at most.
 
 ### Files
 

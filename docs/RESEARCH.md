@@ -1,10 +1,9 @@
 # Research
 
-The measurements behind gd's recovery passes and its C++ commands. The
-binary is `AGXG15C_1483.macho`, an arm64e kext of 3 MB (2,713 functions).
-Ghidra 12.2 with JDK 27, IDA Pro 9.5 with
-[rda](https://github.com/hitori-chan/rda) 0.23, its command line; one machine,
-October 2026.
+What was measured of Ghidra and of gd. The first four sections, to
+[Times](#times), are about one binary, `AGXG15C_1483.macho`, an arm64e kext
+of 3 MB (2,713 functions): Ghidra 12.2 with JDK 27, one machine, October
+2026. Each later one names its own programs and date.
 
 - [Ghidra against IDA on the kext](#ghidra-against-ida-on-the-kext)
 - [What the recovery passes fix](#what-the-recovery-passes-fix)
@@ -21,10 +20,10 @@ October 2026.
 
 ## Ghidra against IDA on the kext
 
-A script asks gd and rda the same questions on the same kext, and sorts
-every difference into an explained kind, or fails. Before
-is gd 0.7 on a project imported without the recovery passes; after is gd
-0.8.
+A script asks gd and [rda](https://github.com/hitori-chan/rda) 0.23, a
+command line for IDA Pro (here 9.5), the same questions on the same kext, and
+sorts every difference into an explained kind, or fails. Before is gd 0.7 on
+a project imported without the recovery passes; after is gd 0.8.
 
 | Check | Before | After |
 |---|---|---|
@@ -113,10 +112,11 @@ build, December 2026.
 
 ## Dispatch tables
 
-What the pass for [XNU's dispatch tables](PASSES.md#xnus-dispatch-tables) reads, December
-2026. The calls that may hand a table over are counted in the bytes, by a
-script: branches to `IOUserClient2022::dispatchExternalMethod` or a stub
-that goes there, and the PAC discriminator of the older `externalMethod`
+What the pass for [XNU's dispatch
+tables](PASSES.md#xnus-dispatch-tables) reads, December 2026. The calls that
+may hand a table over are counted in the bytes, by a script: branches to
+`IOUserClient2022::dispatchExternalMethod` or a stub that goes there, and the
+PAC discriminator of the older `externalMethod`
 (`movk x17, #0xb352, lsl #48`).
 
 | Kext | Calls | Tables | Selectors |
@@ -253,9 +253,9 @@ A goroutine that waits goes on with another stack (`runtime.mcall`), in code
 that never returns to who called it, so gd 0.10.0 said the same of all that
 waits by it, where it had the names: `runtime.chansend` ended at its first
 `gopark`, 1,084 of its 1,160 bytes in no function. On 386, ARM and MIPS64
-the false ones are places in `duffcopy` and `duffzero` that calls lead to. What is
-left in no function is code Go's compiler has behind a call of `throw`,
-which it doesn't know never returns.
+the false ones are places in `duffcopy` and `duffzero` that calls lead to.
+What is left in no function is code Go's compiler has behind a call of
+`throw`, which it doesn't know never returns.
 
 ### Parameters
 

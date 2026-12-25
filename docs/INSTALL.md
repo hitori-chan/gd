@@ -18,12 +18,9 @@ gd runs on Linux, with Ghidra 12.2 or later.
 | A full JDK, with `javac` | 25 or later | running Ghidra and compiling gd's bridge |
 | [Rust](https://rustup.rs) | 1.100 or later | building gd |
 
-gd finds Ghidra by itself, in this order: `GHIDRA_INSTALL_DIR` or the
-`install_dir` setting, `ghidra` on `PATH`, the install Ghidra last ran
-from, `/opt/ghidra`, `/usr/share/ghidra`, `/usr/local/ghidra`, then the
-newest `ghidra*` directory in `/opt`, `~` and `~/.local/share/ghidra`. The
-JDK is the one Ghidra's launcher picks (`JAVA_HOME_OVERRIDE` in
-`<install>/support/launch.properties` sets it).
+gd finds Ghidra by itself, on `PATH` or in the [usual
+places](USAGE.md#ghidra-and-the-jdk); `gd cfg set install_dir DIR` names
+another. The JDK is the one Ghidra's launcher picks.
 
 ## Build and install
 
@@ -84,9 +81,7 @@ by the next command, its programs saved first. The plugin in Ghidra's GUI
 is not: `gd gui install` again, then restart Ghidra.
 
 A setting the new gd doesn't have ends every command with an error that says
-how to take it out. Coming from before 0.10, that is BinDiff's two, which gd
-no longer uses: `gd cfg unset bindiff.binexport`, then
-`gd cfg unset bindiff.differ`.
+how to take it out (`gd cfg unset KEY`).
 
 ## Uninstall
 
@@ -105,4 +100,5 @@ caches and settings:
 | `~/.local/state/ghidra` (`$XDG_STATE_HOME/ghidra`) | the bridge builds, compiled scripts, endpoints and logs |
 | `~/.config/ghidra/ghidra.toml` (`$XDG_CONFIG_HOME`) | the global settings |
 
-Each workspace also has its `.ghidra.toml`.
+Each workspace also has its `.ghidra.toml`, and a Ghidra from `gd setup` is
+in `~/.local/share/ghidra`.

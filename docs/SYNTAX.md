@@ -137,7 +137,7 @@ A list over the program shows:
 
 | Printed to | Rows |
 |---|---|
-| a terminal | the first 100, filtered or sorted too, then a line saying so: `[gd] 100 of 2713 rows: --limit 0 for all` |
+| a terminal | the first 100, filtered or sorted too, then a line saying so: `[gd] 100 rows: --limit 0 for all`, or `100 of 2713 rows` where gd knows how many there are |
 | a pipe or a file | all of them: a program reads them there (`grep`, `wc`), and would miss a cut |
 
 Set, `limit` caps both (`gd cfg set limit 200`). A list of what you asked
@@ -146,6 +146,9 @@ addresses given (`addr`), a class's slots, a function's variables, the
 memory blocks. Their `--help` says `default: all`.
 
 A sort orders every row before the cut, and a count counts every row.
+
+A command that prints one object (`info`, `fn get`, `class get`) takes
+`--fields` alone of these.
 
 ### Patterns
 
@@ -266,7 +269,7 @@ error: no function named 'comput'
 | 0 | done, empty results included |
 | 1 | an error |
 | 2 | a usage error |
-| 3 | the bridge is unavailable or busy, or has no such program |
+| 3 | the bridge is unavailable or busy, or its project has no program |
 | 4 | no Ghidra or JDK that gd can use |
 | 130 | stopped with Ctrl-C, SIGTERM or SIGHUP |
 

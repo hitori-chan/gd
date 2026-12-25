@@ -10,9 +10,9 @@ has how to run them.
 | Subject | Phase | Fixtures | Covers |
 |---|---|---|---|
 | `program` | `open` | `hello` (C, x86-64 ELF) | the first import: the project named after the directory, the alias, the default |
-| | `cut_short` | `shapes` | an import that Ctrl-C or the bridge's death ends: no program, and the next `open` imports the file |
 | | `second_program` | `hello` | a second alias, `--no-analyze`, `-d`, `status` with both |
 | | `unsaved_writes` | `hello`, `shapes`, `pac.o` | writes kept over imports, a failed `--fresh`, room made for others, SIGTERM |
+| | `cut_short` | `shapes` | an import that Ctrl-C or the bridge's death ends: no program, and the next `open` imports the file |
 | | `teardown` | | `proj rm` |
 | `workspace` | `aliases_and_settings` | | `.ghidra.toml` found from a subdirectory, `use`, `ls`, `rm`, aliases |
 | | `dot_paths` | | a project path with a part starting with `.` refused before any JVM |
@@ -36,8 +36,8 @@ has how to run them.
 | | `export` | `hello` | `export` of one of each setting, `--analyze`, also one that Ctrl-C ends: the same settings and functions; `--fresh`, `batch`, `export`: the same file; an untouched program has none; what `--out` won't write over |
 | `cxx` | `cxx_classes` | `shapes` (stripped C++) | classes and bases from RTTI, `class slots`, x86-64 virtual calls |
 | | `rtti_elsewhere` | `rtti.dll`, `rtti32.obj`, `rtti_macho.o` | the same from Microsoft's RTTI, 64-bit and 32-bit, and Mach-O's; labels where vtable pointers point; `ltmp0` no function's name |
-| | `rtti_places` | `places.so`, `places.dll` | the base a second vtable is for beside an empty one, by its own vtable, by its being there once, or as another library's; none beside a virtual one |
 | | `rtti_static` | `statics` (stripped, static) | classes where the C++ runtime has no symbols; second bases' slots; a class without a vtable |
+| | `rtti_places` | `places.so`, `places.dll` | the base a second vtable is for beside an empty one, by its own vtable, by its being there once, or as another library's; none beside a virtual one |
 | | `arm64e` | `pac.o` | authenticated vtable loads, PAC discriminators, `movz`/`movk` constants |
 | | `recovery` | `recover.o` | each recovery pass, and `--no-recover` |
 | | `iokit` | `iokit.o` | OSMetaClass registrations (bases, sizes), methods of other images, qualified calls, the class structures and their vtables |
@@ -61,11 +61,12 @@ has how to run them.
 | | `threaded` | `threaded_x64`, `threaded_masked`, `threaded_looped` | an interpreter whose 70 instructions each end with a jump by the one table; one of 64, which Ghidra reads itself; one whose 64 go back to one jump |
 | | `checked` | `checked.o` | `-O0` switches without unwind tables: every case |
 | | `unchecked` | `unchecked` | switches with no check of the index and no unwind tables, bounded by the symbols, their tables one behind the other: every case, and none of the other's |
+| | `crash` | `crash` | a program that writes to an address never there, to crash: no register |
 | | `tails` | `tails.so`, `tails.exe` | Thumb: a function two others jump to, a veneer, calls through the library's own PLT by name and by address, code that never comes back and the constant after it, methods only a vtable has |
 | | `tails_mips` | `tails_mips.so` | strings of a library's first page, a call's delay slot |
 | | `tails_ppc64` | `tails_ppc64.so` | 64-bit PowerPC (ELFv2): functions with two entries, r2 after a call by a stub; one removed, through another analysis; code nothing refers to |
+| | `vectors` | made by the test | raw Cortex-M: functions from the vector table, Thumb pointers and an odd ADDR; the note where nothing is found |
 | | `registers` | `registers.bin` | a raw image's device registers: both of two writes, every read, in the C and in `fn mem`; its RAM, which is no device |
-| | `crash` | `crash` | a program that writes to an address never there, to crash: no register |
 | | `miswritten` | `undefined_riscv64.o`, `undefined_powerpc64le.o` | a store's offset, the TOC's loads |
 | | `fatal` | `fatal_riscv64.o`, `fatal_x86_64.o` | functions that end in a call that never returns: by unwind tables whose relocations Ghidra writes as 0, and before padding; half of an address, which is no reference |
 | | `linux` | `kernel_x86_64.o`, `kernel_terse.o` (no files and lines), `kernel_aarch64.o` | Linux's tables (warnings, static keys, faults) and sizes of symbols: whose code is whose, a warning's C and the arguments its message asks for, what `dec` says it lacks |
@@ -74,7 +75,6 @@ has how to run them.
 | | `undefined` | `undefined_*.o`, `undefined_win*.obj` | variables an object file leaves undefined, on eight processors and Windows: each place by its own name; the program's bytes and hash are the file's |
 | | `prefixed` | `prefixed.o` (prefixed.s) | Linux's `__pfx_f` and `__cfi_f`, the room before `f`: labels; a `.quad key - .` |
 | | `btf` | `btf_module.o`, `btf_outside.o`, `btf_plain.o`, `btf_kernel.btf`, `btf_vmlinux.o`, `btf_big.o`, `btf_i386.o`, `btf_bpf.o` (btf.c) | a module's types and prototypes with its kernel, another one, and none; one built outside the kernel's tree, and one without BTF; functions in assembly; `container_of`; types in themselves; bit fields on a big-endian processor; an eBPF program's, its helpers and what it calls of its kernel; none of them in an export; a compressed module |
-| | `vectors` | made by the test | raw Cortex-M: functions from the vector table, Thumb pointers and an odd ADDR; the note where nothing is found |
 | `golang` | `tables` | `goclient` (stripped arm64 Mach-O, Go 1.27) | the tables of a Go newer than Ghidra knows: names, types, fields' tags; none of it in `export` |
 | | `prototypes` | `goclient` | parameters from the stack check, from the trace record, none |
 | | `reads_as_source` | `goclient` | the C: arguments, the stack over calls, calls that never return; a caller's `loc` |
@@ -88,14 +88,14 @@ has how to run them.
 | | `sends` | the same | `xref to` and `find calls` of a method, a selector and a method of another image: through a stub, `objc_msgSend`, `super`; the receiver's class; `--args` |
 | | `graph` | the same | `cg` through messages, `maybe`, `targets` |
 | | `classes` | the same | `class ls`, `get`, `slots`, `fields` from the metadata |
-| | `variadic` | `variadic.o` | calls of variadic functions on Apple's arm64, whose arguments are on the stack: known ones, messages, one given its prototype; `say` for `_say` |
-| | `messages` | the same | the C's messages, members by name, one at an offset the runtime sets, an answer in `s0`, `objc_retain_x8` |
+| | `messages` | `variadic.o` | the C's messages, members by name, one at an offset the runtime sets, an answer in `s0`, `objc_retain_x8` |
+| | `variadic` | the same | calls of variadic functions on Apple's arm64, whose arguments are on the stack: known ones, messages, one given its prototype; `say` for `_say` |
 | `code` | `accesses` | `access.o` | `find c`, `find calls --args`, `class fields`, `fn mem --depth` and `--via`, `xref to` memory; the C kept over writes, an undo and a new bridge |
 | `memory` | `x86`, `arm64`, `riscv` | `offsets_*.so` | `xref to '*($p + N)'` for 60 offsets, each touched in a way of its own (past 4 KB, loops, choices, copies, reads nothing uses): the one function that does, and no other |
-| | `globals` | `globals_x86_64.so`, `globals_aarch64.so` | tables side by side: loops down from the next one's address, one after another, an index from -1, a difference, one of two |
-| | `indexes` | `indexes_*` | an index of few bits, in sixteen shapes: every element it leads to without `--all`, by its address alone too, and none beside them; the table itself has the function (`made`), on ARM and AArch64 |
-| | `merged` | `merged.o` | reads the C has as one, a vector's store it has as words: a row at each instruction; an address only its members are read by, which isn't taken |
 | | `by_index` | `offsets_aarch64.so` | what an index alone reaches: counted, listed with `--all`; `fn mem`'s `unused` and `call`, several functions with an import among them |
+| | `globals` | `globals_x86_64.so`, `globals_aarch64.so` | tables side by side: loops down from the next one's address, one after another, an index from -1, a difference, one of two |
+| | `indexes`, `made` | `indexes_*` | an index of few bits, in sixteen shapes: every element it leads to without `--all`, by its address alone too, and none beside them; the table itself has the function, on ARM and AArch64 |
+| | `merged` | `merged.o` | reads the C has as one, a vector's store it has as words: a row at each instruction; an address only its members are read by, which isn't taken |
 | `images` | `fat` | `fat.o` (x86-64 and arm64e) | a universal Mach-O: `open --arch`, its first slice without it, an architecture it lacks |
 | | `kernel_addresses` | `high` | 64-bit kernel addresses quoted short |
 | | `kext` | `kc_new` (a kernelcache of a kernel and three kexts) | `open --kext`: by bundle id or its last part, close names, its stubs and vtable through the cache's chained pointers |

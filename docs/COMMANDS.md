@@ -4,8 +4,9 @@ Every gd command: what it does, its options and the fields of its rows.
 `gd help COMMAND` prints the same options, and [Syntax](SYNTAX.md)
 explains what they share: the global options, targets, filters, formats.
 
-The examples come from an arm64e kext, piped (compact rows: the address,
-name, size and value bare, the rest `key=value`). On a terminal the same
+Most examples come from an arm64e kext in two builds, so an address may
+differ from one to the next. They are piped (compact rows: the address,
+name, size and value bare, the rest `key=value`); on a terminal the same
 rows print as a table.
 
 - [Programs](#programs): [open](#gd-open), [info](#gd-info), [ls](#gd-ls), [use](#gd-use), [save, close, status](#gd-save-gd-close-gd-status), [rm](#gd-rm), [proj](#gd-proj), [prune](#gd-prune)
@@ -24,7 +25,7 @@ first time, Ghidra analyses it and gd runs its [recovery
 passes](PASSES.md); the program is recorded in the
 workspace (`.ghidra.toml`).
 
-```
+```text
 gd open [FILE | ALIAS] [--arch ARCH | --kext BUNDLE | --image IMAGE] [--name ALIAS]
         [--no-analyze] [--no-recover] [--analyze] [--fresh]
         [--language ID [--base ADDR]] [--btf KERNEL]
@@ -82,7 +83,8 @@ imported dm-mod: x86:LE:64:default, 354 functions; recovery: 431 pointers, 1 nev
 gd opens the first unasked, and a note names the others. `--arch ARCH`
 opens one as a program of its own: its alias is the file's with the
 architecture. A thin Mach-O of that architecture opens as it is; another
-architecture's is an error. `patch export` writes the slice alone.
+architecture's is an error. `patch export` writes the slice alone. (This
+example and the next leave out the line `imported …`.)
 
 ```console
 $ gd open tool
@@ -156,7 +158,7 @@ references (slower).
 | `recovered` | what the recovery passes found, by count (`strings`: those Ghidra's search leaves out), and in a Go program the functions gd named by Go's table of them where Ghidra has no reader for it (`go_functions`), the parameters (`go_prototypes`) and field tags (`go_tags`) it set, in a Rust one its literals (`rust_literals`) |
 
 ```console
-$ gd info
+$ gd info --fields program,imagebase,memory_bytes,functions,language,global_symbols,imports,exports,strings,blocks
 program         kext
 imagebase       fffffe0007108c20
 memory_bytes    1486143
@@ -219,8 +221,8 @@ stays unless `--force`; the refusal shows its first lines. One that
 Deletes the programs in `projects_dir` that nothing needs: it lists them,
 and asks.
 
-```
-gd prune [--gone] [--unused DAYS] [--force] [-n | -y]
+```text
+gd prune (--gone | --unused DAYS | both) [--force] [-n | -y]
 ```
 
 | Option | Meaning |
@@ -241,8 +243,8 @@ gd prune [--gone] [--unused DAYS] [--force] [-n | -y]
 - A project left without programs goes too, unless it holds other files
   (an archive of types, say). An unused program keeps its
   alias, and `gd open ALIAS` imports it again.
-- gd knows the file of a program it imported or opened by its file since
-  0.11.
+- A program gd doesn't know the file of (another Ghidra imported it) isn't
+  taken for one whose file is gone.
 
 | Field | Meaning |
 |---|---|
@@ -357,7 +359,7 @@ Constants print in hex (`this + 0x2710`), 0 to 9 as digits.
 | Command | Does |
 |---|---|
 | `gd fn ls [PATTERN] [--start ADDR] [--end ADDR]` | list functions |
-| `gd fn get FUNC` | one function: `signature`, `calling`, `params`, `xrefs_to`, `xrefs_from`, its comment, `end`, `inside` |
+| `gd fn get FUNC` | one function: `signature`, `calling`, `params`, `xrefs_to`, `xrefs_from`, its comment, `end`, `inside`; an import: `import`, and `stub`, its PLT entry |
 | `gd fn gaps` | code no function holds: what analysis may have missed |
 | `gd fn mem FUNC… [--depth N] [--via ACCESSOR]…` | a function's [loads and stores](#memory-accesses); `--depth`: what the functions it calls read and write too, N calls deep; `--via`: each call of ACCESSOR as a row, with its arguments; `-` reads the functions from stdin |
 | `gd fn create ADDR… [--end ADDR]` | make a function at each ADDR (Ghidra finds the end, or END is its last byte); `-` reads them from stdin |
@@ -614,9 +616,8 @@ fffffe0007c4e0b0  AGXAcceleratorG15X::vtable+0x10
 
 Classes come from RTTI, which a stripped binary keeps: the Itanium ABI's
 typeinfo (GCC, Clang) or Microsoft's; from vtable symbols where there is
-none (a kext),
-and in an IOKit image from each class's OSMetaClass registration, which
-gives its base and object size. [Work with C++
+none (a kext), and in an IOKit image from each class's OSMetaClass
+registration, which gives its base and object size. [Work with C++
 classes](GUIDE.md#work-with-c-classes) explains them. Objective-C's come
 from the metadata its runtime reads
 ([Guide](GUIDE.md#read-an-objective-c-program)).
@@ -832,9 +833,9 @@ named 407 of the 452 addresses this program uses in other images; dyld_shared_ca
 ### gd str
 
 `gd str ls [PATTERN] [--all] [--refs]`: defined strings (`address`,
-`value`, `size`, `encoding`: `utf-16` or `utf-32`, none for 8 bits). Strings in file metadata
-(section names, `.dynstr`, `.comment`, `.eh_frame`; a Mach-O's `__LINKEDIT`,
-which has its symbols' names) only with `--all`.
+`value`, `size`, `encoding`: `utf-16` or `utf-32`, none for 8 bits). Strings
+in file metadata (section names, `.dynstr`, `.comment`, `.eh_frame`; a
+Mach-O's `__LINKEDIT`, which has its symbols' names) only with `--all`.
 `--refs` adds each one's references (up to 16).
 
 A Rust program's literals have no NUL between them; each is a string of its
@@ -882,7 +883,7 @@ and `struct __fixed(SIZE) NAME;` makes one only when there is none.
 | `gd find str TEXT [--refs]` | text, any case: defined strings, then raw memory |
 | `gd find bytes HEX` | a byte pattern, `??` for any byte, `4?` and `?4` for any half: `'e8 ?? ?? ?? ??'` |
 | `gd find const VALUE [--size N\|--halves] [--no-refs]` | a constant: instruction operands, values and addresses built in code, switch cases, data |
-| `gd find insn PATTERN [--regex] [--start A] [--end B]` | instructions whose text contains PATTERN, any case and spacing |
+| `gd find insn PATTERN [--regex] [--start A] [--end B]` | instructions whose text contains PATTERN, any case and spacing; `--regex`: any case, spaced as the rows have it (`mov w0,#0x21`) |
 | `gd find sysreg REG [--read\|--write]` | the reads and writes of an ARM64 system register |
 | `gd find calls FUNC [--args]` | the calls of a function: direct, through stubs, virtual, Objective-C messages; `--args` adds what each passes |
 | `gd find c PATTERN [--regex]` | lines of the functions' decompiled C; with `--timeout SECS`, those found by then, the likely functions first |
@@ -960,7 +961,7 @@ slot to other methods are left out, with a note.
 
 | Field | Meaning |
 |---|---|
-| `from`, `loc`, `type` | the call site |
+| `from`, `loc`, `kind` | the call site |
 | `slot`, `vtable` | a virtual call's slot; a qualified call's (`super::free()`) vtable |
 | `disc`, `method` | arm64e: the discriminator and the method it names |
 | `maybe` | a virtual call nothing settles: it may call another class's method at that slot |
@@ -971,9 +972,9 @@ slot to other methods are left out, with a note.
 ```console
 $ gd find calls AGXFirmware::bootFirmware
 [gd] 20 calls through the same slot left out: their PAC discriminator names another method
-from=fffffe0008e2d88c  method=AGXFirmware::bootFirmware  loc=AGXAccelerator::systemDidWake+0x144  kind=computed_call  slot=0x190  disc=0xb2c6
-from=fffffe0008e4019c  method=AGXFirmware::bootFirmware  loc=AGXAccelerator::createHardwareMappingsAndBootFirmware+0x764  kind=computed_call  slot=0x190  disc=0xb2c6
-$ gd find calls save: --args
+from=fffffe0008e2d88c  loc=AGXAccelerator::systemDidWake+0x144  kind=computed_call  slot=0x190  disc=0xb2c6  method=AGXFirmware::bootFirmware
+from=fffffe0008e4019c  loc=AGXAccelerator::createHardwareMappingsAndBootFirmware+0x764  kind=computed_call  slot=0x190  disc=0xb2c6  method=AGXFirmware::bootFirmware
+$ gd find calls save: --args -f 'loc ~ save:as:'
 from=000000e4  loc=-[Store save:as:]+0x30  kind=unconditional_call  send=stub  method=-[Store save:]  maybe=true  line=10  receiver=self->_next  arg0=param_3
 from=00000104  loc=-[Store save:as:]+0x50  kind=unconditional_call  send=stub  method=-[Store save:]  maybe=true  line=12  receiver=self  arg0=(int)IVar1
 ```
@@ -1040,8 +1041,9 @@ says so.
   RISC-V compressed) and checks it decodes as one; it writes all of them
   or nothing.
 - `patch asm` assembles each instruction where it lands and fills the
-  rest of the last instruction it replaces with NOPs. Ghidra builds its
-  assembler for a language on first use (x86-64: over a minute).
+  rest of the last instruction it replaces with NOPs. Write it in the case
+  `dis` prints: `MOV ESI,0x1` on x86, `mov w0,#0x1` on ARM64. Ghidra builds
+  its assembler for a language on first use (x86-64: over a minute).
 - `patch export` writes the original file with only the patches on top;
   what the loader changed at import (relocations, GOT slots pointing at
   Ghidra's EXTERNAL stubs) stays as the file has it. A note names the
@@ -1187,9 +1189,9 @@ fffffe0008e2ede8  AGXAccelerator::populatePowerEstimationConfigData  (52)  other
 
 ### gd java
 
-`gd java 'CODE'`, `gd java -F FILE [-- ARGS]` (`--file`) or `gd java -` (stdin): run
-Java statements on the program. `gd help java` prints the helpers. On a
-small ELF:
+`gd java 'CODE'`, `gd java -F FILE [-- ARGS]` (`--file`) or `gd java -`
+(stdin): run Java statements on the program. `gd help java` prints the
+helpers. On a small ELF:
 
 ```console
 $ gd java 'functions().stream().map(f -> row("name", qualified(f), "address", f.getEntryPoint(),
@@ -1282,8 +1284,8 @@ per line ([Batch](SYNTAX.md#batch)).
 ### gd export
 
 `gd export [--for OTHER] [--out FILE] [--force]`: what you set in the
-program, as the gd commands that set it again. `gd batch FILE` runs them on another import
-of the same binary: a `--fresh` one, or a colleague's.
+program, as the gd commands that set it again. `gd batch FILE` runs them on
+another import of the same binary: a `--fresh` one, or a colleague's.
 
 ```console
 $ gd export --out kext.gd
@@ -1330,7 +1332,7 @@ with `gd -d OTHER batch FILE`.
 
 | Command | Does |
 |---|---|
-| `gd cfg`, `gd cfg ls` | every setting: `key`, `value`, `source`; in JSON also `env`, the variable that sets it, and `about` |
+| `gd cfg`, `gd cfg ls` | every setting: `key`, `value`, `source`; and the JDK in use. In JSON also `env`, the variable that sets it, and `about` |
 | `gd cfg get KEY` | one setting's value |
 | `gd cfg set KEY VALUE [--local]` | set it in the global file, or the workspace's |
 | `gd cfg unset KEY [--local]` | remove it |
@@ -1340,8 +1342,8 @@ with `gd -d OTHER batch FILE`.
 ### gd doctor
 
 Check Ghidra, the JDK, that the bridge compiles, the plugin in Ghidra's
-GUI (`-`: not installed), the running bridges and project locks. `--clear-stale` removes locks and endpoint files nothing
-holds.
+GUI (`-`: not installed), the running bridges and project locks.
+`--clear-stale` removes locks and endpoint files nothing holds.
 
 ### gd gui
 

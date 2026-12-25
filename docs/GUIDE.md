@@ -185,8 +185,9 @@ if (pMVar1 != (MTAHTSupport *)0) {
 Before `sym copy` each of those calls is a `func_0x…`: a library calls
 another through stubs outside both. The types of its Objective-C methods
 stay in the cache, so `self` is a `param_1`; the rest is as in [Read an
-Objective-C program](#read-an-objective-c-program). [`gd open`](COMMANDS.md#gd-open) has
-what is taken out of the cache and what isn't.
+Objective-C program](#read-an-objective-c-program). [`gd
+open`](COMMANDS.md#gd-open) has what is taken out of the cache and what
+isn't.
 
 ## Read a Linux module
 
@@ -398,8 +399,8 @@ through the same slot to other methods are left out, with a note:
 ```console
 $ gd find calls AGXFirmware::bootFirmware
 [gd] 20 calls through the same slot left out: their PAC discriminator names another method
-from=fffffe0008e2d88c  method=AGXFirmware::bootFirmware  loc=AGXAccelerator::systemDidWake+0x144  kind=computed_call  slot=0x190  disc=0xb2c6
-from=fffffe0008e4019c  method=AGXFirmware::bootFirmware  loc=AGXAccelerator::createHardwareMappingsAndBootFirmware+0x764  kind=computed_call  slot=0x190  disc=0xb2c6
+from=fffffe0008e2d88c  loc=AGXAccelerator::systemDidWake+0x144  kind=computed_call  slot=0x190  disc=0xb2c6  method=AGXFirmware::bootFirmware
+from=fffffe0008e4019c  loc=AGXAccelerator::createHardwareMappingsAndBootFirmware+0x764  kind=computed_call  slot=0x190  disc=0xb2c6  method=AGXFirmware::bootFirmware
 ```
 
 `AGXFirmware::bootFirmware` has no function (it is pure virtual there):
@@ -413,7 +414,7 @@ and the method in a base in another image:
 ```console
 $ gd find calls AGXArmFirmware::free
 [gd] 1 call through the same slot left out: its PAC discriminator names another method
-from=fffffe0008e3903c  method=OSObject::free  loc=AGXAccelerator::stop+0x1150  kind=computed_call  slot=0xb0  disc=0xedc5
+from=fffffe0008e3903c  loc=AGXAccelerator::stop+0x1150  kind=computed_call  slot=0xb0  disc=0xedc5  method=OSObject::free
 ```
 
 When no call matches any candidate, every call stays, and a note gives
@@ -518,24 +519,33 @@ subclass with a method of its own:
 
 ```console
 $ gd find calls '-[Store save:]'
+[gd] 2 sends of save: go to another class's method (`gd find calls save:` has every one)
+from=00000020  loc=_either+0x1c  kind=unconditional_call  send=msgSend  maybe=true
 from=000000e4  loc=-[Store save:as:]+0x30  kind=unconditional_call  send=stub  method=-[Store save:]  maybe=true
+from=00000104  loc=-[Store save:as:]+0x50  kind=unconditional_call  send=stub  method=-[Store save:]  maybe=true
 from=00000170  loc=-[Disk save:]+0x2c  kind=unconditional_call  send=super  method=-[Store save:]
 from=0000023c  loc=_use+0xc  kind=unconditional_call  send=stub  maybe=true
+from=00000268  loc=_old+0xc  kind=unconditional_call  send=msgSend  maybe=true
 ```
 
-Three of them: the first sends to an instance variable declared as a
-`Store`, which may hold a `Disk`, a subclass with a `save:` of its own. The
-second is `[super save:]` in that subclass, and certain. The third doesn't
-say what it sends to.
+The message at `000000e4` goes to an instance variable declared as a
+`Store`, which may hold a `Disk`, a subclass with a `save:` of its own; the
+one at `00000104` to `self`, which may be one too. That at `00000170` is
+`[super save:]` in the subclass, and certain. The rows without `method`
+don't say what they send to.
 
-What goes to another class's method for certain is left out, and a note
-says how many. A method of another image has no code here, but the
-messages to it are there: `gd find calls '+[NSString stringWithFormat:]'`.
+What goes to another class's method for certain is left out, as the note
+says. A method of another image has no code here, but the messages to it
+are there: `gd find calls '-[NSString length]'`.
 
 The C has messages as the source would:
 
 ```console
 $ gd dec '-[Store save:as:]'
+// -[Store save:as:] @ 000000b4
+/* WARNING: Function: _objc_retain replaced with injection: _objc_retain_fixup */
+/* Function Stack Size: 0x1c bytes */
+
 void -[Store save:as:](Store *self,SEL _cmd,int param_3,ID param_4)
 
 {
@@ -624,10 +634,9 @@ $ gd dec AGXAccelerator::systemDidWake --grep 'fw,'
 
 `fn mem` rows then carry `field=AGXAccelerator.fw`, and `gd xref to
 AGXAccelerator.fw` lists the member's reads and writes in every function
-whose variables have the type. `type field`
-fixes a C structure's layout first, so a member goes at any offset and the
-others keep theirs; `gd type create 'struct S;'` makes an empty structure
-to fill this way.
+whose variables have the type. `type field` fixes a C structure's layout
+first, so a member goes at any offset and the others keep theirs; `gd type
+create 'struct S;'` makes an empty structure to fill this way.
 
 `class fields C` collects what all of a class's methods read and write
 through `this`, one row per member: where to start with a class nothing
@@ -639,9 +648,9 @@ describes.
 pointer and offset, traced through casts and pointer arithmetic:
 
 ```console
-$ gd fn mem AGXAccelerator::systemDidWake -f 'offset = 0x550' --limit 2
-fffffe0008e2d770  (8)  line=16  kind=load  base=this  offset=0x550  expr=this+0x550
-fffffe0008e2d7a4  (8)  line=17  kind=load  base=this  offset=0x550  expr=this+0x550
+$ gd fn mem AGXAccelerator::systemDidWake -f 'offset = 0x550' --fields address,size,line,kind,expr --limit 2
+fffffe0008e2d770  (8)  line=16  kind=load  expr=this+0x550
+fffffe0008e2d7a4  (8)  line=17  kind=load  expr=this+0x550
 ```
 
 ```sh
@@ -691,7 +700,7 @@ gd xref to '*($p + 0x280)' --all                 # and what an array's index may
 | Question | Command |
 |---|---|
 | Where is this constant used or built? | `gd find const 0xc08e21e84820490` |
-| Which instructions do this? | `gd find insn 'msr ttbr0_el1'`, `gd find insn --regex '^MOV +W[0-9]+, #0x21'` |
+| Which instructions do this? | `gd find insn 'msr ttbr0_el1'`, `gd find insn --regex '^MOV +W[0-9]+,#0x21'` |
 | Who touches a field at this offset? | `gd find const 0x550 -f 'kind = displacement'` |
 | Which switch has this case? | `gd find const 0x41313235 -f 'kind = case'` |
 | Who writes this system register? | `gd find sysreg S3_6_C15_C1_5 --write` |

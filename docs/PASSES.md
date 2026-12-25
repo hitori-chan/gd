@@ -47,7 +47,7 @@ flowchart TB
     known --> last
     subgraph last [once that is settled]
         direction LR
-        d1[Devices] --> d2[ClassTypes] --> d3[Dispatch] --> d4[HiddenStrings] --> d5[RustStrings] --> d6[Kernel]
+        d1[Devices] --> d2[VtableLabels, ClassTypes] --> d3[Dispatch] --> d4[Warnings] --> d5[HiddenStrings, RustStrings] --> d6[Kernel]
     end
     last --> E[the baseline export compares with]
 ```
@@ -60,7 +60,7 @@ flowchart TB
 | `Labels` | calls what an assembler's own label (`ltmp0`) is on by its name in the source, and takes the room before each of Linux's functions (`__pfx_f`) for no function; has Ghidra give eBPF's helpers their prototypes |
 | [`Relocations`, `Miswritten`, `GotLoads`](#object-files) | apply an object file's relocations that Ghidra leaves or writes wrongly |
 | [`GlobalEntries`](#64-bit-powerpc) | makes one function of two entries, finds r2, and gives the functions version 2's calling convention |
-| [`Linux`](#linuxs-tables) | follows warnings, static keys and faults by the kernel's own tables |
+| [`Linux`, `Warnings`](#linuxs-tables) | follows warnings, static keys and faults by the kernel's own tables; at the end, gives each warning's call the arguments its message asks for |
 | [`Splits`](#functions-cut-in-pieces) | joins functions Ghidra cut in pieces, and removes those it made of data, of fill, or of a handler of exceptions |
 | [`Jumps`](#jumps-to-other-functions) | names import stubs, makes those only a jump goes to, and makes jumps out of the program tail calls |
 | [`Entries`](#functions-reached-by-a-pointer) | makes functions of a symbol or a landing pad inside other code, and of what a vtable, a table of pointers or a vector table holds |
@@ -73,11 +73,16 @@ flowchart TB
 | [`Addresses`](#addresses-and-pointers) | adds the references of addresses that code makes over two instructions |
 | [`Alone`](#functions-nothing-refers-to) | makes functions of code that nothing refers to |
 | [`Devices`](#memory-outside-the-file) | makes blocks of the memory code uses that the file has nothing of |
-| [`ClassTypes`](#classes) | types classes and vtables, so that the C names virtual calls |
+| [`VtableLabels`, `ClassTypes`](#classes) | name where an object's vtable pointer points, and type classes and vtables, so that the C names virtual calls |
 | [`Dispatch`](#xnus-dispatch-tables) | names the handlers of external methods, system calls and MIG routines |
 | [`HiddenStrings`](#strings) | finds strings that begin right behind other bytes |
 | [`RustStrings`](#rusts-literals) | gives each of a Rust program's literals a string of its own |
 | [`Kernel`](#a-linux-kernels-types) | at import, reads the types and prototypes of a Linux kernel, its modules and eBPF programs |
+
+What gd does besides for [Go programs](ARCHITECTURE.md#analysis),
+[Objective-C](ARCHITECTURE.md#objective-c-sends) and [variadic calls on
+Apple's arm64](ARCHITECTURE.md#variadic-calls-on-apples-arm64) is in
+Architecture.
 
 ## How they run
 
@@ -373,9 +378,10 @@ count if the code that leads to it stores at address 0, where nothing is
 In doubt a function returns: where it jumps by a register or into the middle
 of an instruction (Linux's `retbleed_untrain_ret` has its return in there),
 where code follows a trap that nothing else accounts for, or where it takes
-the stack's pointer out of an object's memory (`Switches.java`). Go's `mcall` goes on with the
-scheduler's stack and has no return, yet comes back to its caller once a
-goroutine runs again, and so does all that waits by it (`gopark`, `Gosched`).
+the stack's pointer out of an object's memory (`Switches.java`). Go's `mcall`
+goes on with the scheduler's stack and has no return, yet comes back to its
+caller once a goroutine runs again, and so does all that waits by it
+(`gopark`, `Gosched`).
 
 ## Switches
 
@@ -463,8 +469,12 @@ those, and leaves it out.
 
 ## Classes
 
-`ClassTypes.java`, in `bridge/cxx/`, gives the classes what the C needs to
-name a virtual call, `(*this->vtbl->postBootFirmware)(this)`:
+`VtableLabels.java`, in `bridge/cxx/`, puts a label where an object's vtable
+pointer points, so that a constructor's C says whose table it sets:
+`*param_1 = &io::File::vftable`.
+
+`ClassTypes.java`, beside it, gives the classes what the C needs to name a
+virtual call, `(*this->vtbl->postBootFirmware)(this)`:
 
 - every method a vtable holds takes `this`: the demangler can't tell a
   static method by its name, and leaves it out of some;

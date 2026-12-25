@@ -4,7 +4,7 @@ How gd works, and the decisions behind it. The passes that add to Ghidra's
 analysis have [a page of their own](PASSES.md), and so has [what Ghidra does
 that isn't documented](GHIDRA.md).
 
-```
+```text
 gd (Rust, per call)                    Ghidra JVM (resident, one per project)
   clap → plan → client  ── UDS ──▶       bridge.Main: gd's Java bridge, a Ghidra module
   render                ◀─ ndjson ─      control: ping help status jobs cancel shutdown
@@ -56,16 +56,14 @@ gd (Rust, per call)                    Ghidra JVM (resident, one per project)
 
 ## The bridge
 
-- **Build.** `build.rs` embeds the sources under `bridge/`. gd compiles them with
-  `javac` into `<state>/cache/<key>/bin/main` next to an empty
+- **Build.** `build.rs` embeds the sources under `bridge/`. gd compiles them
+  with `javac` into `<state>/cache/<key>/bin/main` next to an empty
   `Module.manifest`, where key hashes the sources, the Ghidra version and
   the JDK's major version. `gd doctor` runs the compile.
-- **Launch.** `java <LaunchSupport's -vmargs> -Xmx${GHIDRA_HEADLESS_MAXMEM:-$GHIDRA_MAXMEM}
+- **Launch.** `java <LaunchSupport's -vmargs> -Xmx<heap>
   -Dghidra.external.modules=<module> -cp Utility.jar ghidra.Ghidra
-  bridge.Main <endpoint dir> <project> [--create] --build <id>`.
-  `GHIDRA_JAVA_OPTIONS` and `GHIDRA_HEADLESS_JAVA_OPTIONS` are honoured.
-  With neither memory setting the heap is a quarter of the machine's, 2 to
-  8 GB.
+  bridge.Main <endpoint dir> <project> [--create] --build <id>`. The heap and
+  more options come from [variables](USAGE.md#environment-variables).
   Each start, Ghidra matches every class name in its jars against its
   extension points' names (1.1 s of 4.5 s). `ClassSearch.java` keeps the
   answer next to the compiled bridge and hands it back until a jar on the
@@ -154,7 +152,7 @@ keep in step. What a visitor in someone else's process does differently:
 Newline-delimited JSON over a Unix socket, one request line, one reply
 line:
 
-```
+```text
 → {"v":1,"id":7,"tok":"…","cmd":"functions","args":{"filter":"crc","limit":50},"prog":"kext"}
 ← {"v":1,"id":7,"ok":true,"data":{"count":12,"rows":[…],"total":12}}
 ← {"v":1,"id":7,"ok":false,"err":{"code":"not_found","msg":"no function named 'crc'","hints":["did you mean: crc32?"]}}
@@ -356,15 +354,16 @@ Made on purpose; change them only with a reason.
 
 - **One name per command**, with no aliases, and the same names, options
   and output as [rda](https://github.com/hitori-chan/rda), its sister tool
-  for IDA Pro, where the task is the same. Another tool's word is none: gd runs the command it means only
-  when that one reads, and a note gives its name.
+  for IDA Pro, where the task is the same. Another tool's word is none: gd
+  runs the command it means only when that one reads, and a note gives its
+  name.
 - **What a command prints depends on the format only**: a table on a
   terminal, compact rows in a pipe; `dis`, `dec`, `cg dot` and `script
   run` print their text in both.
 - **A list over the program shows 100 rows on a terminal** (`limit`),
   filtered or sorted too, with a note after them. In a pipe or a file it
-  shows every row: a program reads it there, and a cut goes unseen (an
-  agent's `| grep` finds nothing in the first 100 functions of a kext,
+  shows every row: a program reads it there, and a cut goes unseen (a
+  script's `| grep` finds nothing in the first 100 functions of a kext,
   and `2>/dev/null` drops the note). Set, `limit` caps every list. A list
   of what was asked for (`dis`, `addr`, a class's slots, a function's
   variables, the memory blocks) shows all of it (`cli::uncapped`).
@@ -500,8 +499,8 @@ Made on purpose; change them only with a reason.
 
 ## Source layout
 
-```
-src/main.rs        parse → settings and workspace → bridge → run → print
+```text
+src/main.rs        parse → settings and workspace → bridge → run → print; lib.rs, all the rest
 src/cli/           clap definitions: mod.rs the commands, program, read, query, write and
                    tools their arguments; help.rs GROUPS and EXAMPLES
 src/words/         parsing argv: other tools' words (commands.rs) and flags (flags.rs), the
@@ -522,14 +521,17 @@ src/config/        settings: GHIDRA_<KEY>, .ghidra.toml, ghidra.toml; keys.rs, t
 src/ghidra.rs      Ghidra and JDK discovery
 src/client.rs      the bridge client: calls, timeouts by command, reconnects
 src/watch.rs       the status line and Ctrl-C for a long call
+src/notes.rs       the `[gd]` notes on stderr
+src/error.rs       errors with their tips, and the exit codes
 src/transport.rs   endpoint file, connecting, a line out and a line back by a deadline
 src/wait.rs        deadlines, and waiting for a file descriptor
 src/proto.rs       requests, replies and their errors, API_V
 src/plan/          what the bridge does and what the client does (rows.rs)
-src/filter/        the filter language: lex, parse, eval
+src/filter/        the filter language: what it reads, and rows tested by it
 src/pattern.rs     `find bytes`' hex and wildcards
 src/sysreg.rs      `find sysreg`: ARM64's registers (sysregs.txt) as encodings
 src/cases.rs       `dec --case`: a switch's case in the C, and its gotos' code
+src/textdiff.rs    `diff fn`: the lines that differ, as a unified diff
 src/render/        formats: tables and objects, rows, code and memory, call graphs
 src/setup.rs       `gd setup` (feature `setup`)
 src/bridge/        the bridge's lifecycle
@@ -572,10 +574,12 @@ bridge/gui/        the bridge as a guest in Ghidra's GUI
 bridge/cmd/        the commands, a `*Cmds` class per area
 bridge/program/    what is in a program, and names for it
   Resolve Names    targets as written; names in replies
+  Overloads        functions of one name, told apart by their parameters
   Suggest          close names for one that matched nothing
   Prog Bytes Elf   program, byte and ELF helpers
   Scan             the one search of a program's bytes: values and masks
-  Constants        a constant's uses in code: operands, values and addresses built, switch cases
+  Constants        a constant's uses in code: operands, values and addresses built, switch
+                   cases
   Registers        what registers hold along straight-line code, from its p-code
   Layout Fields    a type made for one read; bytes as its fields
   InputFile        the input file's bytes, and where they are loaded
@@ -585,6 +589,7 @@ bridge/program/    what is in a program, and names for it
   GoFunctions      a Go program's functions, by its own table of them
   Revision         which state of a program what gd worked out of it is of
   Cells            uses of a symbol by way of the GOT
+  Imports          what a program takes from other files, functions and data
   Outside          names for what a kext uses in other images; the pass that needs them
   Conventions      a calling convention of a program's own, made of its compiler's
   Variadics        conventions for variadic functions on Apple's arm64
@@ -593,7 +598,8 @@ bridge/program/    what is in a program, and names for it
   Widths           how many bytes an instruction reads or writes
 bridge/recover/    what Ghidra's analysis gets wrong or leaves out
   Recover          the passes, in order
-  Relocations      an object file's, before the analysis: CoffObject, a Windows one's; GotLoads, its reads of the GOT; Miswritten, those Ghidra writes wrongly
+  Relocations      an object file's, before the analysis: CoffObject, a Windows one's;
+                   GotLoads, its reads of the GOT; Miswritten, those Ghidra writes wrongly
   Variant          at import: the ordinary processor, where the loader takes any variant
   Undefined        room for the variables an object file leaves undefined
   Splits Entries   functions cut in two; functions not found
@@ -605,8 +611,11 @@ bridge/recover/    what Ghidra's analysis gets wrong or leaves out
   Alone            functions nothing refers to, and no table names
   Devices          blocks for a device's registers and a raw image's RAM
   Unwind           functions the exception tables name, and the parts of them
-  UnwindTable      those tables: where each function starts and ends; Pdata, a 64-bit Windows program's
-  Passes           what Ghidra doesn't do in an analysis, or after its first pass: its guesses at functions that don't return and at calls that are jumps, a minute per function for its switches; calling conventions, once at the end
+  UnwindTable      those tables: where each function starts and ends; Pdata, a 64-bit
+                   Windows program's
+  Passes           what Ghidra doesn't do in an analysis, or after its first pass: its guesses
+                   at functions that don't return and at calls that are jumps, a minute per
+                   function for its switches; calling conventions, once at the end
   Fill             the `int3`s between a 32-bit Windows program's functions
   Tails            functions that are only jumped to, on ARM
   NoReturn         calls that don't return, by where the next function starts
@@ -614,17 +623,20 @@ bridge/recover/    what Ghidra's analysis gets wrong or leaves out
   Switches         code that goes on with another stack, and so returns after all
   JumpTables       arm64e's switches
   OpenTables       switches with no check of the index, or one Ghidra can't follow
-  Cases            a switch's cases, for the listing and the decompiler, and which Ghidra follows
+  Cases            a switch's cases, for the listing and the decompiler, and which Ghidra
+                   follows
   Step             something of gd's in the midst of Ghidra's analysis
   Pointers         relocated words Ghidra has as bytes
   ComputedJumps    a function's jumps by register, read once for all rounds
   Jumps            tail calls out of the program, import stubs
-  Linux            before the analysis: where Linux's tables say code goes on: warnings, static keys, faults
+  Linux            before the analysis: where Linux's tables say code goes on: warnings,
+                   static keys, faults
   Warnings         after it: what a Linux warning's call takes, by its message
   Extents          where functions end by an ELF file's symbols, without unwind tables
   ElfFile          the file itself: sizes and addends Ghidra keeps none of
   Fixups           x86's call fixups that Ghidra lacks or has wrong: thunks, `__fentry__`
-  Labels           before the analysis: names over the assembler's own labels and Linux's second ones; the room before Linux's functions (`__pfx_f`), which is none
+  Labels           before the analysis: names over the assembler's own labels and Linux's second
+                   ones; the room before Linux's functions (`__pfx_f`), which is none
 bridge/cxx/        C++ and its calls
   Vtables          classes and vtables, kept; VtableReader reads them from RTTI and symbols
   MsvcRtti         Microsoft's RTTI
@@ -683,13 +695,15 @@ bridge/code/       what the functions' code and C say
   MemoryRefs       `xref to '*(g + 8)'`
   Members          the reads and writes of a structure's member
   Declared         variables' comments, beside their declarations
-  CallValues       what a call is handed, for which values of a parameter; Ranges, a set of them
+  CallValues       what a call is handed, for which values of a parameter; Ranges, a set of
+                   them
   Fingerprints     each function's code with addresses masked, for `gd diff`
 bridge/work/       the user's work, told from analysis's
   Annotations      what was set by hand, as gd commands (`gd export`)
   Baseline         the record of what analysis made, which the export leaves out
   ByHand           what people did to functions, kept through another analysis
   TypeC            types as C that says their sizes and offsets
+  Tags             tags on functions and other addresses
 bridge/script/     `gd java` and GhidraScripts (JavaCmds, ScriptCmds)
   JavaCompile      javac in this JVM, its class loader
   JavaSource       `gd java` code as a class: imports, methods, lines

@@ -56,9 +56,10 @@ cargo test --test e2e -- --nocapture      # each phase's time as it ends
 
 GitHub runs `./dev.sh check` on each push to `main` and each pull
 request. The e2e tests need Ghidra and a full JDK, so run those yourself:
-without them they fail. Three subjects run at once, their bridges on 1 GB of heap. All of them
-take two minutes on a 16 GB laptop (December 2026), one subject seconds.
-[Each phase and its fixtures](tests/e2e/README.md) have a page beside them.
+without them they fail. Three subjects run at once, their bridges on 1 GB of
+heap. All of them take two minutes on a 16 GB laptop (December 2026), one
+subject seconds. [Each phase and its fixtures](tests/e2e/README.md) have a
+page beside them.
 
 | Subject | Covers |
 |---|---|

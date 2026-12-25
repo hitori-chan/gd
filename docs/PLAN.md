@@ -41,7 +41,6 @@ agent can use. It is no other decompiler:
   string of a class's name `sel_…`, as if it were a selector.
 - An external method's entry that a `switch` picks, or a pointer with
   bounds of its own (`-fbounds-safety`: RTBuddy's), isn't read.
-
 - In an object file of 64-bit PowerPC's first ABI (big-endian), a function's
   name is on its descriptor in `.opd`. gd finds the functions and leaves them
   without names.

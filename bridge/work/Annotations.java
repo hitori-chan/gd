@@ -155,7 +155,7 @@ public final class Annotations {
         for (Function f : Baseline.functions(p)) {
             r.checkCancelled();
             if (f.getSignatureSource() == SourceType.USER_DEFINED && !Baseline.own(f)) {
-                add("type", "apply", target(f), TypeC.prototype(f));
+                say(List.of("type", "apply"), List.of(target(f), TypeC.prototype(f)));
             }
         }
     }
@@ -167,8 +167,10 @@ public final class Annotations {
             r.checkCancelled();
             boolean was = found.contains(f.getEntryPoint());
             if (f.hasNoReturn() == was) continue;
-            if (was) add("fn", "noret", target(f), "--off");
-            else add("fn", "noret", target(f));
+            String of = target(f);
+            if (!was) say(List.of("fn", "noret"), List.of(of));
+            else if (of.startsWith("-")) say(List.of("fn", "noret", "--off"), List.of(of));
+            else add("fn", "noret", of, "--off");
         }
     }
 
@@ -204,8 +206,8 @@ public final class Annotations {
     /** The type first: a rename gives the variable its place, and the type
      *  can move what the decompiler calls the others. */
     private void variable(Function f, Variable v, String place) {
-        if (!Undefined.isUndefined(v.getDataType())) add("lvar", "retype", target(f), place, TypeC.word(v.getDataType()));
-        add("lvar", "rename", target(f), place, v.getName());
+        if (!Undefined.isUndefined(v.getDataType())) say(List.of("lvar", "retype"), List.of(target(f), place, TypeC.word(v.getDataType())));
+        say(List.of("lvar", "rename"), List.of(target(f), place, v.getName()));
     }
 
     private void comments() throws CancelledException {

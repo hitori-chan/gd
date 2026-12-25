@@ -84,6 +84,8 @@ public final class Resolve {
      *  name lookup (primary, non-external preferred). */
     public static Symbol symbol(Program p, String target) {
         if (target == null || target.isEmpty()) return null;
+        Address printed = printed(p, target);
+        if (printed != null) return p.getSymbolTable().getPrimarySymbol(printed);
         if (isNumericAddr(target)) {
             try {
                 Symbol s = p.getSymbolTable().getPrimarySymbol(addr(p, target));
@@ -142,6 +144,16 @@ public final class Resolve {
         return Err.badArgs(a + " is not in memory").hint(hint);
     }
 
+    /** `t` as an address in the program's memory, written as gd prints one
+     *  (`00101172`), or with 0x: always that, whatever has it for a name.
+     *  Else null. */
+    public static Address printed(Program p, String t) {
+        if (t == null || t.isEmpty() || !Character.isLetterOrDigit(t.charAt(0))) return null;
+        String bare = t.startsWith("0x") ? t.substring(2) : t;
+        Address a = p.getAddressFactory().getAddress(bare);
+        return a != null && a.toString().equals(bare) && p.getMemory().contains(a) ? a : null;
+    }
+
     public static Address addr(Program p, String s) {
         if (s == null || s.trim().isEmpty()) throw Err.badArgs("address required");
         String t = s.trim();
@@ -150,6 +162,8 @@ public final class Resolve {
             if (at == null) throw Err.notFound("no string has " + t).hint("`gd find str " + t + "` looks where none is defined");
             return at;
         }
+        Address printed = printed(p, t);
+        if (printed != null) return printed;
         // name+0x10: only when the whole token is not itself a symbol
         // (operator+ names), and the base resolves.
         Matcher off = OFFSET_EXPR.matcher(t);
@@ -228,7 +242,7 @@ public final class Resolve {
 
     /** `s` says an address and no name, in `p`'s spaces too. */
     public static boolean isAddr(Program p, String s) {
-        return isNumericAddr(s) || s != null && inSpace(p, s.trim()) != null;
+        return isNumericAddr(s) || s != null && (inSpace(p, s.trim()) != null || printed(p, s.trim()) != null);
     }
 
     /** Address-shaped token: 0x…, digits, an auto-name, or space:offset. */
@@ -276,7 +290,7 @@ public final class Resolve {
      *  name, or an address that is a function's entry. */
     public static Function functionNamed(Program p, String s) {
         if (s == null || s.isBlank()) return null;
-        if (!isNumericAddr(s)) {
+        if (!isAddr(p, s)) {
             List<Function> named = functionsNamed(p, s);
             if (!named.isEmpty()) return named.get(0);
         }

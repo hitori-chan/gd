@@ -51,7 +51,7 @@ Anywhere a command takes ADDR or FUNC:
 
 | Form | Example |
 |---|---|
-| hex | `0x401000`, `00401000`, `401000` (bare: digits alone, or 8 or more hex digits, as gd prints addresses) |
+| hex | `0x401000`, `00401000`, `401000` (bare: digits alone, or 8 or more hex digits, as gd prints addresses). One that is in the program's memory, printed so by gd, is always the address, whatever has that name; a note says so |
 | an address space and offset | `ram:00401000`, `EXTERNAL:00000001`; of an overlay, `ov1::00401000`; of a section that isn't loaded, `.symtab::00000000` |
 | a name as gd prints it | `main`, `AGXFirmware::bootFirmware`, `geo::Rect::vtable` |
 | a mangled name | `__ZN11AGXFirmware12bootFirmwareEv` |

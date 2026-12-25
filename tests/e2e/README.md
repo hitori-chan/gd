@@ -39,6 +39,7 @@ reported and the rest still run. The source of each fixture in
 | | `patched_code` | `hello` | a patch that moves the instructions behind it, one over calls, one with a byte that stays; `patch rm`: the listing, the references and the C as they were; `fn noret` and `--off`, `sym rm` |
 | | `patched_arm` | `vcalls_arm.o` | a patch of a word that is no instruction and of the constants behind the code |
 | | `patched_back` | `again_mips.o`, `unwind_arm.so` | `patch rm` in a delay slot, in half a word, beside a switch's table, over a stub: the listing, the C and the data as they were |
+| | `odd_names` | `odd.o` | functions named like addresses, an import named `--off`: an address is the address, with a note; `export` and `batch` |
 | | `export` | `hello` | `export` of one of each setting, `--analyze`, also one that Ctrl-C ends: the same settings and functions; `--fresh`, `batch`, `export`: the same file; an untouched program has none; what `--out` won't write over |
 | `cxx` | `cxx_classes` | `shapes` (stripped C++) | classes and bases from RTTI, `class slots`, x86-64 virtual calls |
 | | `virtual_calls` | `vcalls_*.o` | those of ARM, Thumb, MIPS and RISC-V, which clear the target's lowest bit first |

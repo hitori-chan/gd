@@ -165,6 +165,7 @@ public final class Req {
     /** Says that `a`, which `t` names, is one of several: good enough to
      *  read, not to write. */
     public void oneOf(String t, Address a) {
+        address(t);
         String name = Resolve.nameIn(p, t);
         if (name != null && !name.equals(t)) { // `init+0x10`
             t = name;
@@ -175,6 +176,15 @@ public final class Req {
         String is = Resolve.said(p, t, a), all = few(others);
         note(others.size() + 1 + " have the name " + t + ": this is " + is + ", not " + all);
         guessed = Err.badArgs(others.size() + 1 + " have the name '" + t + "': " + is + ", " + all).hint("use one with its parameters, or an address");
+    }
+
+    /** Says that `t` is the address, where something else has that name. */
+    private void address(String t) {
+        Address a = Resolve.printed(p, t);
+        if (a == null) return;
+        for (Symbol s : Resolve.symbolsNamed(p, t)) {
+            if (!s.getAddress().equals(a)) note(t + " is the address, not what has that name at " + s.getAddress());
+        }
     }
 
     /** addr, which must be in the program's memory (an edit there would
@@ -230,6 +240,7 @@ public final class Req {
     /** The function arg `key` for mutations: an address or an exact,
      *  unambiguous name. */
     public Function functionExact(String key) {
+        address(opt(key));
         return Resolve.functionExact(p, opt(key));
     }
 

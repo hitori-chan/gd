@@ -19,6 +19,7 @@ fn write() {
             patched_code,
             patched_arm,
             patched_back,
+            odd_names,
             export
         ],
     );
@@ -592,6 +593,57 @@ fn patched_back() {
         run(&["patch", "rm", at, &(bytes.len() / 2).to_string()]);
         assert_eq!(all(), were, "{name}: {at} {bytes}");
     }
+}
+
+/// Names that read as something else (tests/fixtures/odd.s): an address as gd
+/// prints one is always that, with a note; and an export says what it means.
+fn odd_names() {
+    gd_ok(&["open", "odd.o"]);
+    let odd = |args: &[&str]| gd_ok(&[&["-d", "odd"], args].concat());
+    let (at, there) = ("0x00100000", "00100006");
+    for (args, says) in [
+        (&["dec", at][..], "return 1;"),
+        (&["dis", there, "-n", "1"], "EAX, 0x2"),
+        (&["mem", "read", at, "2"], "b801"),
+    ] {
+        let out = gd(&[&["-d", "odd"], args].concat());
+        let err = String::from_utf8_lossy(&out.stderr);
+        let said = args
+            .iter()
+            .find(|a| a.starts_with("00") || a.starts_with("0x"));
+        let note = format!(
+            "{} is the address, not what has that name at",
+            said.unwrap()
+        );
+        assert!(err.contains(&note), "{args:?}: {err}");
+        assert!(ok(args, out).contains(says), "{args:?}");
+    }
+    odd(&["patch", "nop", at]);
+    let patched = rows(&odd(&["patch", "ls"]));
+    assert_eq!(patched[0]["address"], "00100000", "{patched:?}");
+    odd(&["patch", "rm", at]);
+
+    odd(&["sym", "rename", at, "good"]);
+    odd(&["fn", "noret", "--", "--off"]);
+    let set = || {
+        odd(&["export"])
+            .lines()
+            .skip(1)
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let work = set();
+    assert_eq!(work, "sym rename 0x00100000 good\nfn noret -- --off");
+    let functions = || odd(&["fn", "ls", "--fields", "address,size,name,noret"]);
+    let were = functions();
+    let file = ws().join("odd.gd");
+    std::fs::write(&file, &work).unwrap();
+    gd_ok(&["open", "odd.o", "--fresh"]);
+    assert_ne!(functions(), were);
+    odd(&["batch", file.to_str().unwrap()]);
+    assert_eq!((functions(), set()), (were, work));
+    odd(&["fn", "noret", "--off", "--", "--off"]);
+    assert_eq!(set(), "sym rename 0x00100000 good");
 }
 
 /// `export`: what was set, as commands that set it again.

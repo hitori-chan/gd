@@ -283,9 +283,13 @@ fn two_builds() {
     }
     assert!(!text.contains("sum16") && !text.contains("stays"), "{text}");
     on("ring2", &["batch", to]);
+    // an argument with its type set makes the whole prototype someone's own
+    let typed = "lvar retype 0x00100580 a1 'uint *'\nlvar rename 0x00100580 a1 ring\n";
+    let own = "type apply 0x00100580 'undefined __stdcall ring_pop(uint *ring)'\n";
+    assert!(text.contains(typed), "{text}");
     assert_eq!(
         commands(&on("ring2", &["export"])),
-        commands(&text),
+        commands(&text.replace(typed, own)),
         "ring2 has what was carried"
     );
     let c = on("ring2", &["dec", "ring_pop", "-o", "c"]);

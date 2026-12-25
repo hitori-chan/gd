@@ -134,10 +134,10 @@ fn aliases_and_settings() {
 
     // rm: the programs out of the project, their aliases out of the
     // workspace; all of them or none.
-    gd_ok(&["open", "hello2", "--name", "third", "--no-analyze"]);
+    let third = gd_ok(&["open", "hello2", "--name", "third", "--no-analyze"]);
     let named = || rows(&gd_ok(&["ls"])).len();
     let (_, err) = gd_err(&["rm", "hello2", "third", "nosuch"]);
-    assert!(err.contains("nosuch") && named() == 3, "{err}");
+    assert!(err.contains("nosuch") && named() == 3, "{err}{third}");
     assert_eq!(
         msg("rm", &gd_ok(&["rm", "hello2", "third"])),
         "deleted hello2, third"

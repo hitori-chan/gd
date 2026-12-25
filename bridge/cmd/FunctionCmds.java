@@ -188,19 +188,31 @@ public final class FunctionCmds {
     /** Nothing in a program shows of an import that no call of it returns,
      *  and what the analysis concludes of others can be wrong. */
     private static JsonObject noret(Req r) throws Exception {
-        Function f = r.functionExact("target");
+        Function f = r.functionExact("target"), of = Prog.thunkBase(f);
         boolean never = !r.bool("off", false);
         List<Function> also = new ArrayList<>();
-        if (f.hasNoReturn() != never) r.tx(Names.qn(f) + (never ? " never returns" : " returns"), () -> also.addAll(returns(r, f, never)));
+        // one that is so already, as it calls another, is then so by itself
+        if (f.hasNoReturn() != never || never && !Baseline.saidNever(r.p).contains(of.getEntryPoint())) {
+            r.tx(Names.qn(f) + (never ? " never returns" : " returns"), () -> also.addAll(returns(r, f, never)));
+        }
         JsonArray names = new JsonArray();
         for (Function g : also) names.add(Names.qn(g));
         return Json.obj("function", Names.qn(f), "noret", never, "also", names.isEmpty() ? null : names);
     }
 
     private static List<Function> returns(Req r, Function f, boolean never) throws Exception {
-        List<Function> also = Returns.say(r.p, f, never, Baseline.saidNever(r.p), r.m);
-        Baseline.follow(r.p, also, never);
-        return also;
+        Baseline.say(r.p, Prog.thunkBase(f), never);
+        if (f.hasNoReturn() == never) return List.of();
+        AddressSet before = Baseline.entries(r.p);
+        Returns.Also also = Returns.say(r.p, f, never, Baseline.saidNever(r.p), r.m);
+        Baseline.follow(r.p, also.functions(), never);
+        Baseline.follow(r.p, before);
+        List<Address> cut = also.cut();
+        if (!cut.isEmpty()) {
+            r.notes.add((cut.size() == 1 ? "a call ends its function still" : cut.size() + " calls end their functions still")
+                + ", as another starts behind: " + Req.few(cut.stream().map(a -> Names.locOf(r.p, a)).toList()));
+        }
+        return also.functions();
     }
 
     /** How C, compilers and other tools write that in a prototype. */
@@ -268,7 +280,7 @@ public final class FunctionCmds {
                 }
             });
             if (!chosen) Variadics.set(f);
-            if (never && !f.hasNoReturn()) returns(r, f, true);
+            if (never) returns(r, f, true);
         });
         JsonObject d = Json.obj("signature_set", true, "function", Names.qn(f));
         try { d.addProperty("signature", f.getPrototypeString(false, false)); } catch (Exception ignored) {}

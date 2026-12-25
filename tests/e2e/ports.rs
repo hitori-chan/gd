@@ -27,6 +27,7 @@ fn ports() {
             never_returns,
             unwound_parts,
             read_again,
+            kept_behind,
             unwound_cold,
             unwound_pads,
             threaded,
@@ -924,6 +925,68 @@ fn read_again() {
     assert!(!all().contains("behind"), "{}", all());
     again(&["fn", "noret", "note", "--off"]);
     assert_eq!(all(), were);
+}
+
+/// What someone set in the code behind a call stays when that goes, and
+/// `--off` has the rest as it was, but for a function they removed
+/// (tests/fixtures/kept.c).
+fn kept_behind() {
+    gd_ok(&["open", "kept.so"]);
+    let kept = |args: &[&str]| on("kept", args);
+    let (plain, gone, rare) = ("00101122", "00101135", "00101109");
+    let local = kept(&["lvar", "ls", "f"]);
+    assert!(local.contains("local_34"), "{local}");
+    for args in [
+        &["lvar", "cmt", "f", "local_34", "the room"][..],
+        &["tag", "add", "0x1011bb", "todo"],
+        &["cmt", "set", "0x10118c", "behind"],
+        &["type", "apply", "0x102040", "int[4]"],
+        &["fn", "rm", gone],
+    ] {
+        kept(args);
+    }
+    let set = || kept(&["export"]);
+    let all = || {
+        [
+            kept(&["dis", "f"]),
+            kept(&["lvar", "ls", "f"]),
+            kept(&["fn", "ls", "--fields", "address,size,name"]),
+            set(),
+        ]
+        .join("\n")
+    };
+    let were = all();
+    kept(&["fn", "noret", "note"]);
+    let found = starts("kept");
+    assert!(
+        !found.iter().any(|a| a == plain || a == rare),
+        "only the code behind the call leads to them: {found:?}"
+    );
+    let now = set();
+    for said in ["todo", "behind", "'int[4]'", "fn rm 0x00101135"] {
+        assert!(now.contains(said), "{said}: {now}");
+    }
+    kept(&["fn", "noret", "note", "--off"]);
+    assert_eq!(all(), were);
+
+    // `f` never returns as `note` doesn't; and by itself, once it is said
+    let never = || json_obj("fn get", &kept(&["fn", "get", "f"]))["noret"] == true;
+    kept(&["fn", "noret", "note"]);
+    assert!(never() && !set().contains("fn noret 0x00101168"));
+    kept(&["fn", "noret", "f"]);
+    assert!(set().contains("fn noret 0x00101168"), "{}", set());
+    kept(&["fn", "noret", "note", "--off"]);
+    assert!(never());
+    kept(&["fn", "noret", "f", "--off"]);
+    assert_eq!(all(), were);
+
+    // A function someone made of the code behind the call is no other: `f`
+    // runs on into it.
+    kept(&["fn", "noret", "note"]);
+    kept(&["fn", "create", "0x10117d"]);
+    assert!(!kept(&["dec", "f"]).contains("FUN_00101122("));
+    kept(&["fn", "noret", "note", "--off"]);
+    assert!(kept(&["dec", "f"]).contains("FUN_00101122("));
 }
 
 /// A function goes as far as its entry says: past what looks like another's

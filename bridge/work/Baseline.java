@@ -29,7 +29,7 @@ public final class Baseline {
 
     private static final String LIST = "gd", RUNS = "Analysis runs", RECOVERED = "Recovered", FUNCTIONS = "gd functions", APPLIED = "gd applied",
         PROTOTYPES = "gd prototypes", NAMES = "gd names", REPLACED = "gd replaced names", ENDS = "gd function ends", COMMENTS = "gd variable comments",
-        NEVER = "gd never return";
+        NEVER = "gd never return", SAID = "gd said never return";
     /** Between the comments of one function's variables. */
     private static final String NEXT = "\u0001";
 
@@ -251,7 +251,31 @@ public final class Baseline {
     /** Those someone said never return; none known where there is no record
      *  of what the analysis found. */
     public static AddressSet saidNever(Program p) {
-        return recorded(p) ? never(p).subtract(foundNever(p)) : new AddressSet();
+        if (!recorded(p)) return new AddressSet();
+        AddressSetPropertyMap said = map(p, SAID, false);
+        AddressSet never = never(p), out = never.subtract(foundNever(p));
+        return said == null ? out : out.union(never.intersect(said.getAddressSet()));
+    }
+
+    /** Someone said that `f` never returns, which may have been so before,
+     *  or that it does (in the write's transaction). */
+    public static void say(Program p, Function f, boolean never) {
+        if (!recorded(p)) return;
+        AddressSet at = new AddressSet(f.getEntryPoint());
+        AddressSetPropertyMap map = map(p, SAID, true);
+        if (never) map.add(at);
+        else map.remove(at);
+    }
+
+    /** Functions that analysis left and someone removed. */
+    public static AddressSet removed(Program p) {
+        return recorded(p) ? analyzed(p).subtract(entries(p)) : new AddressSet();
+    }
+
+    /** Functions went, or came, since `before` by what someone said of
+     *  another: no work of theirs (in the write's transaction). */
+    public static void follow(Program p, AddressSet before) {
+        if (recorded(p)) keep(p, FUNCTIONS, false, before, entries(p));
     }
 
     /** `functions` never return, or do, by what someone said of another (in
@@ -285,7 +309,7 @@ public final class Baseline {
         return at -> runs.stream().noneMatch(r -> r[0] <= at && at <= r[1]);
     }
 
-    static AddressSet entries(Program p) {
+    public static AddressSet entries(Program p) {
         AddressSet s = new AddressSet();
         for (Function f : p.getFunctionManager().getFunctions(true)) s.add(f.getEntryPoint());
         return s;

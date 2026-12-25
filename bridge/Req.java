@@ -172,7 +172,7 @@ public final class Req {
         }
         List<String> others = Resolve.others(p, t, a);
         if (others.isEmpty()) return;
-        String is = Resolve.said(p, t, a), more = others.size() > 4 ? ", …" : "", all = String.join(", ", others.subList(0, Math.min(4, others.size()))) + more;
+        String is = Resolve.said(p, t, a), all = few(others);
         note(others.size() + 1 + " have the name " + t + ": this is " + is + ", not " + all);
         guessed = Err.badArgs(others.size() + 1 + " have the name '" + t + "': " + is + ", " + all).hint("use one with its parameters, or an address");
     }
@@ -268,9 +268,14 @@ public final class Req {
         DataType base = TypeC.base(dt), is = all.contains(base) ? base : all.get(0);
         List<String> others = all.stream().filter(o -> o != is && (alike || !o.isEquivalent(is))).map(DataType::getPathName).toList();
         if (others.isEmpty()) return;
-        String not = String.join(", ", others.subList(0, Math.min(4, others.size()))) + (others.size() > 4 ? ", …" : "");
+        String not = few(others);
         note(others.size() + 1 + " types have the name " + is.getName() + ": this is " + is.getPathName() + ", not " + not);
         guessed = Err.badArgs(others.size() + 1 + " types have the name " + is.getName() + ": " + is.getPathName() + ", " + not).hint("use its path");
+    }
+
+    /** The first of them, for a message. */
+    public static String few(List<String> all) {
+        return String.join(", ", all.subList(0, Math.min(4, all.size()))) + (all.size() > 4 ? ", …" : "");
     }
 
     // ── transactions ───────────────────────────────────────────────────────

@@ -712,6 +712,7 @@ bridge/work/       the user's work, told from analysis's
   Annotations      what was set by hand, as gd commands (`gd export`)
   Baseline         the record of what analysis made, which the export leaves out
   ByHand           what people did to functions, kept through another analysis
+  Kept             what people set in code, over Ghidra clearing it
   TypeC            types as C that says their sizes and offsets
   Tags             tags on functions and other addresses
 bridge/script/     `gd java` and GhidraScripts (JavaCmds, ScriptCmds)

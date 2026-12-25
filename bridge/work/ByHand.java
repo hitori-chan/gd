@@ -62,8 +62,10 @@ public final class ByHand implements AutoCloseable {
         OPEN.put(p, this);
     }
 
-    /** Whether a function is one that people made, or set something of. */
+    /** Whether a function is one that people made, or set something of;
+     *  while an analysis runs, by what there was before it. */
     public static Predicate<Function> people(Program p) {
+        if (OPEN.containsKey(p)) return ByHand::has;
         AddressSet made = Baseline.recorded(p) ? Baseline.analyzed(p) : null;
         return f -> people(made, f);
     }

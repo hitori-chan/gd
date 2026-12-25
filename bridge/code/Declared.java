@@ -15,9 +15,14 @@ import ghidra.app.decompiler.ClangToken;
 import ghidra.app.decompiler.ClangVariableDecl;
 import ghidra.app.decompiler.ClangVariableToken;
 import ghidra.app.decompiler.DecompileResults;
+import ghidra.program.model.data.DataType;
 import ghidra.program.model.listing.Function;
+import ghidra.program.model.listing.LocalVariableImpl;
 import ghidra.program.model.listing.Parameter;
 import ghidra.program.model.listing.Variable;
+import ghidra.program.model.symbol.SourceType;
+import ghidra.util.exception.DuplicateNameException;
+import ghidra.util.exception.InvalidInputException;
 
 /** The comments people gave a function's variables, which Ghidra keeps and
  *  its C leaves out: each beside its variable's declaration. */
@@ -63,6 +68,26 @@ public final class Declared {
         List<Parameter> now = passed(f);
         for (int i = 0; i < Math.min(comments.size(), now.size()); i++) if (comments.get(i) != null) now.get(i).setComment(comments.get(i));
     }
+
+    /** Run `body`, which has Ghidra make `f`'s variables on the stack anew,
+     *  without their comments; and give those back, with a variable that
+     *  isn't made again. */
+    public static void keepingLocals(Function f, Runnable body) {
+        List<Noted> noted = Stream.of(f.getLocalVariables()).filter(v -> v.isStackVariable() && v.getComment() != null)
+            .map(v -> new Noted(v.getName(), v.getDataType(), v.getStackOffset(), v.getSource(), v.getComment())).toList();
+        body.run();
+        for (Noted n : noted) {
+            Variable now = Stream.of(f.getLocalVariables()).filter(v -> v.isStackVariable() && v.getStackOffset() == n.offset()).findFirst().orElse(null);
+            try {
+                if (now == null) now = f.addLocalVariable(new LocalVariableImpl(n.name(), n.type(), n.offset(), f.getProgram(), n.source()), n.source());
+                if (now.getComment() == null) now.setComment(n.comment());
+            } catch (InvalidInputException | DuplicateNameException e) {
+                // another has its place
+            }
+        }
+    }
+
+    private record Noted(String name, DataType type, int offset, SourceType source, String comment) {}
 
     /** The arguments a prototype lists. */
     private static List<Parameter> passed(Function f) {

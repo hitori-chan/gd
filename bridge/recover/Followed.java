@@ -3,6 +3,8 @@ package bridge.recover;
 import java.util.Iterator;
 import java.util.List;
 
+import bridge.code.Declared;
+
 import ghidra.app.cmd.function.NewFunctionStackAnalysisCmd;
 import ghidra.app.plugin.core.analysis.ConstantPropagationAnalyzer;
 import ghidra.app.plugin.core.analysis.DecompilerSwitchAnalyzer;
@@ -39,7 +41,7 @@ public final class Followed {
         for (Iterator<Function> it = p.getFunctionManager().getFunctionsOverlapping(code); it.hasNext(); ) at.add(it.next().getEntryPoint());
         for (Address a : at.getAddresses(true)) {
             m.checkCancelled();
-            new NewFunctionStackAnalysisCmd(a, true).applyTo(p, m);
+            Declared.keepingLocals(p.getFunctionManager().getFunctionAt(a), () -> new NewFunctionStackAnalysisCmd(a, true).applyTo(p, m));
         }
     }
 

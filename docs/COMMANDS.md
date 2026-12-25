@@ -422,8 +422,10 @@ The analysis finds most functions that never return, but nothing in a
 Windows program shows it of an import. `fn noret` ends the code of the
 callers at the call (`--off`: it goes on), and what then never returns
 either, or does, follows, but for functions you said it of yourself.
-Comments in the code behind the call stay, and so do functions there that
-you made, named or changed:
+Functions you made, named or changed in the code behind the call stay,
+and so do your comments, tags and types there. (What Ghidra's window sets
+of a call's flow doesn't.) `--off` says in a note which calls end their
+function still, as another one starts behind:
 
 ```console
 $ gd fn noret note

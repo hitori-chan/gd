@@ -62,6 +62,7 @@ reported and the rest still run. The source of each fixture in
 | | `never_returns` | `win_x86_64.dll` | `fn noret` and `--off`, prototypes that say so in five ways: where the callers end, what follows from it, undo, another analysis, `export` and `batch` |
 | | `unwound_parts` | `parts.so` | a function to its entry's end: cases that look like functions, a trap after a call that returns, one that a single jump leads to, one that is a jump to the next; who never returns: not `complain`, which one function ends in a call of and another goes on after, also after `fn noret` and `--off` |
 | | `read_again` | `again_aarch64.o` | `fn noret` and `--off`: the code behind the call as the import had it |
+| | `kept_behind` | `kept.so` (stripped) | the same with work of someone's in that code: comments, a tag, a type, a function removed; and said of a caller that never returned already |
 | | `unwound_cold` | `cold.so` | functions gcc cut in two: a switch whose first case is far away, jumps into the middle of a part and back, one a condition leads to; the options of an analysis are the user's again after it |
 | | `unwound_pads` | `pads.so`, `pads_sym.so`, `pads.debug` | a part that starts where the unwinder goes, stripped and with the symbols of a debug file |
 | | `threaded` | `threaded_x64`, `threaded_masked`, `threaded_looped` | an interpreter whose 70 instructions each end with a jump by the one table; one of 64, which Ghidra reads itself; one whose 64 go back to one jump |

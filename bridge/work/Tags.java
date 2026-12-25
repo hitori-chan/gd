@@ -20,7 +20,7 @@ import ghidra.util.task.TaskMonitor;
  *  another address's are bookmarks of a type of their own, a category per
  *  tag. */
 public final class Tags {
-    private static final String TYPE = "Tag";
+    static final String TYPE = "Tag";
 
     private Tags() {}
 

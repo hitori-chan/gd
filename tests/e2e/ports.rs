@@ -1295,6 +1295,20 @@ fn patched_ways() {
     assert!(said.contains("note, f return now"), "{said}");
     assert_eq!(all(), were);
 
+    // A jump out of the program is a call at the end, there again too.
+    ways(&["patch", "asm", "0x10117d", "JMP 0x7f000000"]);
+    let c = ways(&["dec", "f"]);
+    assert!(
+        c.contains("func_0x7f000000") && !c.contains("halt_baddata"),
+        "{c}"
+    );
+    run(ends);
+    assert!(!ways(&["dec", "f"]).contains("func_0x7f000000"));
+    run(goes);
+    assert_eq!(ways(&["dec", "f"]), c);
+    run("patch rm 0x10117d");
+    assert_eq!(all(), were);
+
     // Code in what was fill, before and after the jump there.
     let cave = "patch bytes 0x101061 b82a000000c3";
     for first in [true, false] {

@@ -139,6 +139,7 @@ public final class Rerouted {
         if (!code.ended().isEmpty()) {
             for (Instruction call : new Returns(p, never, returns, m).ended(code.ended(), m)) call.setFlowOverride(FlowOverride.CALL_RETURN);
         }
+        if (!restores) Jumps.outside(p, code.code(), m);
         if (restores && !any(all())) anew.add(found(code.code()));
         for (Was w : were) read.add(on(p, w.f, w.open.subtract(starts), range, m));
         read.add(past(never, returns));

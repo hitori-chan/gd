@@ -374,6 +374,7 @@ public final class Returns {
      *  runs on into it. And its jumps to others. */
     private void called(AddressSetView code, TaskMonitor m) throws CancelledException {
         Followed.tails(p, code, m);
+        Jumps.outside(p, code, m);
         AddressSet gone = Rewritten.Mark.GONE.in(p);
         Deque<AddressSetView> todo = new ArrayDeque<>(List.of(code));
         while (!todo.isEmpty()) {

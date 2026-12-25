@@ -7,6 +7,7 @@ import ghidra.app.cmd.function.CreateThunkFunctionCmd;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressFactory;
 import ghidra.program.model.address.AddressSet;
+import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.lang.Register;
 import ghidra.program.model.listing.FlowOverride;
 import ghidra.program.model.listing.Function;
@@ -39,13 +40,28 @@ final class Jumps {
         for (Address a : p.getReferenceManager().getReferenceDestinationIterator(outside, true)) {
             for (Reference r : p.getReferenceManager().getReferencesTo(a)) {
                 m.checkCancelled();
-                RefType t = r.getReferenceType();
                 Instruction in = p.getListing().getInstructionAt(r.getFromAddress());
-                if (in != null && t.isJump() && !t.isComputed() && in.getFlowOverride() == FlowOverride.NONE) jumps.add(in);
+                if (in != null && jumps(in, r)) jumps.add(in);
             }
         }
         for (Instruction in : jumps) in.setFlowOverride(FlowOverride.CALL_RETURN);
         return jumps.size();
+    }
+
+    /** The same in `code`, read again. */
+    static void outside(Program p, AddressSetView code, TaskMonitor m) throws CancelledException {
+        for (Instruction in : p.getListing().getInstructions(code, true)) {
+            m.checkCancelled();
+            for (Reference r : in.getReferencesFrom()) {
+                Address to = r.getToAddress();
+                if (to.isLoadedMemoryAddress() && !p.getMemory().contains(to) && jumps(in, r)) in.setFlowOverride(FlowOverride.CALL_RETURN);
+            }
+        }
+    }
+
+    private static boolean jumps(Instruction in, Reference by) {
+        RefType t = by.getReferenceType();
+        return t.isJump() && !t.isComputed() && in.getFlowOverride() == FlowOverride.NONE;
     }
 
     // ── import stubs ────────────────────────────────────────────────────────

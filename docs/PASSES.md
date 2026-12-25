@@ -411,7 +411,8 @@ jump goes to, as an ARM linker's veneer does, or only tail calls, becomes a
 function too; on RISC-V the caller had it.
 
 **Jumps out of the program's memory** (an image of a cache, into another)
-are tail calls. Ghidra takes them for jumps to bad code.
+are tail calls, one that a patch writes too. Ghidra takes them for jumps to
+bad code.
 
 ## Functions nothing refers to
 

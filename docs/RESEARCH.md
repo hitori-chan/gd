@@ -2,7 +2,7 @@
 
 What was measured of Ghidra and of gd. The first four sections, to
 [Times](#times), are about one binary, `AGXG15C_1483.macho`, an arm64e kext
-of 3 MB (2,713 functions): Ghidra 12.2 with JDK 27, one machine, October
+of 1.2 MB (2,713 functions): Ghidra 12.2 with JDK 27, one machine, October
 2026. Each later one names its own programs and date.
 
 - [Ghidra against IDA on the kext](#ghidra-against-ida-on-the-kext)

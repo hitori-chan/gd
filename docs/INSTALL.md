@@ -23,8 +23,9 @@ gd finds Ghidra by itself, on `PATH` or in the [usual
 places](USAGE.md#ghidra-and-the-jdk); `gd cfg set install_dir DIR` names
 another. The JDK is the one Ghidra's launcher picks.
 
-gd is one file. It carries the bridge's Java sources and compiles them
-against your Ghidra on first use, so nothing else is installed.
+gd is one file. It carries the sources of its bridge, the Java part that
+runs inside Ghidra, and compiles them against your Ghidra on first use, so
+nothing else is installed.
 
 ## Install the binary
 
@@ -57,6 +58,11 @@ gd setup                       # the latest release, into ~/.local/share/ghidra
 gd setup --dir ~/opt
 ```
 
+Its last line says whether gd runs this one now. Another Ghidra on `PATH`,
+the one that ran last or one in `/opt/ghidra` goes first, and a place of
+your own is one gd doesn't look in: `gd cfg set install_dir DIR` settles
+it.
+
 ## Check the setup
 
 ```console
@@ -68,7 +74,7 @@ workspace       ok  none
 ghidra          ok  /opt/ghidra (12.2, PATH ghidra)
 jdk             ok  /usr/lib/jvm/java-27-openjdk (27, from Ghidra launcher)
 bridge compile  ok  /home/me/.local/state/gd/cache/91782eb3056f1f5b
-gui plugin      -   not installed: gd gui install lets gd work on the project open in Ghidra's GUI
+gui plugin      -   not installed: `gd gui install` lets gd work on the project open in Ghidra's GUI
 project locks   ok  no stale locks
 ```
 
@@ -107,14 +113,14 @@ gd gui uninstall                 # if you installed the plugin
 rm ~/.local/bin/gd               # or, if you built it: cargo uninstall gd
 ```
 
-gd's files are in three places. Delete them to remove its projects,
-caches and settings, after [`gd export`](COMMANDS.md#gd-export) of the work
-you want to keep:
+gd's files are in three places. Delete them to remove its projects, caches
+and settings, after [`gd export`](COMMANDS.md#gd-export) of the work you
+want to keep, and a look into `replaced/`:
 
 | Directory | Holds |
 |---|---|
 | `~/gd-projects` (`projects_dir`) | the Ghidra projects gd made: the only copy of the names, types and comments you set |
-| `~/.local/state/gd` (`$XDG_STATE_HOME/gd`) | the bridge builds, compiled scripts, endpoints and logs |
+| `~/.local/state/gd` (`$XDG_STATE_HOME/gd`) | the bridge builds, compiled scripts, endpoints and logs; in `replaced/`, a file of what you had set in each program that `gd open --fresh` replaced, and the only copy: `gd batch FILE` sets it again |
 | `~/.config/gd` (`$XDG_CONFIG_HOME/gd`) | the global settings |
 
 Each workspace also has its `.gd.toml` (and `.gd.local.toml`), and a

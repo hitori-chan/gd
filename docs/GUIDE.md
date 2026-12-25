@@ -5,12 +5,12 @@ and what its answer can't see. [Commands](COMMANDS.md) lists every
 option and field, [Syntax](SYNTAX.md) the forms of a target or a filter,
 and [Usage](USAGE.md) covers programs, Ghidra processes and long commands.
 
-Most examples are from an arm64e kext, the GPU driver of an Apple silicon
-Mac, in two builds: an address or an offset may differ from one example to
-the next. gd comes without it; from a Mac's kernelcache of your own you get
-one like it with [`gd open kernelcache --kext
-AGXG15C`](#read-a-kernelcaches-kext). The output is what a pipe gets; on a
-terminal, lists are tables.
+Most examples are from an arm64e kext (a macOS kernel extension), the GPU
+driver of an Apple silicon Mac, in two builds: an address or an offset may
+differ from one example to the next. gd comes without it; from a Mac's
+kernelcache of your own you get one like it with [`gd open kernelcache
+--kext AGXG15C`](#read-a-kernelcaches-kext). The output is what a pipe
+gets; on a terminal, lists are tables.
 
 - **Start**: [which command](#which-command), [how gd
   answers](#how-gd-answers), [a new binary](#get-started-on-a-binary), [a
@@ -94,11 +94,11 @@ mkdir agx && cd agx
 gd open ~/samples/AGXG15C_1483.macho --name kext   # import, analyse, recover: once
 ```
 
-The import makes a Ghidra project named after the directory and records
-the program in `./.gd.toml`; later commands find it from there and
-its subdirectories (one in a directory anyone may write to, as `/tmp`,
-counts there alone). Analysis takes a minute or two for a 3 MB kext, once;
-then a command takes milliseconds plus Ghidra's work.
+The import makes a Ghidra project named after the directory and records the
+program in `./.gd.toml`; later commands find it from there and its
+subdirectories (one in a directory anyone may write to, such as `/tmp`,
+counts there alone). Analysis takes a minute or two for a 1.2 MB kext,
+once; then a command takes milliseconds plus Ghidra's work.
 
 The first program opened in a directory is what commands there use. `-d
 NAME` picks another for one command ([The
@@ -363,8 +363,8 @@ address until [`gd sym copy`](#read-a-kernelcaches-kext) names it;
 gd mem read AGXArmFirmware::vtable+0x10 --as ptr -n 314 --in kernel
 ```
 
-Nothing gd finds is labelled in the program: name what you confirm with
-`gd sym rename`.
+gd names the vtables (`C::vftable`), not the methods in them: name what you
+confirm with `gd sym rename`.
 
 ## Find virtual calls
 
@@ -577,7 +577,9 @@ gd type get main.Hello                   # a structure, with its fields' tags
 
 A stripped Go program still names every function and describes its types.
 Ghidra reads that for the Go versions it knows; gd reads Go 1.27's too, and
-sets what Ghidra leaves out:
+sets what Ghidra leaves out. On x86-64 and arm64, that is: of a program for
+another processor Ghidra reads none of it, and gd the functions and their
+names alone.
 
 - **Parameters.** Go types only the methods an interface could call. For
   every other function gd takes them from what the compiler wrote: the
@@ -586,9 +588,9 @@ sets what Ghidra leaves out:
   program doesn't keep are left to the decompiler; results leave no trace.
 - **Tags.** A field's `json:"id"`, what the program calls it on the wire, is
   its comment.
-- **The stack.** Ghidra's Go convention for arm64 moves the stack pointer
-  8 bytes at each call, which it doesn't; put right, a local keeps its
-  place.
+- **The stack.** Ghidra's Go convention for arm64 says that each call moves
+  the stack pointer by 8 bytes, which is wrong. gd corrects this, so a
+  local variable keeps its place.
 
 ```console
 $ gd type get main.Hello

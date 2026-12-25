@@ -47,10 +47,9 @@ records it in the workspace under an alias.
   when `src` holds programs of another directory's files. The program's
   name in it is the alias.
 - The import runs Ghidra's auto-analysis, then gd's [recovery
-  passes](PASSES.md): functions Ghidra splits, misses or
-  makes of data, and jump tables it can't read. A 3 MB kext takes 84 s
-  (October 2026). `--no-analyze` imports only; `--no-recover` skips the
-  passes.
+  passes](PASSES.md): functions Ghidra splits, misses or makes of data, and
+  jump tables it can't read. A 1.2 MB kext takes 84 s (October 2026).
+  `--no-analyze` imports only; `--no-recover` skips the passes.
 - `gd open ALIAS --analyze` runs the analysis and the passes again, and keeps
   what you set: names, types and comments, and functions you made, gave an end
   or removed. `gd open FILE --fresh` imports the file again: what you set in
@@ -116,9 +115,9 @@ An alias is the program's name in the project: any that Ghidra takes (no
 ## Bridges
 
 A command finds the bridge serving its project, or starts one: a headless
-Ghidra JVM running gd's Java bridge, about 5 s to start with a 3 MB
-program. It stays up for the next command, which then takes about 8 ms
-plus Ghidra's work.
+Ghidra JVM running gd's Java bridge, about 5 s to start with a 1.2 MB
+program. It stays up for the next command, which then takes about 8 ms plus
+Ghidra's work.
 
 | Command | Does |
 |---|---|
@@ -130,7 +129,7 @@ plus Ghidra's work.
   open; past that the oldest is saved and closed.
 - Writes stay in the bridge until a save: `gd save`, `gd close`, or an
   analysis. Ending the bridge with SIGTERM (a logout, a reboot) saves too.
-  `gd undo` takes writes back one at a time, until the program is closed.
+  `gd undo` takes writes back one at a time, as far as the last save.
 - Several gd processes can use one bridge at once. Ghidra runs one
   program job at a time: a command behind another waits, and a terminal
   shows what it waits for.

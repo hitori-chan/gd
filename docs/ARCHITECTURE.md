@@ -44,8 +44,8 @@ gd (Rust, per call)                    Ghidra JVM (resident, one per project)
    programs saved first.
 3. **Start one if needed**, under a startup lock: compile the bridge if the
    cache lacks it, then exec what `analyzeHeadless` would run, minus bash
-   (`bridge/launch.rs`). The bridge opens the project (creating it for an
-   import), binds its socket, then writes the endpoint file.
+   (`src/bridge/launch.rs`). The bridge opens the project (creating it for
+   an import), binds its socket, then writes the endpoint file.
 4. **Send the request** and wait for its reply. A command over a second
    gets a status line on a terminal from `jobs` on a second connection;
    Ctrl-C sends `cancel` (`watch.rs`).

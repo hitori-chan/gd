@@ -4,10 +4,10 @@ Every gd command: what it does, its options and the fields of its rows.
 `gd help COMMAND` prints the same options, and [Syntax](SYNTAX.md)
 explains what they share: the global options, targets, filters, formats.
 
-Most examples come from an arm64e kext in two builds, so an address may
-differ from one to the next. They are piped (compact rows: the address,
-name, size and value bare, the rest `key=value`); on a terminal the same
-rows print as a table.
+Most examples come from an arm64e kext (a macOS kernel extension) in two
+builds, so an address may differ from one to the next. They are piped
+(compact rows: the address, name, size and value bare, the rest
+`key=value`); on a terminal the same rows print as a table.
 
 | | Command | For |
 |---|---|---|
@@ -65,8 +65,8 @@ Opening a file an alias already names opens that program; an alias with
 A program is made of one file, or one part of it, as that was then:
 
 - When the file has changed since, a note says so, with the `--fresh` that
-  imports it again. gd looks at the file's size and time, and reads it only
-  when they are others: its hash tells.
+  imports it again. gd looks at the file's size and time; if either has
+  changed, it reads the file and compares its hash.
 - A program of that name in the project that was made of another file, or
   another part, is an error: `--name ALIAS` imports this one beside it. Of
   one gd didn't import the hash tells here too; a note says so if it has
@@ -91,13 +91,14 @@ $ gd open fw.bin --language ARM:LE:32:Cortex --base 0x8000000
 
 **A Linux kernel, a module or an eBPF program** has the types of its
 functions, structures and all in a section of its own, `.BTF`, stripped or
-not. gd reads them after the analysis, into `/BTF`, unless the file has debug
-information, which says more. A module's go on from its kernel's: without
-`--btf` a note says so, and with another kernel's it is an error. One built
-outside its kernel's tree goes with any that has the types it uses; a note
-counts those it hasn't. A module without the section gets the prototypes of
-what it calls, by `--btf` with a kernel of the release it says it is for. A
-module that comes compressed (`.ko.zst`, `.ko.xz`) is to be unpacked first.
+not. gd reads them after the analysis, into `/BTF`, unless the file has
+debug information, which says more. A module's types build on those of its
+kernel: without `--btf` a note says so, and with another kernel's it is an
+error. One built outside its kernel's tree goes with any that has the types
+it uses; a note counts those it hasn't. A module without the section gets
+the prototypes of what it calls, by `--btf` with a kernel of the release it
+says it is for. A module that comes compressed (`.ko.zst`, `.ko.xz`) is to
+be unpacked first.
 
 ```console
 $ gd open dm-mod.ko --btf /sys/kernel/btf/vmlinux
@@ -432,19 +433,21 @@ is read as the code around it is. `fn create` checks every ADDR first; one
 Ghidra then refuses is a note (an `error` row in JSON), and the others are
 made.
 
-The analysis finds most functions that never return, but nothing in a
-Windows program shows it of an import. `fn noret` ends the code of the
-callers at the call (`--off`: it goes on), and what then never returns
-either, or does, follows, but for functions you said it of yourself.
-Functions you made, named or changed in the code behind the call stay,
-and so do your comments, tags and types there. (What Ghidra's window sets
-of a call's flow doesn't.) `--off` says in a note which calls end their
-function still, as another one starts behind:
+The analysis finds most functions that never return, but in a Windows
+program nothing shows whether an import returns. `fn noret` ends the code
+of the callers at the call (`--off`: it goes on), and what then never
+returns either, or does, follows, but for functions you said it of
+yourself. Functions you made, named or changed in the code behind the call
+stay, and so do your comments, tags and types there. (What Ghidra's window
+sets of a call's flow doesn't.)
 
 ```console
 $ gd fn noret note
 note never returns; with it: notes, FUN_180001200
 ```
+
+`--off` says in a note which calls end their function still, as another one
+starts behind.
 
 #### Memory accesses
 
@@ -499,7 +502,7 @@ function=Dev::start  expr=this+0x8  value=1
 
 | Command | Does |
 |---|---|
-| `gd xref to ADDR` | references to ADDR: calls, jumps, data; of a function, by its name or address, also what goes by a stub (its PLT entry) |
+| `gd xref to ADDR [--all]` | references to ADDR: calls, jumps, data; of a function, by its name or address, also what goes by a stub (its PLT entry); `--all`: those from file metadata too |
 | `gd xref to ADDR --in OTHER` | the references program OTHER makes to it: a kext's calls of the kernel's function |
 | `gd xref to STRUCT.member` | the reads and writes of a structure's member, in every function |
 | `gd xref to '*(g + 0x10)' [--all]` | the reads and writes of memory a global leads to, written as `dec` prints it; `--all`: also those that reach it only past an array's first element, which a note counts |
@@ -517,12 +520,12 @@ function=Dev::start  expr=this+0x8  value=1
 | `line`, `text` | a member's access: its line of the function's C; `element`: in which element from the pointer, as in [`fn mem`](#memory-accesses) |
 | `line`, `expr`, `size`, `value`, `use`, `cond`, `call`, `unused` | memory's access, as in [`fn mem`](#memory-accesses); `k`: which element |
 
-A row leaves out the function its `loc` names; `-f 'function = F'`
-filters on it, and `--fields from,function` shows it. A stub given by its
-address has its own references alone. References from file
-metadata (unwind tables, the dynamic section, ELF headers) are left out.
-`xref from FUNC` leaves out the function's own stack variables and its
-jumps inside itself.
+A row leaves out the function its `loc` names; `-f 'function = F'` filters
+on it, and `--fields from,function` shows it. A stub given by its address
+has its own references alone. References from file metadata (unwind tables,
+the dynamic section, ELF headers) are left out; `--all` has them. `xref
+from FUNC` leaves out the function's own stack variables and its jumps
+inside itself.
 
 Virtual calls load their slot and make no reference; `xref to` a virtual
 method, or a vtable's slot, finds them by the slot, as `find calls` does.
@@ -564,12 +567,12 @@ without its casts, offsets in bytes:
 | `'*(g_recs + 0x10*$k + 8)'` | that offset in any element |
 | `'*($p + 0x280)'` | that offset from any pointer |
 
-`*($p + …)` reads the C of every function, the others that of the
-functions using the global. An index leads as far as its making allows:
-`tab[i & 0x1f]` is any of 32 elements, `tab[(signed char)c]` may be before
-`tab`. One whose end that doesn't tell is taken to go up from its offset,
-or down as a loop from the end does; what only that reaches is counted,
-and listed with `--all`, as is any index from a pointer.
+`*($p + …)` reads the C of every function, the others that of the functions
+using the global. gd works out an index's range from the code that computes
+it: `tab[i & 0x1f]` is any of 32 elements, `tab[(signed char)c]` may be
+before `tab`. One whose end that doesn't tell is taken to go up from its
+offset, or down as a loop from the end does; what only that reaches is
+counted, and listed with `--all`, as is any index from a pointer.
 
 ```console
 $ gd xref to '*(g_dev + 8)'
@@ -827,13 +830,13 @@ fffffe0008e852a0  AGXArmFirmware::bootFirmware  kind=function  mangled=__ZN14AGX
 
 #### Copying names
 
-`gd sym copy OTHER` is for a kext out of a kernelcache or an image out of
-a dyld shared cache, whose calls into the kernel, other kexts and other
-libraries print as `func_0x…` or `thunk_EXT_FUN_…`. OTHER is the cache
-(its file, or a kernelcache's alias), or a program that holds those
-images. It names the addresses the program uses, so the C reads
-`_IOLog(…)`, and the vtable slots a class inherits. A function Ghidra
-knows not to return (`_abort`, `_panic`) doesn't any more. The reply:
+`gd sym copy OTHER` is for a kext out of a kernelcache or an image out of a
+dyld shared cache, whose calls into the kernel, other kexts and other
+libraries print as `func_0x…` or `thunk_EXT_FUN_…`. OTHER is the cache (its
+file, or a kernelcache's alias), or a program that holds those images. It
+names the addresses the program uses, so the C reads `_IOLog(…)`, and the
+vtable slots a class inherits. Where Ghidra knows that a function never
+returns (`_abort`, `_panic`), it is marked so from then on. The reply:
 
 | Field | Meaning |
 |---|---|
@@ -1409,8 +1412,9 @@ GUI (`-`: not installed), the running bridges and project locks.
 ### gd setup
 
 Download the latest Ghidra into `~/.local/share/ghidra`, or DIR (`--dir
-DIR`). A release's binary has it, and one [built with the feature
-`setup`](INSTALL.md#without-a-ghidra).
+DIR`). Its last line says whether gd runs this one, or finds another first
+and how to set it. A release's binary has the command, and one [built with
+the feature `setup`](INSTALL.md#without-a-ghidra).
 
 ### gd gui
 

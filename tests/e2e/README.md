@@ -16,6 +16,7 @@ reported and the rest still run. The source of each fixture in
 | | `cut_short` | `shapes` | an import that Ctrl-C or the bridge's death ends: no program, and the next `open` imports the file |
 | | `teardown` | | `proj rm` |
 | `workspace` | `aliases_and_settings` | | `.gd.toml` found from a subdirectory, `use`, `ls`, `rm`, aliases |
+| | `a_file_changes` | a copy of `hello` | two `open`s of one file at once: one program; the file written again, the same and changed: the note, and `--fresh` |
 | | `dot_paths` | | a project path with a part starting with `.` refused before any JVM |
 | | `fail_fast` | | a bad filter, a missing project or workspace: errors with no JVM started |
 | | `prune` | copies of `hello` in a `projects_dir` of their own | `gd prune`: nothing without `--yes` and a terminal, kept what is open, holds work or isn't listed, a project left empty gone but not one with an archive of types, the log; which commands count as a use |
@@ -36,6 +37,7 @@ reported and the rest still run. The source of each fixture in
 | | `binary_export` | `hello` | `patch export`: the imported file with only the patched bytes changed |
 | | `patched_code` | `hello` | a patch that moves the instructions behind it, one over calls, one with a byte that stays; `patch rm`: the listing, the references and the C as they were; `fn noret` and `--off`, `sym rm` |
 | | `patched_arm` | `vcalls_arm.o` | a patch of a word that is no instruction and of the constants behind the code |
+| | `patched_back` | `again_mips.o`, `unwind_arm.so` | `patch rm` in a delay slot, in half a word, beside a switch's table, over a stub: the listing, the C and the data as they were |
 | | `export` | `hello` | `export` of one of each setting, `--analyze`, also one that Ctrl-C ends: the same settings and functions; `--fresh`, `batch`, `export`: the same file; an untouched program has none; what `--out` won't write over |
 | `cxx` | `cxx_classes` | `shapes` (stripped C++) | classes and bases from RTTI, `class slots`, x86-64 virtual calls |
 | | `virtual_calls` | `vcalls_*.o` | those of ARM, Thumb, MIPS and RISC-V, which clear the target's lowest bit first |
@@ -119,6 +121,7 @@ reported and the rest still run. The source of each fixture in
 | | `security` | | the owner-only endpoint file; a request without the token refused |
 | | `batch_and_formats` | `hello` | `batch` (stdin, `--keep-going`), the formats |
 | | `interrupts` | `hello` | Ctrl-C cancels gd's own job, not another client's |
+| | `a_start_goes_on` | `hello` | a gd killed while its Ghidra starts: the next one waits for that Ghidra |
 | `gui` | `install` | | `gui install` over its own and never over another's; `doctor`'s row |
 | | `served` | `hello`, `shapes` | a project another Ghidra has open and serves (`gui/Holder.java`, headless, with the class the plugin runs): reads, each side's writes seen by the other, one undo, no save unasked; `close`, `proj rm`, `rm` and `--fresh` refused, the process alive; a plugin of another build |
 | | `uninstall` | | gd's files only |

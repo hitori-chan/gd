@@ -23,7 +23,7 @@ These work anywhere on the line:
 | `-d DB`, `--db DB` | the program: an alias, a binary an alias names, a program of the project, or `PROJECT:NAME`; without it, the workspace's default |
 | `-o FORMAT`, `--format FORMAT` | the [output format](#output-formats); `--json` is `-o json` |
 | `--timeout SECS` | how long to wait for the reply, and the decompiler for one function ([Usage](USAGE.md#long-commands)): 24 days at most |
-| `-q`, `--quiet` | no notes on stderr, but that a list was cut, and where `open --fresh` put what you had set |
+| `-q`, `--quiet` | no notes on stderr, except that a list was cut, and where `open --fresh` put what you had set |
 | `-v`, `--verbose` | timings on stderr |
 
 `gd --version` prints gd's version. In every command:
@@ -248,8 +248,8 @@ What the rows hold:
   loader kept it, is the `mangled` field.
 - **File metadata stays out.** `str ls`, `cmt ls` and `xref to` leave out
   section names, `.dynstr`, the loader's comments on ELF headers and
-  tables, and references from unwind tables; `--all` brings strings and
-  comments back. `fn ls` leaves out Ghidra's stand-ins for imports in its
+  tables, and references from unwind tables and headers; `--all` brings
+  them back. `fn ls` leaves out Ghidra's stand-ins for imports in its
   EXTERNAL block and marks the PLT stubs `import`. `type ls` shows the
   program's own types (`--all`: also built-ins, arrays, pointers, the
   loader's and the unwind tables').
@@ -258,7 +258,8 @@ What the rows hold:
 > stderr carries only notes that change what an answer means: a list cut
 > at its limit, a guess, what an answer cannot see (virtual calls make no
 > reference; an entry point outside memory). Don't discard it. `-q` drops
-> the notes, but not the line saying a list was cut.
+> the notes, but not the line saying a list was cut, nor the one that says
+> where `open --fresh` put what you had set.
 
 Errors are `error: MSG`, then a `tip:` line for each way on, as clap
 prints its own:

@@ -3,7 +3,7 @@
 //! comes, a failure in the middle, a process that won't end. No Ghidra.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
@@ -69,6 +69,19 @@ impl Place {
     fn gd_in(&self, dir: &str, args: &[&str]) -> Said {
         let mut cmd = self.command(args);
         Said::of(cmd.current_dir(self.at(dir)).output().unwrap())
+    }
+
+    /// gd in the workspace, and `then` once it has said something.
+    fn gd_says(&self, args: &[&str], then: impl FnOnce()) -> Said {
+        let mut child = self.command(args).spawn().unwrap();
+        let mut stderr = BufReader::new(child.stderr.take().unwrap());
+        let mut said = String::new();
+        stderr.read_line(&mut said).unwrap();
+        then();
+        stderr.read_to_string(&mut said).unwrap();
+        let mut r = Said::of(child.wait_with_output().unwrap());
+        r.err = said;
+        r
     }
 
     /// Where gd looks for the bridge of `project`.
@@ -528,12 +541,8 @@ fn a_bridge_that_starts_is_waited_for() {
         p.file(p.state("agx").join("bridge.log"), "it writes this");
         let (mut endpoint, _) = p.listen("agx", |_, _| Say::Data(json!({"language": "x86"})));
         endpoint["pid"] = json!(starts.id());
-        let r = std::thread::scope(|s| {
-            s.spawn(|| {
-                std::thread::sleep(Duration::from_millis(500));
-                p.publish("agx", &endpoint);
-            });
-            p.gd(&["info", "--fields", "language"])
+        let r = p.gd_says(&["info", "--fields", "language"], || {
+            p.publish("agx", &endpoint);
         });
         assert_eq!((r.code, &*r.out), (Some(0), "language  x86\n"), "{r:?}");
         assert!(
@@ -570,13 +579,7 @@ fn a_bridge_that_starts_no_more_is_not_waited_for() {
     // it ends without having been ready
     let mut starts = jvm(&p, "agx", "exit", None);
     p.file(&starting, &starts.id().to_string());
-    let r = std::thread::scope(|s| {
-        s.spawn(|| {
-            std::thread::sleep(Duration::from_millis(300));
-            starts.kill().unwrap();
-        });
-        p.gd(&["info"])
-    });
+    let r = p.gd_says(&["info"], || starts.kill().unwrap());
     let _ = starts.wait();
     assert!(
         r.err.contains("is not a Ghidra install") && r.err.contains("waiting"),
@@ -1047,7 +1050,11 @@ fn an_import_under_way_has_its_project() {
     );
     assert_eq!(first.count("import"), 2, "both had it");
     // it isn't there yet
-    std::fs::rename(p.at("projects/src.rep/idata/00"), p.at("aside")).unwrap();
+    let there = p.at("projects/src.rep/idata/00");
+    while !there.join("00000000.prp").exists() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::fs::rename(&there, p.at("aside")).unwrap();
     let (second, _) = p.importer("src-2", &[], || None);
     let r = p.gd_in("c/src", &["open", "tool"]);
     assert!(
@@ -1058,7 +1065,7 @@ fn an_import_under_way_has_its_project() {
     );
     assert_eq!((first.count("import"), second.count("import")), (2, 1));
     // now it is
-    std::fs::rename(p.at("aside"), p.at("projects/src.rep/idata/00")).unwrap();
+    std::fs::rename(p.at("aside"), &there).unwrap();
     let r = p.gd_in("b/src", &["open", "tool"]);
     assert!(
         r.out == "opened tool: x86\n"

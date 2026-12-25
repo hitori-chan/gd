@@ -157,6 +157,10 @@ public final class VirtualCalls {
                         table = tables.get(a);
                         k = constant(a, consts);
                     }
+                    case PcodeOp.INT_2COMP -> { // MIPS's mask below, written as -2
+                        Long x = constant(op.getInput(0), consts);
+                        if (x != null) k = -x;
+                    }
                     case PcodeOp.INT_AND -> {
                         // ARM, MIPS and RISC-V clear a target's lowest bit, which picks the instruction set
                         Varnode a = op.getInput(0), c = op.getInput(1);

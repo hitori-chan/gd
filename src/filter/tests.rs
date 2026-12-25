@@ -180,14 +180,15 @@ fn lists_match_any_element() {
             "tags~crypto",
             "tags = Crypto",
             "tags != network",
-            "tags IN [network, CRYPTO]",
+            "tags != crypto",
+            "tags IN [network, Crypto]",
         ],
         &[
             "tags~network",
             "tags = crypto",
-            "tags != crypto",
+            "tags != Crypto",
             "tags > 1",
-            "tags IN [network]",
+            "tags IN [network, CRYPTO]",
         ],
     );
     keeps(&json!({"tags": []}), &["tags != x"], &["tags~x"]);
@@ -287,7 +288,7 @@ fn values_of_each_kind() {
             "b = true AND b != FALSE AND b IN [true]",
             "l = 16 AND l = 0x10 AND l = 7 AND l = false AND l != 8 AND l != abc",
             "l IN [abc, 7]",
-            "at = 0x40100A AND at > 9 AND at IN [0040100A] AND at != 0x5",
+            "at = 0x40100A AND at > 9 AND at IN [0040100a] AND at != 0x5",
             "neg = -16 AND neg < 0",
             "hex > 0xcafd AND hex >= 'CAFE' AND hex != 51966",
             "b ~ RU AND n ~ 5 AND n ^ '' AND o.k = 1",

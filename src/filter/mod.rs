@@ -511,9 +511,7 @@ fn compare(v: &Json, op: Op, to: &Operand) -> Result<bool> {
             return invalid("cannot use ordering comparison on booleans");
         }
         (Json::Array(items), _) if equality => {
-            // `!=` in any case: `tags != crypto` drops a row tagged Crypto
-            let found = any_equals(items, to, op == Op::Ne)?;
-            return Ok(found == (op == Op::Eq));
+            return Ok(any_equals(items, to)? == (op == Op::Eq));
         }
         _ => return Ok(false),
     };
@@ -524,19 +522,17 @@ fn compare(v: &Json, op: Op, to: &Operand) -> Result<bool> {
 fn listed(v: &Json, list: &[Operand]) -> Result<bool> {
     let items = v.as_array().map_or(std::slice::from_ref(v), Vec::as_slice);
     for to in list {
-        if any_equals(items, to, true)? {
+        if any_equals(items, to)? {
             return Ok(true);
         }
     }
     Ok(false)
 }
 
-/// One of `items` equals `to`, text in any case of ASCII letters if `any_case`.
-/// A value of another kind is just not it.
-fn any_equals(items: &[Json], to: &Operand, any_case: bool) -> Result<bool> {
+/// One of `items` equals `to`. A value of another kind is just not it.
+fn any_equals(items: &[Json], to: &Operand) -> Result<bool> {
     for v in items {
         let equal = match (v, to.means) {
-            (Json::String(s), Means::Text(_)) if any_case => s.eq_ignore_ascii_case(&to.text),
             (Json::Number(_), Means::Text(_) | Means::Bool(_)) | (Json::Array(_), _) => false,
             _ => compare(v, Op::Eq, to)?,
         };

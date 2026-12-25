@@ -175,7 +175,7 @@ text) contains PATTERN, in any case. It combines with `-f`.
 | `~`, `^`, `$` | contains, starts with, ends with, any case |
 | `!~` | does not contain |
 | `=~` | a regular expression, any case; quotes optional (it ends at an unmatched `)`, or at a spaced `AND` or `OR`) |
-| `IN [a, b]`, `IN (a, b)` | one of these |
+| `IN [a, b]`, `IN (a, b)` | equal to one of these; on a list, any element |
 | `EXISTS`, `EMPTY`, `NULL` | presence; a field alone means `EXISTS` (`-f export`) |
 
 ```sh

@@ -641,7 +641,7 @@ mod tests {
             &json!({"mnemonic": "AND", "not": 3, "in": "exists", "flag-x": "-x", "k": ["a"]}),
             &[
                 "mnemonic = AND AND not = 3",
-                "mnemonic IN (ORR, and) and not",
+                "mnemonic IN (ORR, AND) and not",
                 "not not = 4",
                 "in = exists && in exists",
                 "k IN[1, a] AND k in[a] AND NOT k IN[1] AND NOT k IN []",

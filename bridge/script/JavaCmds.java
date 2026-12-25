@@ -2,6 +2,7 @@ package bridge.script;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.Array;
 import java.lang.reflect.RecordComponent;
@@ -10,6 +11,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ForkJoinWorkerThread;
 import java.util.stream.BaseStream;
 
 import javax.tools.Diagnostic;
@@ -68,8 +71,9 @@ public final class JavaCmds {
         Code code = CACHE.get(text);
         if (code == null) CACHE.put(text, code = compile(text));
         Output printed = new Output();
-        PrintStream out = new PrintStream(printed, true, StandardCharsets.UTF_8), stdout = System.out;
+        PrintStream stdout = System.out, out = new PrintStream(new Own(printed, stdout), true, StandardCharsets.UTF_8);
         JavaScope.enter(r, out);
+        RUN.set(printed);
         CancelChecks.monitor = r.m;
         System.setOut(out);
         try {
@@ -98,6 +102,7 @@ public final class JavaCmds {
             throw e;
         } finally {
             System.setOut(stdout);
+            RUN.remove();
             JavaScope.leave();
         }
     }
@@ -112,6 +117,34 @@ public final class JavaCmds {
                 // the code ended this one
             }
         }
+    }
+
+    /** The run a thread is of: the lane's, and those the code starts. */
+    private static final InheritableThreadLocal<Output> RUN = new InheritableThreadLocal<>();
+
+    /** The standard output while code runs, which is the process's: what
+     *  other threads print, Ghidra's or an earlier run's, goes on to where
+     *  it did. Those of a parallel stream are nobody's, and so the code's. */
+    private static final class Own extends OutputStream {
+        private final Output printed;
+        private final PrintStream stdout;
+
+        Own(Output printed, PrintStream stdout) {
+            this.printed = printed;
+            this.stdout = stdout;
+        }
+
+        private OutputStream of() {
+            Thread t = Thread.currentThread();
+            boolean stream = t instanceof ForkJoinWorkerThread w && w.getPool() == ForkJoinPool.commonPool();
+            return stream || RUN.get() == printed ? printed : stdout;
+        }
+
+        @Override public void write(int b) throws IOException { of().write(b); }
+
+        @Override public void write(byte[] b, int off, int len) throws IOException { of().write(b, off, len); }
+
+        @Override public void flush() throws IOException { of().flush(); }
     }
 
     /** What the code prints. */

@@ -102,6 +102,23 @@ fn java() {
     assert_eq!(gd_ok(&["java", say]), "\"main+0x4\"\n");
     assert_eq!(gd_ok(&["java", say, "-o", "compact"]), "main+0x4\n");
     assert_eq!(gd_ok(&["java", "println(hx(255))"]), "0xff\n");
+    // Its threads' output is the code's, and an earlier run's is not.
+    let wait =
+        |key: &str| format!("while (System.getProperty(\"{key}\") == null) Thread.onSpinWait(); ");
+    let earlier = format!(
+        "new Thread(() -> {{ {} System.out.println(\"earlier\"); \
+         System.setProperty(\"gd.said\", \"\"); }}).start();",
+        wait("gd.say")
+    );
+    assert_eq!(gd_ok(&["java", &earlier]), "");
+    let now = format!(
+        "System.setProperty(\"gd.say\", \"\"); {} \
+         var t = new Thread(() -> System.out.println(\"thread\")); t.start(); t.join(); \
+         java.util.stream.IntStream.range(0, 64).parallel().forEach(i -> System.out.println(\"each\"));",
+        wait("gd.said")
+    );
+    let said = format!("thread\n{}", "each\n".repeat(64));
+    assert_eq!(gd_ok(&["java", &now]), said);
     assert!(gd_ok(&["java", "decompile(func(\"main\"))", "-o", "compact"]).contains("main("));
 
     // From stdin, and a file: its own import and method, args as paths.

@@ -47,6 +47,9 @@ const FIRST: Duration = Duration::from_millis(1000);
 const EVERY: Duration = Duration::from_millis(500);
 /// How often the watcher looks at the slot (and at a signal).
 const TICK: Duration = Duration::from_millis(100);
+/// How long a signal waits for a call that ended, or is ending, to be told
+/// of: what it wrote is done, and gd says so.
+const GRACE: Duration = Duration::from_secs(1);
 
 /// The call in flight, as the watcher sees it.
 struct Call {
@@ -132,9 +135,11 @@ fn run() {
     let me = crate::client::client_id();
     let mut conn: Option<(PathBuf, BridgeClient)> = None;
     let (mut seen, mut next, mut cancelled) = (0u64, FIRST, 0u64);
+    let mut stopped: Option<Instant> = None;
     loop {
         std::thread::sleep(TICK);
         let stop = interrupted();
+        let leave = stop && stopped.get_or_insert_with(Instant::now).elapsed() >= GRACE;
         let (generation, cmd, since, show, sibling) = {
             let s = slot();
             match &s.call {
@@ -147,7 +152,7 @@ fn run() {
                 ),
                 // Between calls a signal ends the process, as by default.
                 // SAFETY: plain process exit.
-                None if stop => unsafe { libc::_exit(INTERRUPTED_STATUS) },
+                None if leave => unsafe { libc::_exit(INTERRUPTED_STATUS) },
                 None => continue,
             }
         };
@@ -172,12 +177,19 @@ fn run() {
             continue; // that call ended meanwhile
         }
         if cancel {
-            cancelled = generation;
             let (Some((_, c)), Some(job)) = (conn.as_mut(), job) else {
-                // Nothing to cancel by id: stop as the signal would.
-                // SAFETY: plain process exit.
-                unsafe { libc::_exit(INTERRUPTED_STATUS) };
+                // Nothing to cancel by id: not there yet, or done and its
+                // answer on the way.
+                if leave {
+                    put(&format!(
+                        "[gd] interrupted: whether {cmd} was done isn't known\n"
+                    ));
+                    // SAFETY: plain process exit.
+                    unsafe { libc::_exit(INTERRUPTED_STATUS) };
+                }
+                continue;
             };
+            cancelled = generation;
             // Over our own status line on a terminal; plain text elsewhere.
             let clear = if show { "\r\x1b[K" } else { "" };
             put(&format!("{clear}[gd] cancelling job {} ({cmd})…\n", job.id));

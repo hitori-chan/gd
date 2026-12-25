@@ -81,6 +81,9 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
   the references of such a jump into plain ones, which it doesn't follow,
   and runs it on that function with a set of addresses that has the jump
   once. `xref` says `computed_jump` of both.
+  It runs on several threads, and what it makes of a register nothing sets
+  depends on which is first: of 12 imports of one PowerPC library 2 lacked a
+  wrong reference the others had. Compare within one import.
 - **Shared returns**: `SharedReturnAnalysisCmd` makes a function of where
   a jump goes past another function's start. Of a jump with several
   targets it means to take none, but takes the first (its `break` leaves

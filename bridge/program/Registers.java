@@ -50,7 +50,7 @@ public final class Registers {
             either |= code == PcodeOp.CBRANCH || code == PcodeOp.BRANCH;
             Varnode out = op.getOutput();
             if (out == null) continue;
-            Long v = reads(p, op) ? load(value(op.getInput(1), temps), out.getSize()) : compute(op, temps);
+            Long v = !reads(p, op) ? compute(op, temps) : inCode(op) ? load(value(op.getInput(1), temps), out.getSize()) : null;
             put(out.isUnique() ? temps : known, out, v);
             if (!out.isUnique()) written.add(out);
         }
@@ -94,8 +94,23 @@ public final class Registers {
     }
 
     private static boolean number(Program p, PcodeOp op) {
-        AddressSpace from = p.getAddressFactory().getAddressSpace((int) op.getInput(0).getOffset());
+        AddressSpace from = space(p, op);
         return from != null && from.isConstantSpace();
+    }
+
+    /** What a LOAD or STORE goes to. */
+    private static AddressSpace space(Program p, PcodeOp op) {
+        return p.getAddressFactory().getAddressSpace((int) op.getInput(0).getOffset());
+    }
+
+    /** `op` loads from the space the program is in or stores there, and
+     *  not in one a processor keeps its data apart in (8051, AVR). */
+    private boolean inCode(PcodeOp op) {
+        return code().equals(space(p, op));
+    }
+
+    private AddressSpace code() {
+        return p.getAddressFactory().getDefaultAddressSpace();
     }
 
     /** What `in` loads first, with what is known; null for nothing, or
@@ -105,7 +120,7 @@ public final class Registers {
         Map<Varnode, Long> temps = new HashMap<>();
         for (PcodeOp op : in.getPcode()) {
             if (reads(p, op)) {
-                Long at = r.value(op.getInput(1), temps);
+                Long at = inCode(op) ? r.value(op.getInput(1), temps) : null;
                 return at == null ? null : new Load(at, op.getOutput().getSize());
             }
             if (op.getOutput() != null) put(op.getOutput().isUnique() ? temps : r.known, op.getOutput(), r.compute(op, temps));
@@ -120,9 +135,9 @@ public final class Registers {
         Map<Varnode, Long> temps = new HashMap<>();
         for (PcodeOp op : in.getPcode()) {
             Varnode out = op.getOutput();
-            if (op.getOpcode() == PcodeOp.STORE) return r.value(op.getInput(1), temps);
+            if (op.getOpcode() == PcodeOp.STORE) return inCode(op) ? r.value(op.getInput(1), temps) : null;
             if (out == null) continue;
-            if (out.isAddress()) return out.getOffset();
+            if (out.isAddress()) return out.getAddress().getAddressSpace().equals(code()) ? out.getOffset() : null;
             put(out.isUnique() ? temps : r.known, out, r.compute(op, temps));
         }
         return null;

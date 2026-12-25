@@ -150,7 +150,9 @@ final class Miswritten {
             case PPC64_REL16_LO, PPC64_REL16_HA -> { // `addis r2, r12, (.TOC. - f)@ha; addi r2, r2, (.TOC. - f)@l`
                 Address base = ".TOC.".equals(r.getSymbolName()) ? Relocations.named(p, "TOC_BASE") : null;
                 if (base == null || r.getStatus() == Status.APPLIED) return false;
-                long to = base.subtract(at) + (r.getType() == PPC64_REL16_LO ? 4 : 0); // the second instruction's
+                // big-endian's is for the instruction's second half
+                Address in = at.getNewAddress(at.getOffset() & ~3);
+                long to = base.subtract(in) + (r.getType() == PPC64_REL16_LO ? 4 : 0); // the second instruction's
                 mem.setShort(at, (short) (r.getType() == PPC64_REL16_LO ? to : to + 0x8000 >> 16));
                 Relocations.applied(p, r, 2);
                 return true;

@@ -121,7 +121,7 @@ public final class Undefined extends FileByteProvider {
     /** x86's `call` and `jmp` by a plain PC32, as older compilers have it. */
     private static boolean calls(ElfHeader elf, long at, int type) throws IOException {
         short m = elf.e_machine();
-        if (type != 2 || m != ElfConstants.EM_386 && m != ElfConstants.EM_X86_64 || at < 1) return false;
+        if (type != 2 || m != ElfConstants.EM_386 && m != ElfConstants.EM_X86_64 || at < 1 || at > elf.getByteProvider().length()) return false;
         int op = elf.getByteProvider().readByte(at - 1) & 0xff;
         return op == 0xe8 || op == 0xe9;
     }

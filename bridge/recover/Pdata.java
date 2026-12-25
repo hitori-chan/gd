@@ -44,14 +44,18 @@ final class Pdata {
             if (begin == 0) return;
             Address start = image(p, begin), end, of = null;
             boolean part;
-            if (arm) {
-                Extent e = extent(p, how);
-                part = e.part();
-                end = start.addWrap(e.size());
-            } else {
-                of = chained(p, how);
-                part = of != null;
-                end = image(p, mem.getInt(at.add(4)));
+            try {
+                if (arm) {
+                    Extent e = extent(p, how);
+                    part = e.part();
+                    end = start.addWrap(e.size());
+                } else {
+                    of = chained(p, how);
+                    part = of != null;
+                    end = image(p, mem.getInt(at.add(4)));
+                }
+            } catch (MemoryAccessException e) {
+                continue; // what it leads to isn't in the file
             }
             if (!code(p, start, end)) continue;
             Map.Entry<Address, UnwindTable.Entry> before = part ? out.lowerEntry(start) : null;

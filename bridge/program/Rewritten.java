@@ -15,13 +15,14 @@ import ghidra.program.database.map.AddressMap;
 import ghidra.program.disassemble.Disassembler;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressIterator;
+import ghidra.program.model.address.AddressOverflowException;
 import ghidra.program.model.address.AddressRange;
 import ghidra.program.model.address.AddressRangeImpl;
 import ghidra.program.model.address.AddressRangeIterator;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
-import ghidra.program.model.listing.CodeUnit;
 import ghidra.program.model.listing.FlowOverride;
+import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.Listing;
 import ghidra.program.model.listing.Program;
@@ -111,8 +112,8 @@ public final class Rewritten {
             for (Address a = r.getMinAddress(); a != null && a.compareTo(r.getMaxAddress()) <= 0; ) {
                 m.checkCancelled();
                 if (l.getInstructionAt(a) == null) new DisassembleCommand(a, code, true).applyTo(p, m);
-                CodeUnit u = l.getCodeUnitAt(a);
-                a = u == null ? a.next() : u.getMaxAddress().next();
+                Instruction in = l.getInstructionAt(a);
+                a = in == null ? past(a) : in.getMaxAddress().next();
             }
         }
         for (Instruction in : l.getInstructions(code, true)) back(in);
@@ -131,17 +132,27 @@ public final class Rewritten {
             try {
                 in = dis.disassemble(a);
             } catch (Exception e) {
-                // no instruction: its first byte is none
+                // no instruction there
             }
             slots = in == null ? 0 : slots > 0 ? slots - 1 : in.getDelaySlotDepth();
-            end = in == null ? a : in.getMaxAddress();
-            a = end.next();
+            a = in == null ? past(a) : in.getMaxAddress().next();
+            end = in != null ? in.getMaxAddress() : a == null || a.compareTo(hi) > 0 ? hi : a.previous();
         }
         if (end == null || end.compareTo(hi) <= 0) return null;
         AddressSet more = new AddressSet(hi.next(), end);
         if (l.getDefinedData(more, true).hasNext() || p.getFunctionManager().getFunctions(more, true).hasNext()) return null;
         Instruction over = l.getInstructionContaining(end);
         return over == null ? end : tail(over);
+    }
+
+    /** Where an instruction may be next, after none at `a`. */
+    private Address past(Address a) {
+        int step = Unread.alignment(p, a);
+        try {
+            return a.addNoWrap(step - Long.remainderUnsigned(a.getOffset(), step));
+        } catch (AddressOverflowException e) {
+            return null;
+        }
     }
 
     /** Clear the instructions in `range`. */
@@ -186,6 +197,7 @@ public final class Rewritten {
     private JsonObject said(Instruction in) {
         JsonObject o = Json.obj("bytes", Bytes.toHex(bytes(in)));
         if (in.getFlowOverride() != FlowOverride.NONE) o.addProperty("flow", in.getFlowOverride().name());
+        if (in.getFlowOverride() == FlowOverride.CALL_RETURN && never(in)) o.addProperty("never", true);
         AddressMap map = ((ProgramDB) p).getAddressMap();
         if (in.isFallThroughOverridden()) {
             // to nowhere: the instruction ends its function there
@@ -210,6 +222,12 @@ public final class Rewritten {
         return o;
     }
 
+    /** It calls what never returns. */
+    private boolean never(Instruction in) {
+        for (Address to : in.getFlows()) if (p.getFunctionManager().getFunctionAt(to) instanceof Function f && f.hasNoReturn()) return true;
+        return false;
+    }
+
     /** What was said of `in` again, if its bytes are what they were. */
     private void back(Instruction in) throws Exception {
         Address at = in.getMinAddress();
@@ -217,7 +235,8 @@ public final class Rewritten {
         JsonObject o = said == null ? null : JsonParser.parseString(said).getAsJsonObject();
         if (o == null || !Bytes.toHex(bytes(in)).equals(o.get("bytes").getAsString())) return;
         was.remove(at);
-        if (o.has("flow")) in.setFlowOverride(FlowOverride.valueOf(o.get("flow").getAsString()));
+        // what it calls may be said to return since
+        if (o.has("flow") && (!o.has("never") || never(in))) in.setFlowOverride(FlowOverride.valueOf(o.get("flow").getAsString()));
         AddressMap map = ((ProgramDB) p).getAddressMap();
         if (o.has("falls")) {
             String to = o.get("falls").getAsString();

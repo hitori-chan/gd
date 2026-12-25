@@ -102,7 +102,7 @@ final class Splits {
      *  Linux goes on from. */
     static int join(Program p, TaskMonitor m) throws CancelledException {
         FunctionManager fm = p.getFunctionManager();
-        Map<Function, Address> heads = new LinkedHashMap<>();
+        SequencedMap<Function, Address> heads = new LinkedHashMap<>();
         for (Function f : fm.getFunctions(true)) {
             m.checkCancelled();
             Instruction in = p.getListing().getInstructionAt(f.getEntryPoint());
@@ -115,7 +115,8 @@ final class Splits {
             Function g = fm.getFunctionAt(next);
             if (g != null && g.getSymbol().getSource() == SourceType.DEFAULT && !ByHand.has(g) && !reached(p, next, in)) heads.put(f, next);
         }
-        for (Map.Entry<Function, Address> e : heads.entrySet()) takeIn(p, e.getKey(), e.getValue(), m);
+        // last first: one taken in may have taken the next in
+        for (Map.Entry<Function, Address> e : heads.reversed().entrySet()) takeIn(p, e.getKey(), e.getValue(), m);
         return heads.size();
     }
 

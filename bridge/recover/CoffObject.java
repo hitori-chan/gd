@@ -23,6 +23,7 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.Bookmark;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.mem.Memory;
+import ghidra.program.model.mem.MemoryAccessException;
 import ghidra.program.model.mem.MemoryBlock;
 import ghidra.program.model.mem.MemoryBlockSourceInfo;
 import ghidra.program.model.reloc.Relocation.Status;
@@ -93,8 +94,13 @@ final class CoffObject {
                     Bookmark b = left.get(at);
                     boolean again = b == null && moved.contains(of);
                     if (!to.containsKey(of) || b == null && !again) continue;
-                    if (again) unapply(at);
-                    RelocationResult done = handler.relocate(at, r, context);
+                    RelocationResult done;
+                    try {
+                        if (again) unapply(at);
+                        done = handler.relocate(at, r, context);
+                    } catch (MemoryAccessException | RuntimeException e) {
+                        continue; // outside its section: the others are right
+                    }
                     if (done.status() != Status.APPLIED || again) continue;
                     Relocations.applied(p, b, r.getType(), new long[] {r.getSymbolIndex()}, done.byteLength(), to.get(of).getName());
                     n++;

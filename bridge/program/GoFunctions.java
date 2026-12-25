@@ -44,6 +44,8 @@ public final class GoFunctions {
      *  1.27's too. Three of 0xff follow it, two of zero, the least length of
      *  an instruction and a pointer's. */
     private static final int V2 = 0xfb, V16 = 0xfa, V18 = 0xf0, V20 = 0xf1;
+    private static final Set<Integer> VERSIONS = Set.of(V2, V16, V18, V20);
+    private static final NavigableMap<Address, Fn> NONE = Collections.emptyNavigableMap();
     /** Words of `moduledata`: the slices of names and functions, how many
      *  of these there are, the start of the code. */
     private static final int NAMES = 1, FUNCTIONS = 16, COUNT = 17, TEXT = 22;
@@ -77,13 +79,7 @@ public final class GoFunctions {
     private static Kept kept(Program p, TaskMonitor m) throws CancelledException {
         Kept k = KEPT.get(p);
         if (k == null || !k.base().equals(p.getImageBase())) {
-            NavigableMap<Address, Fn> read = new TreeMap<>();
-            try {
-                Address at = table(p, m);
-                if (at != null) read(p, at, read, m);
-            } catch (MemoryAccessException | BufferUnderflowException | IndexOutOfBoundsException | IllegalArgumentException | AddressOutOfBoundsException e) {
-                read.clear(); // cut short, or no such table
-            }
+            NavigableMap<Address, Fn> read = table(p, m);
             Map.Entry<Address, Fn> first = read.firstEntry();
             boolean id = first != null && BUILD_ID.contains(first.getValue().name());
             if (id) read.pollFirstEntry();
@@ -92,11 +88,12 @@ public final class GoFunctions {
         return k;
     }
 
-    /** Where the table is. An ELF or Mach-O file has a section for it, a PE
-     *  file and one without its sections have it among other constants. */
-    private static Address table(Program p, TaskMonitor m) throws CancelledException {
+    /** The functions of the program's table; none without one that reads. An
+     *  ELF or Mach-O file has a section for it, a PE file and one without its
+     *  sections have it among other constants. */
+    private static NavigableMap<Address, Fn> table(Program p, TaskMonitor m) throws CancelledException {
         boolean pe = PeLoader.PE_NAME.equals(p.getExecutableFormat());
-        for (MemoryBlock b : p.getMemory().getBlocks()) if (b.getName().contains("gopclntab") && b.isInitialized()) return b.getStart();
+        for (MemoryBlock b : p.getMemory().getBlocks()) if (b.getName().contains("gopclntab") && b.isInitialized()) return read(p, b.getStart(), m);
         for (MemoryBlock b : p.getMemory().getBlocks()) {
             if (!b.isInitialized() || b.isExecute() || !(pe ? b.getName().equals(".rdata") : b.getName().startsWith("segment_"))) continue;
             m.checkCancelled();
@@ -106,14 +103,29 @@ public final class GoFunctions {
             byte[] header = {big ? ff : f0, ff, ff, big ? f0 : ff, 0, 0, 0, (byte) w};
             byte[] mask = {big ? ff : f0, ff, ff, big ? f0 : ff, ff, ff, (byte) 0xf8, ff};
             for (Address a = b.getStart(); (a = p.getMemory().findBytes(a, b.getEnd(), header, mask, true, m)) != null; a = a.add(1)) {
-                if (a.getOffset() % w == 0) return a;
+                NavigableMap<Address, Fn> read = a.getOffset() % w == 0 ? read(p, a, m) : NONE;
+                if (!read.isEmpty()) return read;
             }
         }
-        return null;
+        return NONE;
+    }
+
+    /** The functions of the table at `at`; none when it is cut short, or no
+     *  such table. */
+    private static NavigableMap<Address, Fn> read(Program p, Address at, TaskMonitor m) throws CancelledException {
+        NavigableMap<Address, Fn> out = new TreeMap<>();
+        try {
+            read(p, at, out, m);
+        } catch (MemoryAccessException | BufferUnderflowException | IndexOutOfBoundsException | IllegalArgumentException | ArithmeticException
+                | AddressOutOfBoundsException e) {
+            return NONE;
+        }
+        return out;
     }
 
     private static void read(Program p, Address at, NavigableMap<Address, Fn> out, TaskMonitor m) throws MemoryAccessException, CancelledException {
         Memory mem = p.getMemory();
+        if (!VERSIONS.contains(mem.getByte(at.add(mem.isBigEndian() ? 3 : 0)) & 0xff)) return;
         MemoryBlock block = mem.getBlock(at);
         byte[] bytes = new byte[Math.toIntExact(block.getEnd().subtract(at) + 1)];
         mem.getBytes(at, bytes);
@@ -143,12 +155,16 @@ public final class GoFunctions {
             }
         }
         AddressSpace space = at.getAddressSpace();
+        long named = 0;
         for (int i = 0; i < count; i++) {
             m.checkCancelled();
             int row = list + 2 * i * field;
             Address start = space.getAddress(text + number(b, row, field)), end = space.getAddress(text + number(b, row + 2 * field, field));
             int record = records + word(b, row + field, field);
             String name = string(bytes, names + b.getInt(record + field));
+            // each has its own name in the table: rows that share one text
+            // would make more of them than there is memory
+            if ((named += name.length()) > 2L * bytes.length) throw new IllegalArgumentException("names overlap");
             int defers = b.getInt(record + field + 8);
             MemoryBlock in = mem.getBlock(start);
             if (in == null || !in.isExecute() || end.compareTo(start) < 0) throw new IllegalArgumentException("no code at " + start);

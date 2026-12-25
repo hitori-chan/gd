@@ -242,9 +242,10 @@ final class Unwind {
         return f.getSymbol().getSource() == SourceType.ANALYSIS && f.getName().endsWith("[clone_.cold]");
     }
 
-    /** They are no calls. */
+    /** They are no calls, as the analysis has it; another override is
+     *  somebody's. */
     static void jump(List<Instruction> jumps) {
-        for (Instruction in : jumps) if (in.getFlowOverride() != FlowOverride.NONE) in.setFlowOverride(FlowOverride.NONE);
+        for (Instruction in : jumps) if (in.getFlowOverride() == FlowOverride.CALL_RETURN) in.setFlowOverride(FlowOverride.NONE);
     }
 
     /** What jumps to `a`; null where something uses it as a function: a

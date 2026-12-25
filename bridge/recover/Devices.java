@@ -1,5 +1,6 @@
 package bridge.recover;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -21,6 +22,7 @@ import ghidra.program.model.listing.Program;
 import ghidra.program.model.mem.MemoryBlock;
 import ghidra.program.model.symbol.RefType;
 import ghidra.program.model.symbol.Reference;
+import ghidra.program.model.symbol.ReferenceManager;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
@@ -96,6 +98,8 @@ public final class Devices {
             blocks.put(page, page);
             last = page;
         }
+        ReferenceManager refs = p.getReferenceManager();
+        for (Access a : unreferred) refs.addMemoryReference(a.from(), a.to(), a.writes() ? RefType.WRITE : RefType.READ, SourceType.ANALYSIS, CodeUnit.MNEMONIC);
         for (Map.Entry<Address, Address> b : blocks.entrySet()) {
             m.checkCancelled();
             make(b.getKey(), b.getValue().subtract(b.getKey()) + PAGE);
@@ -136,6 +140,10 @@ public final class Devices {
         return out;
     }
 
+    private record Access(Address from, Address to, boolean writes) {}
+
+    private final List<Access> unreferred = new ArrayList<>();
+
     /** Adds what Ghidra has no reference to: it drops one to an address it
      *  has doubts about (put together in two instructions) when nothing is
      *  there yet. Along straight-line code, by what the registers hold. */
@@ -165,7 +173,9 @@ public final class Devices {
         if (p.getMemory().contains(a)) return;
         at.merge(a, Widths.of(in, writes), Math::max);
         for (Reference r : in.getReferencesFrom()) if (r.getToAddress().equals(a)) return;
-        p.getReferenceManager().addMemoryReference(in.getMinAddress(), a, writes ? RefType.WRITE : RefType.READ, SourceType.ANALYSIS, CodeUnit.MNEMONIC);
+        if (unreferred.isEmpty() || !unreferred.getLast().from().equals(in.getMinAddress()) || !unreferred.getLast().to().equals(a)) {
+            unreferred.add(new Access(in.getMinAddress(), a, writes));
+        }
     }
 
     /** The processor takes it for an address. Text read as one is none. */

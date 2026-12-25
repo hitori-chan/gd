@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Set;
 
+import bridge.Req;
 import bridge.program.GoFunctions;
 import bridge.recover.Step;
 
@@ -91,7 +92,7 @@ public final class Golang {
         });
         Step.schedule(am, "gd Go strings", STRINGS, (m, log) -> {
             if (!go.scan) return;
-            p.getOptions(Program.ANALYSIS_PROPERTIES).restoreDefaultValue(SCAN);
+            go.restore(p);
             GoStrings.all(p, reader(p), m);
         });
         Step.schedule(am, "gd Go parameters", AnalysisPriority.FUNCTION_ANALYSIS.after(), (m, log) -> {
@@ -101,6 +102,19 @@ public final class Golang {
             go.tags += GoTags.all(tables, m);
         });
         return go;
+    }
+
+    private void restore(Program p) {
+        scan = false;
+        p.getOptions(Program.ANALYSIS_PROPERTIES).restoreDefaultValue(SCAN);
+    }
+
+    /** The analysis is over, or was cancelled before it came to the strings. */
+    public void close(Program p) throws Exception {
+        if (scan) Req.tx(p, "gd analysis options", () -> {
+            restore(p);
+            return null;
+        });
     }
 
     /** Add how much each step set to `counts`. */

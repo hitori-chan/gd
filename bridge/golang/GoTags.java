@@ -31,7 +31,7 @@ final class GoTags {
                 if (in == null) in = structure(go, s);
                 if (in == null) break;
                 DataTypeComponent c = in.getDefinedComponentAtOrAfterOffset((int) f.getOffset());
-                if (c == null || c.getOffset() != f.getOffset() || !f.getName().equals(c.getFieldName()) || tag.equals(c.getComment())) continue;
+                if (c == null || c.getOffset() != f.getOffset() || !f.getName().equals(c.getFieldName()) || c.getComment() != null) continue;
                 c.setComment(tag);
                 n++;
             }

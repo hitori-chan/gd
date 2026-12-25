@@ -67,6 +67,11 @@ public final class Unread {
         return ppc && !p.getLanguageID().getIdAsString().contains("VLE") ? 4 : p.getLanguage().getInstructionAlignment();
     }
 
+    /** The same for code at `a`: ARM's own is on words, Thumb on halves. */
+    static int alignment(Program p, Address a) {
+        return p.getRegister("TMode") != null && !inThumb(p, a) ? 4 : alignment(p);
+    }
+
     /** Those in `code`, its undefined bytes alone, in address order. */
     List<Run> in(AddressSetView code) throws CancelledException {
         return over(p.getListing().getUndefinedRanges(code, true, m));

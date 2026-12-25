@@ -36,6 +36,9 @@ final class BtfTypes {
     /** Structures being filled, each for the one before it has it inside. */
     private int nested;
     private static final int MOST_MEMBERS = 200_000;
+    /** And in all; Linux 7.3 as Arch builds it has 84,000. */
+    private int all;
+    private static final int MOST_IN_ALL = 5_000_000;
     /** Those without a name that a typedef has as its own. */
     private final Set<Integer> typedefs = new HashSet<>();
 
@@ -136,10 +139,14 @@ final class BtfTypes {
     private DataType enumeration(int id, String of) {
         boolean wide = b.kind(id) == Btf.ENUM64, signed = b.flag(id);
         EnumDataType e = new EnumDataType(IN, name(id, of), b.size(id), dtm);
-        for (int i = 0, words = wide ? 3 : 2; i < b.count(id); i++) {
+        int words = wide ? 3 : 2, unused = 64 - 8 * b.size(id);
+        // a -1 in a byte: older compilers don't say that it has a sign
+        if (!wide && b.size(id) < 4) for (int i = 0; i < b.count(id); i++) signed |= b.more(id, words * i + 1) < 0;
+        for (int i = 0; i < b.count(id); i++) {
             long v = b.more(id, words * i + 1);
             if (!signed || wide) v &= 0xffffffffL;
             if (wide) v |= (long) b.more(id, words * i + 2) << 32;
+            if (unused > 0) v = signed ? v << unused >> unused : v << unused >>> unused;
             e.add(b.text(b.more(id, words * i)), v);
         }
         return add(e);
@@ -254,6 +261,7 @@ final class BtfTypes {
      *  put where one is would replace it. */
     private void members(StructureDataType s, int id, int from, List<Runnable> last) {
         for (int i = 0; i < b.count(id); i++) {
+            if (++all > MOST_IN_ALL) throw Err.badArgs("cannot read the BTF: its structures have more than " + MOST_IN_ALL + " members");
             if (++members > MOST_MEMBERS) throw Err.badArgs("cannot read the BTF: a structure of more than " + MOST_MEMBERS + " members");
             String name = b.text(b.more(id, 3 * i));
             int type = b.more(id, 3 * i + 1), where = b.more(id, 3 * i + 2), bits = b.flag(id) ? where >>> 24 : 0;

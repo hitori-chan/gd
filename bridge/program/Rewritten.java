@@ -14,8 +14,10 @@ import ghidra.program.database.ProgramDB;
 import ghidra.program.database.map.AddressMap;
 import ghidra.program.disassemble.Disassembler;
 import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressIterator;
 import ghidra.program.model.address.AddressRange;
 import ghidra.program.model.address.AddressRangeImpl;
+import ghidra.program.model.address.AddressRangeIterator;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.listing.CodeUnit;
@@ -64,30 +66,56 @@ public final class Rewritten {
      *  there again, up to where the old and the new have an instruction's
      *  start in common. Data keeps its type. What was code and is none now. */
     public static AddressSetView write(Program p, Address at, byte[] bytes, TaskMonitor m) throws Exception {
-        Address end = at.add(bytes.length - 1);
-        Listing l = p.getListing();
-        Instruction first = l.getInstructionContaining(at), last = l.getInstructionContaining(end);
-        if (first == null && last == null && !l.getInstructions(new AddressSet(at, end), true).hasNext()) {
-            p.getMemory().setBytes(at, bytes);
-            return new AddressSet();
-        }
-        return new Rewritten(p, m).code(first == null ? at : head(first), last == null ? end : tail(last), at, bytes);
+        Rewritten w = new Rewritten(p, m);
+        AddressSet code = w.code(new AddressSet(at, at.add(bytes.length - 1)));
+        for (AddressRange r : code) w.clear(r);
+        p.getMemory().setBytes(at, bytes);
+        if (!code.isEmpty()) w.read(code);
+        return code.intersect(w.l.getUndefinedRanges(code, false, m));
     }
 
-    private AddressSetView code(Address lo, Address hi, Address at, byte[] bytes) throws Exception {
-        AddressSet code = clear(lo, hi);
-        p.getMemory().setBytes(at, bytes);
-        for (Address to; (to = runsOn(lo, hi)) != null; hi = to) code.add(clear(hi.next(), to));
-        AddressSet span = new AddressSet(lo, hi);
-        Disassembler.clearBadInstructionErrors(p, span, m);
-        for (Address a = lo; a != null && a.compareTo(hi) <= 0; ) {
-            m.checkCancelled();
-            if (l.getInstructionAt(a) == null) new DisassembleCommand(a, span, true).applyTo(p, m);
-            CodeUnit u = l.getCodeUnitAt(a);
-            a = u == null ? a.next() : u.getMaxAddress().next();
+    /** The code `range` lies in: its instructions, each with its delay
+     *  slots, and what an earlier write left as none. */
+    private AddressSet code(AddressSet range) throws CancelledException {
+        AddressSet out = new AddressSet();
+        for (Address a : new Address[] {range.getMinAddress(), range.getMaxAddress()}) {
+            Instruction in = l.getInstructionContaining(a);
+            if (in != null) out.add(head(in), tail(in));
+            if (before(was, a) instanceof AddressRange r) out.add(l.getUndefinedRanges(new AddressSet(r), false, m));
         }
-        for (Instruction in : l.getInstructions(span, true)) back(in);
-        return code.intersect(l.getUndefinedRanges(span, false, m));
+        for (Instruction in : l.getInstructions(range, true)) {
+            m.checkCancelled();
+            out.add(head(in), tail(in));
+        }
+        for (AddressIterator it = was.getPropertyIterator(range); it.hasNext(); ) {
+            m.checkCancelled();
+            out.add(l.getUndefinedRanges(new AddressSet(before(was, it.next())), false, m));
+        }
+        return out;
+    }
+
+    /** Read `code` as instructions; it grows by what they run on over. */
+    private void read(AddressSet code) throws Exception {
+        for (Address lo = code.getMinAddress(); lo != null; ) {
+            Address hi = code.getRangeContaining(lo).getMaxAddress();
+            for (Address to; (to = runsOn(lo, hi)) != null; hi = code.getRangeContaining(lo).getMaxAddress()) {
+                AddressRange more = new AddressRangeImpl(hi.next(), to);
+                clear(more);
+                code.add(more);
+            }
+            AddressRangeIterator next = hi.next() == null ? null : code.getAddressRanges(hi.next(), true);
+            lo = next == null || !next.hasNext() ? null : next.next().getMinAddress();
+        }
+        Disassembler.clearBadInstructionErrors(p, code, m);
+        for (AddressRange r : code) {
+            for (Address a = r.getMinAddress(); a != null && a.compareTo(r.getMaxAddress()) <= 0; ) {
+                m.checkCancelled();
+                if (l.getInstructionAt(a) == null) new DisassembleCommand(a, code, true).applyTo(p, m);
+                CodeUnit u = l.getCodeUnitAt(a);
+                a = u == null ? a.next() : u.getMaxAddress().next();
+            }
+        }
+        for (Instruction in : l.getInstructions(code, true)) back(in);
     }
 
     /** Where the last instruction read from `lo` on ends, by the code units
@@ -116,16 +144,13 @@ public final class Rewritten {
         return over == null ? end : tail(over);
     }
 
-    /** Clear the instructions from `lo` to `hi`: where they were. */
-    private AddressSet clear(Address lo, Address hi) throws CancelledException {
-        AddressSet code = new AddressSet();
-        for (Instruction in : l.getInstructions(new AddressSet(lo, hi), true)) {
+    /** Clear the instructions in `range`. */
+    private void clear(AddressRange range) throws CancelledException {
+        for (Instruction in : l.getInstructions(new AddressSet(range), true)) {
             m.checkCancelled();
-            code.add(in.getMinAddress(), in.getMaxAddress());
             if (before(was, in.getMinAddress()) == null) was.add(in.getMinAddress(), said(in).toString());
         }
-        l.clearCodeUnits(lo, hi, false);
-        return code;
+        l.clearCodeUnits(range.getMinAddress(), range.getMaxAddress(), false);
     }
 
     /** `in`, or the branch whose delay slot it is in, which Ghidra clears

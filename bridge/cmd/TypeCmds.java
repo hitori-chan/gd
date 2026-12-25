@@ -292,7 +292,7 @@ public final class TypeCmds {
             if (packed) r.notes.add(s.getName() + "'s layout is fixed now: members keep their offsets");
             return Json.obj("type", s.getName(), "offset", Bytes.hex(c.getOffset()), "removed", was);
         }
-        String name = r.str("name");
+        String name = r.name("name");
         // A class's empty structure gets what the program says of the class
         // first: its size and its vtable.
         ClassTypes.Start start = s.isNotYetDefined() ? ClassTypes.start(r, s) : null;

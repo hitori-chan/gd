@@ -62,7 +62,7 @@ public final class LvarCmds {
     private static JsonObject update(Req r, boolean rename) throws Exception {
         String var = r.str("var");
         Function f = r.functionExact("target");
-        String name = rename ? r.str("name") : null;
+        String name = rename ? r.name("name") : null;
         DataType dt = rename ? null : r.type("type", "type");
         HighFunction hf = high(r, f);
         HighSymbol s = find(hf, var);

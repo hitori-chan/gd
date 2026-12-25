@@ -110,7 +110,7 @@ public final class SymbolCmds {
      *  (or with only the name Ghidra makes up) a label made. */
     private static JsonObject rename(Req r) throws Exception {
         Program p = r.p;
-        String newName = r.str("new_name"), t = r.str("target");
+        String newName = r.name("new_name"), t = r.str("target");
         Symbol s = Resolve.symbol(p, t);
         if (s != null && !s.isExternal()) r.oneOf(t, s.getAddress());
         if (s == null || s.isDynamic()) {

@@ -398,14 +398,45 @@ fn patched_code() {
         "{r:?}"
     );
     undo("0x4011a9", 6, &were);
-    // What is no instruction is said.
-    let o = gd(&["-d", "pc", "patch", "bytes", "0x4011e3", "06"]);
-    let note = String::from_utf8_lossy(&o.stderr);
-    assert!(
-        note.contains("1 byte of what was code there is no instruction now, from 004011e3 on"),
-        "{note}"
+    // What is no instruction is said, and read again when its bytes are back,
+    // a part of them first.
+    let unread = |at: &str, bytes: &str, said: &str| {
+        let o = gd(&["-d", "pc", "patch", "bytes", at, bytes]);
+        let note = String::from_utf8_lossy(&o.stderr);
+        assert!(note.contains(said), "{note}");
+    };
+    unread(
+        "0x4011e2",
+        "06 06",
+        "2 bytes of what was code there are no instruction now, from 004011e2 on",
+    );
+    pc(&["patch", "rm", "0x4011e3", "1"]);
+    assert_eq!(text("0x4011e3", "1"), ["004011e3 RET "]);
+    undo("0x4011e2", 1, &were);
+    unread(
+        "0x4011e3",
+        "06",
+        "1 byte of what was code there is no instruction now, from 004011e3 on",
     );
     undo("0x4011e3", 1, &were);
+    // Data beside the code keeps its type.
+    pc(&["type", "apply", "0x401085", "uint"]);
+    let data = || {
+        let d = pc(&["mem", "data", "--start", "0x401085", "--end", "0x401088"]);
+        (
+            first_row(&d)["type"].clone(),
+            first_row(&d)["value"].clone(),
+        )
+    };
+    let typed = data();
+    pc(&["patch", "bytes", "0x401084", "90 01 02 03 04"]);
+    assert_eq!(data(), ("uint".into(), "0x4030201".into()));
+    assert_eq!(text("0x401084", "1"), ["00401084 NOP "]);
+    undo("0x401084", 5, &were);
+    assert_eq!(data(), typed);
+    pc(&["undo"]);
+    assert_eq!(text("0x401084", "1"), ["00401084 NOP "]);
+    undo("0x401084", 5, &were);
 
     // A call that never returns ends its function: what only the code behind
     // it calls stays, and the function is whole again with `--off`.
@@ -590,6 +621,8 @@ fn export() {
         &["type", "apply", "compute", "int compute(no_such_type *)"],
         &["fn", "create", "0x404008"],
         &["lvar", "rename", "compute", "no_such_var", "x"],
+        &["lvar", "rename", "compute", "iVar1", ""],
+        &["type", "field", "ex_all", "0x68", "", "int"],
         &["sym", "rename", "compute", ""],
     ] {
         let out = gd(&[&["-d", "ex"], args].concat());

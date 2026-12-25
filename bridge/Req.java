@@ -78,6 +78,14 @@ public final class Req {
         return v;
     }
 
+    /** A name for something: Ghidra takes an empty one for none, and makes
+     *  one up. */
+    public String name(String key) {
+        String v = str(key);
+        if (v.isBlank()) throw Err.badArgs("an empty name");
+        return v;
+    }
+
     public Integer integerOrNull(String key) {
         JsonElement e = prim(key);
         try {

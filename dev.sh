@@ -1,7 +1,7 @@
 #!/bin/sh
 # The checks before a commit, and a release.
 #
-#   ./dev.sh check           all that needs no Ghidra: formats, lints, the unit and docs tests
+#   ./dev.sh check           all that needs no Ghidra: formats, lints, the unit, stand-in and docs tests
 #   ./dev.sh release X.Y.Z   the version in every file that has it, checked, committed and tagged
 #
 # The whole suite needs Ghidra: run `cargo test` before a release.
@@ -20,7 +20,7 @@ check() {
     uvx -q ruff@0.17.8 check -q tests docs/img
     uvx -q ruff@0.17.8 format -q --check tests docs/img
     cargo clippy -q --all-targets --all-features --locked -- -D warnings
-    cargo test -q --all-features --locked --lib --test docs
+    cargo test -q --all-features --locked --lib --test standin --test docs
 }
 
 # set_version FILE LINE: NEW for OLD in FILE's line that LINE (sed) finds

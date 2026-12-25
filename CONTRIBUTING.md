@@ -45,12 +45,13 @@ like that too. Check a Ghidra API's signature with `javap -cp <jar>
 cargo test                                # everything, with real Ghidra
 cargo test --test e2e cxx                 # one subject of the e2e tests
 cargo test --test e2e -- --nocapture      # each phase's time as it ends
-./dev.sh check                            # all that needs no Ghidra: formats, lints, unit and docs tests
+./dev.sh check                            # all that needs no Ghidra: formats, lints, unit, stand-in and docs tests
 ```
 
 | Suite | Where | Runs against |
 |---|---|---|
 | unit tests | `src/` | the Rust code alone: filters, query plans, rendering, the CLI's definition, settings, finding Ghidra and the JDK, the matching of two builds |
+| stand-in tests | `tests/standin.rs` | gd on a socket with set answers: a bridge that hangs, fails or won't end |
 | docs tests | `tests/docs.rs` | the pages' links, and each command, option and setting `gd` has |
 | e2e tests | `tests/e2e/` | real Ghidra, on the fixtures in `tests/fixtures` |
 

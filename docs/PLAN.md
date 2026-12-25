@@ -1,6 +1,6 @@
 # Plan
 
-As of 2026-12-25 (gd 0.13.0).
+As of 2026-12-26 (gd 0.13.0).
 
 **What gd is for sets what goes in it.** It is a command line for Ghidra:
 it asks Ghidra, and prints what Ghidra knows in a form a shell can use. It
@@ -31,6 +31,10 @@ is no other decompiler:
 - In the cases of a switch gd found, `dis` has `[RBP + -0xc]` where the rest
   of the function has `local_14`: Ghidra looks for what is on the stack
   before those are read, and not again in a function that has variables.
+- `fn noret F` and `--off` with a patch in the code between them: once the
+  patch is gone too, a function may keep a `local_res0` that nothing uses,
+  and Ghidra's mark on bytes it couldn't read as code may be missing. The
+  code, its references and what returns are as before.
 - The C of a function in Linux leaves out what only a static key or a fault
   leads to: `dec` says where that is, and doesn't show it.
 

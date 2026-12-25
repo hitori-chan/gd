@@ -98,10 +98,19 @@ public final class Rerouted {
         NoReturn n = new NoReturn(p);
         for (Function f : of) {
             if (f.isThunk()) continue;
+            AddressSet open = open(p, f, m);
             Integer left = kept(p, UNSURE, f.getEntryPoint());
-            out.add(new Was(f, code(p, f, m), open(p, f, m), left == null ? n.leaves(f, m) : left == 1));
+            // not where that patch is gone, or a call before it ends `f` now
+            if (left != null && !written(open)) left = null;
+            out.add(new Was(f, code(p, f, m), open, left == null ? n.leaves(f, m) : left == 1));
         }
         return out;
+    }
+
+    /** An instruction was written over at one of `starts`. */
+    private boolean written(AddressSetView starts) {
+        for (Address a : starts.getAddresses(true)) if (Rewritten.before(p, a) != null) return true;
+        return false;
     }
 
     /** After it (in its transaction), which read `code` again; `never` and

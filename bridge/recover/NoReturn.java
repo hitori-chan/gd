@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import bridge.program.Gaps;
@@ -16,8 +17,8 @@ import bridge.program.Handlers;
 import bridge.program.Prog;
 import bridge.program.Registers;
 import bridge.program.Unread;
+import bridge.work.ByHand;
 
-import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.cmd.function.CreateFunctionCmd;
 import ghidra.app.plugin.core.analysis.AutoAnalysisManager;
 import ghidra.app.plugin.core.clear.ClearFlowAndRepairCmd;
@@ -55,9 +56,11 @@ public final class NoReturn {
     /** What the last calls of functions go to, not a stub of it. */
     private final Set<Function> ending = new LinkedHashSet<>();
     /** Where the tables say functions start. */
-    private Set<Address> starts = Set.of();
+    Set<Address> starts = Set.of();
     /** Where the unwinder goes. */
-    private Set<Address> pads = Set.of();
+    Set<Address> pads = Set.of();
+    /** Functions people made, or set something of. */
+    Predicate<Function> theirs = ByHand::has;
     /** Those that nothing says return, while they are looked for. */
     private Set<Function> never = Set.of();
     private final Needs needs;
@@ -141,64 +144,8 @@ public final class NoReturn {
         return never.size() + stay(all, m).size();
     }
 
-    /** Someone says that `f` never returns, or, not `never`, that it does:
-     *  the code of what calls it ends there, or goes on. The functions that
-     *  so never return, or do, as well. */
-    public static List<Function> say(Program p, Function f, boolean never, TaskMonitor m) throws CancelledException {
-        NoReturn n = new NoReturn(p);
-        n.starts = UnwindTable.read(p, m).keySet();
-        n.pads = Handlers.landings(p, m);
-        Function of = Prog.thunkBase(f);
-        if (!never) return n.back(of, m);
-        of.setNoReturn(true);
-        n.end(n.calls(of), m);
-        return n.stay(n.callers(of), m);
-    }
-
-    /** `first` returns, and what never did as it called that. */
-    private List<Function> back(Function first, TaskMonitor m) throws CancelledException {
-        List<Function> out = new ArrayList<>(List.of(first));
-        first.setNoReturn(false);
-        for (int i = 0; i < out.size(); i++) {
-            m.checkCancelled();
-            Function f = out.get(i);
-            Set<Function> longer = new LinkedHashSet<>();
-            AddressSet unread = new AddressSet();
-            for (Instruction call : calls(f)) {
-                if (jumps(call)) continue;
-                if (call.getFlowOverride() == FlowOverride.CALL_RETURN) call.setFlowOverride(FlowOverride.NONE);
-                Address on = call.getFallThrough();
-                if (on != null && p.getListing().getUndefinedDataAt(on) != null) unread.add(on);
-                Function by = p.getFunctionManager().getFunctionContaining(call.getMinAddress());
-                if (by != null) longer.add(by);
-            }
-            if (!unread.isEmpty()) read(unread, m);
-            Unwind.fix(p, longer, m);
-            for (Function by : callers(f)) {
-                if (!by.hasNoReturn() || !leaves(by, m)) continue;
-                by.setNoReturn(false);
-                out.add(by);
-            }
-        }
-        return out.subList(1, out.size());
-    }
-
-    /** The code at `unread` again, and the functions only it calls, which
-     *  went with it. */
-    private void read(AddressSet unread, TaskMonitor m) throws CancelledException {
-        DisassembleCommand code = new DisassembleCommand(unread, null, true);
-        code.applyTo(p, m);
-        for (Instruction in : p.getListing().getInstructions(code.getDisassembledAddressSet(), true)) {
-            m.checkCancelled();
-            if (!in.getFlowType().isCall()) continue;
-            for (Address to : in.getFlows()) {
-                if (p.getFunctionManager().getFunctionContaining(to) == null && p.getListing().getInstructionAt(to) != null) new CreateFunctionCmd(to).applyTo(p, m);
-            }
-        }
-    }
-
     /** The functions with a call of `f`, or a jump there. */
-    private Set<Function> callers(Function f) {
+    Set<Function> callers(Function f) {
         Set<Function> out = new LinkedHashSet<>();
         for (Reference r : uses(p, f)) {
             Function by = r.getReferenceType().isFlow() ? p.getFunctionManager().getFunctionContaining(r.getFromAddress()) : null;
@@ -209,7 +156,7 @@ public final class NoReturn {
 
     /** Those of `todo` no path of whose own code comes back, and those that
      *  then don't either as they call one. */
-    private List<Function> stay(Set<Function> todo, TaskMonitor m) throws CancelledException {
+    List<Function> stay(Set<Function> todo, TaskMonitor m) throws CancelledException {
         List<Function> out = new ArrayList<>();
         while (!todo.isEmpty()) {
             List<Instruction> calls = new ArrayList<>();
@@ -229,7 +176,7 @@ public final class NoReturn {
     }
 
     /** The calls of `f`, and of its stubs. */
-    private List<Instruction> calls(Function f) {
+    List<Instruction> calls(Function f) {
         List<Instruction> out = new ArrayList<>();
         for (Reference r : uses(p, f)) {
             Instruction in = r.getReferenceType().isCall() ? p.getListing().getInstructionAt(r.getFromAddress()) : null;
@@ -240,12 +187,12 @@ public final class NoReturn {
 
     /** The calls end their functions there: what followed one alone is no
      *  code of it. */
-    private void end(List<Instruction> calls, TaskMonitor m) throws CancelledException {
+    void end(List<Instruction> calls, TaskMonitor m) throws CancelledException {
         Set<Function> callers = new LinkedHashSet<>();
         AddressSet dead = new AddressSet();
         for (Instruction call : calls) {
             Address after = call.getFallThrough();
-            if (after == null) continue;
+            if (after == null || call.getFlowType().isConditional()) continue; // it goes on where that is false
             call.setFlowOverride(FlowOverride.CALL_RETURN);
             Function f = p.getFunctionManager().getFunctionContaining(call.getMinAddress());
             if (f != null) callers.add(f);
@@ -266,8 +213,8 @@ public final class NoReturn {
     }
 
     /** Where code that ends there leaves alone what it leads to: the tables'
-     *  functions, stubs, those with a name of the file's or the user's, and
-     *  those something else refers to as well. Ghidra would find that out
+     *  functions, stubs, those with a name of the file's or the user's, or
+     *  other work of theirs, and those something else refers to as well. Ghidra would find that out
      *  too, by following each and all it calls, for each call: minutes in a
      *  Go program, which has no such table. */
     private AddressSet known(TaskMonitor m) throws CancelledException {
@@ -276,7 +223,7 @@ public final class NoReturn {
         for (Function f : p.getFunctionManager().getFunctions(true)) {
             m.checkCancelled();
             if (f.isThunk() || f.getSymbol().getSource() != SourceType.DEFAULT
-                || p.getReferenceManager().getReferenceCountTo(f.getEntryPoint()) != 1) out.add(f.getEntryPoint());
+                || p.getReferenceManager().getReferenceCountTo(f.getEntryPoint()) != 1 || theirs.test(f)) out.add(f.getEntryPoint());
         }
         return out;
     }
@@ -359,7 +306,7 @@ public final class NoReturn {
 
     /** A path of `f`'s own code may lead out of it: to a return, to another
      *  function, to where it isn't known, or to another stack. */
-    private boolean leaves(Function f, TaskMonitor m) throws CancelledException {
+    boolean leaves(Function f, TaskMonitor m) throws CancelledException {
         AddressSetView body = f.getBody();
         returned = false;
         if (p.getListing().getInstructionAt(f.getEntryPoint()) == null) return true;
@@ -531,7 +478,7 @@ public final class NoReturn {
 
     /** Where `in` would go on, had it no override: past its delay slot, or
      *  what gives the caller its r2 back. */
-    private static Address behind(Instruction in) {
+    static Address behind(Instruction in) {
         Address a = in.getMinAddress().addWrap(in.getDefaultFallThroughOffset());
         Instruction next = in.getProgram().getListing().getInstructionAt(a);
         return GlobalEntries.restores(next) ? next.getMaxAddress().next() : a;

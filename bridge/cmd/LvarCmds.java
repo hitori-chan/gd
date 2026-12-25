@@ -68,7 +68,8 @@ public final class LvarCmds {
         HighSymbol s = find(hf, var);
         String old = s.getName();
         r.note((rename ? "Rename " + old + " to " + name : "Retype " + old + " as " + dt.getDisplayName()) + " in " + Names.qn(f), () -> {
-            String comment = Declared.comment(Declared.of(f, old));
+            Variable had = Declared.of(f, old);
+            String comment = had instanceof Parameter ? null : Declared.comment(had);
             store(hf, s, name, dt);
             // Ghidra may have made the variable anew
             Variable now = comment == null ? null : Declared.of(f, rename ? name : old);
@@ -82,9 +83,13 @@ public final class LvarCmds {
 
     /** `s` in the database; a null name or type stays as it is. */
     private static void store(HighFunction hf, HighSymbol s, String name, DataType dt) throws Exception {
-        // An argument goes in with the others, as Ghidra's own rename puts it.
+        // An argument goes in with the others, as Ghidra's own rename puts
+        // it, which makes them anew, without their comments.
         if (s.isParameter()) {
-            HighFunctionDBUtil.commitParamsToDatabase(hf, true, HighFunctionDBUtil.ReturnCommitOption.NO_COMMIT, SourceType.ANALYSIS);
+            Function f = hf.getFunction();
+            SourceType was = f.getSignatureSource();
+            Declared.keepingComments(f, () -> HighFunctionDBUtil.commitParamsToDatabase(hf, true,
+                HighFunctionDBUtil.ReturnCommitOption.NO_COMMIT, was.isHigherPriorityThan(SourceType.ANALYSIS) ? was : SourceType.ANALYSIS));
         }
         HighFunctionDBUtil.updateDBVariable(s, name, dt, SourceType.USER_DEFINED);
     }
@@ -160,6 +165,19 @@ public final class LvarCmds {
         if (var.contains(":")) {
             for (HighSymbol s : all) {
                 if (Prog.ok(() -> place(s).equals(var))) return s;
+            }
+            // A value without a place of its own has one worked out for it,
+            // as when it goes in the database; and on the stack a variable
+            // starts where it did, whatever type made it longer.
+            for (HighSymbol s : all) {
+                if (Prog.ok(() -> {
+                    s.resolveStorage();
+                    return place(s).equals(var);
+                })) return s;
+            }
+            String start = var.replaceFirst(":\\d+$", ":");
+            if (start.startsWith("Stack[")) for (HighSymbol s : all) {
+                if (Prog.ok(() -> place(s).startsWith(start))) return s;
             }
         }
         List<String> names = new ArrayList<>();

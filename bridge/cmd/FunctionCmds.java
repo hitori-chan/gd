@@ -3,7 +3,6 @@ package bridge.cmd;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -13,13 +12,15 @@ import bridge.Json;
 import bridge.Page;
 import bridge.Registry;
 import bridge.Req;
+import bridge.code.Declared;
 import bridge.program.Gaps;
 import bridge.program.Names;
 import bridge.program.Prog;
 import bridge.program.Resolve;
 import bridge.program.Variadics;
 import bridge.program.Unread;
-import bridge.recover.NoReturn;
+import bridge.recover.Followed;
+import bridge.recover.Returns;
 import bridge.work.Baseline;
 import bridge.work.TypeC;
 
@@ -138,13 +139,16 @@ public final class FunctionCmds {
         if (end != null && at.size() > 1) throw Err.badArgs("end is one function's");
         if (end != null && end.compareTo(first) < 0) throw Err.badArgs("end " + end + " is before " + first);
         TreeMap<Address, JsonObject> rows = new TreeMap<>();
+        AddressSet read = new AddressSet();
         r.tx(at.size() == 1 ? "Create function at " + first : "Create " + at.size() + " functions from " + first, () -> {
             String why = null;
             for (Address a : at.descendingSet()) {
                 r.checkCancelled();
                 if (p.getListing().getInstructionAt(a) == null) {
                     if (thumb.contains(a) || Unread.inThumb(p, a)) PseudoDisassembler.setTargetContextForDisassembly(p, a.add(1));
-                    new DisassembleCommand(a, null, true).applyTo(p, r.m);
+                    DisassembleCommand code = new DisassembleCommand(a, null, true);
+                    code.applyTo(p, r.m);
+                    read.add(code.getDisassembledAddressSet());
                 }
                 // Body: to `end`, else by flow from the entry (null body).
                 CreateFunctionCmd cmd = new CreateFunctionCmd(null, a, end == null ? null : new AddressSet(a, end), SourceType.USER_DEFINED);
@@ -163,6 +167,7 @@ public final class FunctionCmds {
                 throw Err.badArgs(at.size() == 1 ? why : "cannot create any of the " + at.size() + " functions; the first: "
                     + rows.firstEntry().getValue().get("error").getAsString()).hint("`gd dis " + first + "` shows what is there");
             }
+            Followed.follow(p, read, r.m);
         });
         JsonArray out = new JsonArray();
         rows.values().forEach(out::add);
@@ -193,7 +198,7 @@ public final class FunctionCmds {
     }
 
     private static List<Function> returns(Req r, Function f, boolean never) throws Exception {
-        List<Function> also = NoReturn.say(r.p, f, never, r.m);
+        List<Function> also = Returns.say(r.p, f, never, Baseline.saidNever(r.p), r.m);
         Baseline.follow(r.p, also, never);
         return also;
     }
@@ -213,11 +218,11 @@ public final class FunctionCmds {
         boolean never = says.find();
         String c = never ? says.replaceAll(" ").replaceAll("\\s+", " ").trim() : Resolve.plainC(sig);
         // A calling convention before the parameters (`int __stdcall
-        // f(int n)`): the parser reads none.
+        // f(int n)`): the parser reads none. `syscall(` is a function's name.
         String conv = null;
         int open = c.indexOf('(');
         for (String cc : p.getFunctionManager().getCallingConventionNames()) {
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?<!\\w)" + java.util.regex.Pattern.quote(cc) + "(?!\\w)").matcher(c);
+            Matcher m = Pattern.compile("(?<!\\w)" + Pattern.quote(cc) + (cc.startsWith("__") ? "(?!\\w)" : "(?=\\s+\\w)")).matcher(c);
             if (m.find() && (open < 0 || m.start() < open)) {
                 conv = cc;
                 c = (c.substring(0, m.start()) + " " + c.substring(m.end())).replaceAll("\\s+", " ").trim();
@@ -257,23 +262,16 @@ public final class FunctionCmds {
         FunctionDefinitionDataType proto = def;
         boolean chosen = conv != null;
         r.tx("Set prototype of " + Names.qn(f), () -> {
-            // Ghidra makes the arguments anew, without their comments.
-            List<String> comments = passed(f).stream().map(Parameter::getComment).toList();
-            if (!new ApplyFunctionSignatureCmd(f.getEntryPoint(), proto, SourceType.USER_DEFINED).applyTo(p, r.m)) {
-                throw new RuntimeException("signature application failed");
-            }
-            List<Parameter> now = passed(f);
-            for (int i = 0; i < Math.min(comments.size(), now.size()); i++) if (comments.get(i) != null) now.get(i).setComment(comments.get(i));
+            Declared.keepingComments(f, () -> {
+                if (!new ApplyFunctionSignatureCmd(f.getEntryPoint(), proto, SourceType.USER_DEFINED).applyTo(p, r.m)) {
+                    throw new RuntimeException("signature application failed");
+                }
+            });
             if (!chosen) Variadics.set(f);
             if (never && !f.hasNoReturn()) returns(r, f, true);
         });
         JsonObject d = Json.obj("signature_set", true, "function", Names.qn(f));
         try { d.addProperty("signature", f.getPrototypeString(false, false)); } catch (Exception ignored) {}
         return d;
-    }
-
-    /** The arguments a prototype lists. */
-    private static List<Parameter> passed(Function f) {
-        return Stream.of(f.getParameters()).filter(a -> !a.isAutoParameter()).toList();
     }
 }

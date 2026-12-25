@@ -27,7 +27,6 @@ import ghidra.program.model.symbol.RefType;
 import ghidra.program.model.symbol.Reference;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.SymbolicPropogator;
-import ghidra.util.classfinder.ClassSearcher;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 
@@ -129,10 +128,8 @@ public final class Cases {
             if (!size.equals(seen.get(f.getEntryPoint()))) of.computeIfAbsent(f, k -> new ArrayList<>()).add(to);
         });
         if (of.isEmpty()) return;
-        ConstantPropagationAnalyzer constants = ClassSearcher.getInstances(ConstantPropagationAnalyzer.class).stream()
-            .filter(a -> a.canAnalyze(p)).findFirst().orElse(null);
+        ConstantPropagationAnalyzer constants = Followed.of(p, ConstantPropagationAnalyzer.class);
         if (constants == null) return;
-        constants.optionsChanged(p.getOptions(Program.ANALYSIS_PROPERTIES).getOptions(constants.getName()), p);
         for (Map.Entry<Function, List<Collection<Reference>>> e : of.entrySet()) {
             Function f = e.getKey();
             m.checkCancelled();

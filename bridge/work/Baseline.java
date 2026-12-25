@@ -248,6 +248,12 @@ public final class Baseline {
         return m == null ? new AddressSet() : m.getAddressSet();
     }
 
+    /** Those someone said never return; none known where there is no record
+     *  of what the analysis found. */
+    public static AddressSet saidNever(Program p) {
+        return recorded(p) ? never(p).subtract(foundNever(p)) : new AddressSet();
+    }
+
     /** `functions` never return, or do, by what someone said of another (in
      *  the write's transaction). */
     public static void follow(Program p, List<Function> functions, boolean never) {

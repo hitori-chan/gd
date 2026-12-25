@@ -5,10 +5,11 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 
 import bridge.code.Declared;
 import bridge.program.Prog;
-import bridge.recover.NoReturn;
+import bridge.recover.Returns;
 
 import ghidra.program.database.function.OverlappingFunctionException;
 import ghidra.program.model.address.Address;
@@ -48,7 +49,7 @@ public final class ByHand implements AutoCloseable {
         for (Function f : fm.getFunctions(true)) {
             m.checkCancelled();
             Address a = f.getEntryPoint();
-            if (made != null && !made.contains(a) || touched(f)) theirs.add(a);
+            if (people(made, f)) theirs.add(a);
             if (Baseline.end(p, a) != null) bodies.put(a, f.getBody());
         }
         for (Address a : removed.getAddresses(true)) {
@@ -56,9 +57,19 @@ public final class ByHand implements AutoCloseable {
             if (in != null) bodies.put(in.getEntryPoint(), in.getBody());
         }
         AddressSet now = Baseline.never(p), found = made == null ? now : Baseline.foundNever(p);
-        never = now.subtract(found);
+        never = Baseline.saidNever(p);
         back = found.subtract(now);
         OPEN.put(p, this);
+    }
+
+    /** Whether a function is one that people made, or set something of. */
+    public static Predicate<Function> people(Program p) {
+        AddressSet made = Baseline.recorded(p) ? Baseline.analyzed(p) : null;
+        return f -> people(made, f);
+    }
+
+    private static boolean people(AddressSet made, Function f) {
+        return made != null && !made.contains(f.getEntryPoint()) || touched(f);
     }
 
     /** Someone set its prototype, a variable or a tag. (A name says so itself.) */
@@ -100,7 +111,7 @@ public final class ByHand implements AutoCloseable {
         }
         for (Address a : never.union(back).getAddresses(true)) {
             Function f = a.isExternalAddress() ? external(a) : fm.getFunctionAt(a);
-            if (f != null && f.hasNoReturn() != never.contains(a)) NoReturn.say(p, f, never.contains(a), TaskMonitor.DUMMY);
+            if (f != null && f.hasNoReturn() != never.contains(a)) Returns.say(p, f, never.contains(a), never, TaskMonitor.DUMMY);
         }
     }
 

@@ -4,7 +4,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
+import bridge.Req;
 import bridge.work.Baseline;
 
 import ghidra.app.decompiler.ClangLine;
@@ -51,6 +53,20 @@ public final class Declared {
     public static String comment(Variable v) {
         String c = v == null ? null : v.getComment();
         return c == null || Baseline.ownComment(v) ? null : c;
+    }
+
+    /** Run `body`, which has Ghidra make `f`'s arguments anew, without their
+     *  comments; and give those back. */
+    public static void keepingComments(Function f, Req.Body body) throws Exception {
+        List<String> comments = passed(f).stream().map(Parameter::getComment).toList();
+        body.run();
+        List<Parameter> now = passed(f);
+        for (int i = 0; i < Math.min(comments.size(), now.size()); i++) if (comments.get(i) != null) now.get(i).setComment(comments.get(i));
+    }
+
+    /** The arguments a prototype lists. */
+    private static List<Parameter> passed(Function f) {
+        return Stream.of(f.getParameters()).filter(a -> !a.isAutoParameter()).toList();
     }
 
     /** The variable `name` as the database has it, or null. */

@@ -63,6 +63,27 @@ fn a_page_is_followed_through_the_code() {
     assert_eq!(after(0x9400_0010, u32::MAX >> 1), 0x3ff8_0000);
 }
 
+#[test]
+fn a_loop_on_itself_is_no_call() {
+    // MOV W0, #1, then `b .` or `b +0x100`
+    let f = |branch: u32, callee: Option<&str>| {
+        let (words, out) = masked(vec![0x5280_0020, branch], 0);
+        Function {
+            words,
+            calls: out.iter().map(|_| callee.map(str::to_string)).collect(),
+            ..Function::default()
+        }
+    };
+    let (hang, jump) = (f(0x1400_0000, None), f(0x1400_0040, Some("_reboot")));
+    assert_eq!(hang.words, jump.words);
+    for (a, b) in [(&hang, &jump), (&jump, &hang)] {
+        let c = compare(vec![a.clone()], vec![b.clone()]);
+        assert_eq!((c.same, &c.changed[0].2), (0, &Change::Calls));
+    }
+    assert_eq!(hang.change(&f(0x1400_0040, None)), Some(Change::Calls));
+    assert_eq!(jump.change(&f(0x1400_0080, Some("_reboot"))), None);
+}
+
 trait Mask {
     fn map_mask(&self, register: u32) -> Vec<bool>;
 }

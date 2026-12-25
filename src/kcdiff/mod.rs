@@ -39,12 +39,11 @@ pub struct Compared {
 impl Function {
     /// How `other`, its match, differs.
     fn change(&self, other: &Function) -> Option<Change> {
-        // a callee with no symbol on a side says nothing
-        let calls = self
-            .calls
-            .iter()
-            .zip(&other.calls)
-            .all(|(a, b)| a.is_none() || b.is_none() || a == b);
+        // a callee with no symbol on a side says nothing; `b .` is what a
+        // masked `B` out of the function is, but calls nothing
+        let calls = self.calls.len() == other.calls.len()
+            && (self.calls.iter().zip(&other.calls))
+                .all(|(a, b)| a.is_none() || b.is_none() || a == b);
         if self.words == other.words {
             return (!calls).then_some(Change::Calls);
         }

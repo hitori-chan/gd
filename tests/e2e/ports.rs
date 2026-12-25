@@ -1470,12 +1470,13 @@ fn tails() {
 /// behind stays then, as nobody can say where that goes (slots.c).
 fn patched_slots() {
     gd_ok(&["open", "slots_mips.o"]);
+    let count = "return p.getListing().getNumInstructions();";
     let run = |line: &str| on("slots_mips", &line.split(' ').collect::<Vec<_>>());
     let all = || {
         run("dis pick")
             + &run("dec pick")
             + &run("fn ls --fields address,size,name,noret")
-            + &run("java return p.getListing().getNumInstructions();")
+            + &on("slots_mips", &["java", count])
             + &run("export")
     };
     let were = all();

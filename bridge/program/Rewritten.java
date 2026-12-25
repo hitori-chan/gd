@@ -496,7 +496,7 @@ public final class Rewritten {
     private JsonObject said(Instruction in) {
         JsonObject o = Json.obj("bytes", Bytes.toHex(bytes(in)));
         if (in.getFlowOverride() != FlowOverride.NONE) o.addProperty("flow", in.getFlowOverride().name());
-        if (in.getFlowOverride() == FlowOverride.CALL_RETURN && never(in)) o.addProperty("never", true);
+        if (never(in)) o.addProperty(in.getFlowOverride() == FlowOverride.CALL_RETURN ? "never" : "on", true);
         AddressMap map = ((ProgramDB) p).getAddressMap();
         if (in.isFallThroughOverridden()) {
             // to nowhere: the instruction ends its function there
@@ -552,8 +552,10 @@ public final class Rewritten {
                 if (r != null) p.getReferenceManager().updateRefType(r, RefTypeFactory.get(to.get("type").getAsByte()));
             }
         }
-        // as Ghidra reads it now
-        if (!o.has("flow") && in.getFlowOverride() == FlowOverride.CALL_RETURN && in.getPrototype().getFlowType(in.getInstructionContext()).isCall()) since.add(at);
+        // as Ghidra reads it now, but for one it goes on behind all the same;
+        // by a register it can't tell
+        if (!o.has("flow") && !o.has("on") && in.getPrototype().getFlowType(in.getInstructionContext()).isCall()
+            && (in.getFlowOverride() == FlowOverride.CALL_RETURN || never(in))) since.add(at);
         if (o.has("equates")) for (JsonElement e : o.getAsJsonArray("equates")) name(at, e.getAsJsonObject());
     }
 

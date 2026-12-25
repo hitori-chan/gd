@@ -30,6 +30,7 @@ import ghidra.app.cmd.function.CreateFunctionCmd;
 import ghidra.app.plugin.core.analysis.AnalysisWorker;
 import ghidra.app.plugin.core.analysis.AutoAnalysisManager;
 import ghidra.app.util.PseudoDisassembler;
+import ghidra.program.disassemble.Disassembler;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
@@ -237,6 +238,7 @@ public final class Returns {
             AddressSet read = unread.isEmpty() ? unread : new AddressSet(code.getDisassembledAddressSet());
             // a patch may have been read there meanwhile
             for (Map.Entry<Function, AddressSetView> by : longer.entrySet()) read.add(Rerouted.on(p, by.getKey(), by.getValue(), new AddressSet(), m));
+            Disassembler.clearBadInstructionErrors(p, read, m); // a patch that is gone was in its way
             n.end(ended(Rewritten.back(p, read, m), m), m);
             Rewritten.led(p, read, m);
             Unwind.fix(p, longer.keySet(), m);

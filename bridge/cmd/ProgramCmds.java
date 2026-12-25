@@ -185,10 +185,14 @@ public final class ProgramCmds {
             m.setMessage("analyzing pass " + pass + " of " + p.getName());
             am.reAnalyzeAll(null);
             Golang go = Golang.schedule(p, am, m);
-            Req.tx(p, "gd analyze pass " + pass, () -> {
-                settle(am, cases, m);
-                return null;
-            });
+            try {
+                Req.tx(p, "gd analyze pass " + pass, () -> {
+                    settle(am, cases, m);
+                    return null;
+                });
+            } finally {
+                if (go != null) go.close(p);
+            }
             if (go != null) go.count(counts);
             ghidras.later(m);
             if (recover) recover(am, p, cases, m, counts);

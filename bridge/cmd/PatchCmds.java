@@ -1,8 +1,11 @@
 package bridge.cmd;
 
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.*;
 
 import com.google.gson.JsonArray;
@@ -212,7 +215,16 @@ public final class PatchCmds {
     /** The imported file, its patches applied: the largest file the
      *  program was loaded from (one, but for multi-file loaders). */
     private static JsonObject export(Req r) throws Exception {
-        String output = r.str("output");
+        Path out = Path.of(r.str("output"));
+        String from = r.p.getExecutablePath();
+        Path input = from == null || from.isEmpty() ? null : Path.of(from);
+        if (Files.isDirectory(out)) throw Err.badArgs(out + " is a directory");
+        if (Files.exists(out)) {
+            if (input != null && Files.exists(input) && Files.isSameFile(out, input)) {
+                throw Err.badArgs(out + " is the file " + r.p.getName() + " was imported from").hint("give another FILE");
+            }
+            if (!r.bool("force", false)) throw Err.badArgs(out + " is there already").hint("--force writes over it");
+        }
         List<FileBytes> files = r.p.getMemory().getAllFileBytes();
         FileBytes fb = files.stream().max(Comparator.comparingLong(FileBytes::getSize))
             .orElseThrow(() -> Err.badState("the program keeps no copy of the file it was imported from"));
@@ -220,21 +232,37 @@ public final class PatchCmds {
         byte[] img = new byte[(int) fb.getSize()];
         fb.getOriginalBytes(0, img);
         AddressSet relocated = relocated(r.p.getRelocationTable().getRelocations());
+        for (Run run : runs(r.p, r.m)) {
+            if (run.file().equals(fb)) System.arraycopy(run.patched(), 0, img, (int) run.offset(), run.patched().length);
+        }
         int n = 0;
         List<String> over = new ArrayList<>();
-        for (Run run : runs(r.p, r.m)) {
-            if (!run.file().equals(fb)) continue;
-            System.arraycopy(run.patched(), 0, img, (int) run.offset(), run.patched().length);
+        for (Run patch : patches(r.p, r.m)) {
+            if (!patch.file().equals(fb)) continue;
             n++;
-            if (relocated.intersects(run.start(), run.end())) over.add(Names.locOf(r.p, run.start()));
+            if (relocated.intersects(patch.start(), patch.end())) over.add(Names.locOf(r.p, patch.start()));
         }
         if (!over.isEmpty()) {
             r.notes.add("over relocations, which the file still has: what links or loads it writes there again: "
                 + String.join(", ", over.subList(0, Math.min(over.size(), 5))) + (over.size() > 5 ? ", …" : ""));
         }
-        File out = new File(output);
-        Files.write(out.toPath(), img);
-        return Json.obj("path", out.getAbsolutePath(), "size", img.length, "patches", n, "file", fb.getFilename());
+        put(out, img, input);
+        return Json.obj("path", out, "size", img.length, "patches", n, "file", fb.getFilename());
+    }
+
+    /** Write `out` whole or not at all; who may run it is as for `input`. */
+    private static void put(Path out, byte[] bytes, Path input) throws Exception {
+        Path part = Files.createTempFile(out.toAbsolutePath().getParent(), ".gd-", null);
+        try {
+            Files.write(part, bytes);
+            Set<PosixFilePermission> may = input != null && Files.exists(input) ? Files.getPosixFilePermissions(input)
+                : PosixFilePermissions.fromString("rw-r--r--");
+            may.add(PosixFilePermission.OWNER_WRITE);
+            Files.setPosixFilePermissions(part, may);
+            Files.move(part, out, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(part);
+        }
     }
 
     /** patch_bytes: code is re-disassembled, data keeps its type. */

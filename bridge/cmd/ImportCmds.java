@@ -42,6 +42,8 @@ import ghidra.program.model.lang.LanguageCompilerSpecPair;
 import ghidra.program.model.lang.LanguageDescription;
 import ghidra.program.model.lang.LanguageService;
 import ghidra.program.model.listing.Program;
+import ghidra.program.model.mem.MemoryBlock;
+import ghidra.program.model.mem.MemoryBlockSourceInfo;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 
@@ -105,6 +107,7 @@ public final class ImportCmds {
             if (relocated > 0) recovered.addProperty("relocations_applied", relocated);
             if (recover || r.opt("btf") != null) Kernel.read(r, p, kernel).forEach(recovered::addProperty);
             Programs.save(p, r.m);
+            r.checkCancelled();
         } catch (Throwable t) {
             r.programs.close(df.getPathname());
             df.delete();
@@ -112,6 +115,7 @@ public final class ImportCmds {
             throw t;
         }
         df = r.programs.place(df, title, old);
+        r.kept();
         Program p = r.programs.use(df);
         ProgramCmds.noteEntryOutside(r, p);
         noteRelocations(r, p);
@@ -152,7 +156,7 @@ public final class ImportCmds {
                 if (!BinaryLoader.BINARY_NAME.equals(was.get("Executable Format"))) return NOTHING;
                 // "ARM:LE:32:v8 (1.108)"
                 lang = was.get("Language ID").replaceAll(" .*", "") + ":" + was.get("Compiler ID");
-                base = was.get("Minimum Address").replaceAll(".*:", ""); // "ram:08000000"
+                base = loadedAt(r, old);
             }
             if (lang == null) throw Err.badArgs("raw bytes at " + base + " need a language").hint(LANGUAGES);
             // PROCESSOR:ENDIAN:SIZE:VARIANT, and a compiler after it
@@ -160,6 +164,23 @@ public final class ImportCmds {
             Language l = language(String.join(":", Arrays.copyOf(parts, Math.min(parts.length, 4))));
             CompilerSpec c = parts.length < 5 ? l.getDefaultCompilerSpec() : compiler(l, parts[4]);
             return new Raw(l, c, base == null ? null : address(l, base));
+        }
+
+        /** Where the raw bytes in `old` start: its lowest address may be of
+         *  a device's registers, which the recovery has made blocks for. */
+        private static String loadedAt(Req r, DomainFile old) throws Exception {
+            Object consumer = new Object();
+            Program p = (Program) old.getReadOnlyDomainObject(consumer, DomainFile.DEFAULT_VERSION, r.m);
+            try {
+                for (MemoryBlock b : p.getMemory().getBlocks()) {
+                    for (MemoryBlockSourceInfo si : b.getSourceInfos()) {
+                        if (si.getFileBytes().isPresent() && si.getFileBytesOffset() == 0) return si.getMinAddress().toString(false);
+                    }
+                }
+                return p.getMinAddress().toString(false);
+            } finally {
+                p.release(consumer);
+            }
         }
 
         /** Ghidra's loader logs an address it can't read and loads at 0. */

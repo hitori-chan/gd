@@ -3,6 +3,8 @@ package bridge.cmd;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -47,18 +49,26 @@ public final class TypeCmds {
     private static JsonObject list(Req r) throws Exception {
         Page pg = r.page(1000);
         boolean all = r.bool("all", false);
+        int aside = 0;
         outer:
         for (Category c : Prog.listCategories(r.p.getDataTypeManager().getRootCategory())) {
             r.checkCancelled();
             String cat = c.getCategoryPathName();
-            if (!all && (cat.equals("/ELF") || cat.startsWith("/ELF/") || cat.equals("/vtbl"))) continue;
+            boolean others = cat.equals("/ELF") || cat.startsWith("/ELF/") || cat.equals("/vtbl");
             for (DataType dt : c.getDataTypes()) {
                 r.checkCancelled();
-                if (dt.getLength() < 0 || !pg.matches(dt.getName())) continue;
-                if (!all && (Set.of("pointer", "array", "builtin").contains(kind(dt)) || cat.equals("/") && UNWIND.contains(dt.getName()))) continue;
+                DataType of = dt instanceof TypeDef td ? td.getBaseDataType() : dt;
+                if (dt.getLength() < 0 && !(of instanceof FunctionDefinition) || !pg.matches(dt.getName())) continue;
+                if (!all && (others || Set.of("pointer", "array", "builtin").contains(kind(dt)) || cat.equals("/") && UNWIND.contains(dt.getName()))) {
+                    aside++;
+                    continue;
+                }
                 if (!pg.add(() -> Json.obj("name", dt.getName(), "kind", kind(dt), "size", size(dt),
                     "category", cat.equals("/") ? null : cat))) break outer;
             }
+        }
+        if (pg.matched == 0 && aside > 0 && r.opt("filter") != null) {
+            r.notes.add(aside + (aside == 1 ? " is" : " are") + " left out, with --all: pointers, arrays, built-in types, the loader's and the unwind tables'");
         }
         return pg.done();
     }
@@ -133,8 +143,9 @@ public final class TypeCmds {
     }
 
     /** A type's size; 0 for an empty structure, which Ghidra says is 1. */
-    private static int size(DataType dt) {
-        return dt.isNotYetDefined() ? 0 : dt.getLength();
+    /** Null for a function type, and what else has none. */
+    private static Integer size(DataType dt) {
+        return dt.isNotYetDefined() ? (Integer) 0 : dt.getLength() < 0 ? null : (Integer) dt.getLength();
     }
 
     private static String kind(DataType dt) {
@@ -282,12 +293,14 @@ public final class TypeCmds {
         // fix its layout as it is, so a member can go at an offset.
         boolean packed = s.isPackingEnabled();
         if (r.bool("rm", false)) {
-            DataTypeComponent c = offset < s.getLength() ? s.getComponentContaining(offset) : null;
-            if (c == null || c.getDataType() == DataType.DEFAULT) throw Err.notFound("no member at " + Bytes.hex(offset) + " in " + s.getName());
-            String was = c.getFieldName();
+            // several bit-fields can share a byte, and go together
+            List<DataTypeComponent> all = members(s, offset, 1);
+            if (all.isEmpty()) throw Err.notFound("no member at " + Bytes.hex(offset) + " in " + s.getName());
+            DataTypeComponent c = all.get(0);
+            String was = all.stream().map(TypeCmds::memberName).collect(Collectors.joining(", "));
             r.note("Remove member " + at, () -> {
                 if (packed) s.setPackingEnabled(false);
-                s.clearAtOffset(c.getOffset());
+                s.clearAtOffset(offset);
             });
             if (packed) r.notes.add(s.getName() + "'s layout is fixed now: members keep their offsets");
             return Json.obj("type", s.getName(), "offset", Bytes.hex(c.getOffset()), "removed", was);
@@ -307,17 +320,36 @@ public final class TypeCmds {
             // An empty structure reports a length of 1 but holds no byte.
             int have = s.isNotYetDefined() ? 0 : s.getLength();
             if (offset + len > have) s.growStructure(offset + len - have);
-            s.replaceAtOffset(offset, ft, len, name, null);
+            List<String> gone = new ArrayList<>();
+            String comment = null;
+            for (DataTypeComponent c : members(s, offset, len)) {
+                if (c.getOffset() == offset && !c.isBitFieldComponent()) comment = c.getComment();
+                else gone.add(memberName(c) + " (" + Bytes.hex(c.getOffset()) + ")");
+            }
+            if (!gone.isEmpty()) r.notes.add("in its bytes there were other members, which are gone: " + String.join(", ", gone));
+            s.replaceAtOffset(offset, ft, len, name, comment);
             return Json.obj("type", s.getName(), "offset", Bytes.hex(offset), "name", name, "member_type", ft.getDisplayName());
         });
         if (packed) r.notes.add(s.getName() + "'s layout is fixed now: members keep their offsets");
         return d;
     }
 
+    /** The members of `s` in the `len` bytes at `offset`. */
+    private static List<DataTypeComponent> members(Structure s, int offset, int len) {
+        if (s.isNotYetDefined()) return List.of();
+        return Stream.of(s.getDefinedComponents()).filter(c -> c.getOffset() < offset + len && c.getEndOffset() >= offset).toList();
+    }
+
+    private static String memberName(DataTypeComponent c) {
+        return c.getFieldName() != null ? c.getFieldName() : c.getDefaultFieldName();
+    }
+
     private static JsonObject delete(Req r) throws Exception {
         String name = r.opt("name");
-        DataType dt = r.type("name", "type");
-        r.tx("Delete type " + name, () -> r.p.getDataTypeManager().remove(dt));
+        DataType dt = r.own("name");
+        r.tx("Delete type " + name, () -> {
+            if (!r.p.getDataTypeManager().remove(dt)) throw Err.badArgs(name + " is Ghidra's own type: it stays");
+        });
         return Json.obj("deleted", name);
     }
 }

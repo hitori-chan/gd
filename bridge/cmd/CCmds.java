@@ -56,7 +56,8 @@ public final class CCmds {
         boolean regex = r.bool("regex", false);
         Pattern rx;
         try {
-            rx = Pattern.compile(regex ? pattern : Pattern.quote(pattern), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            // `^` and `$` are a line's, in the text of a whole function too
+            rx = Pattern.compile(regex ? pattern : Pattern.quote(pattern), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.MULTILINE);
         } catch (PatternSyntaxException e) {
             throw Err.badArgs("--regex " + pattern + ": " + e.getDescription());
         }

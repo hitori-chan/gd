@@ -27,6 +27,7 @@ import ghidra.app.decompiler.ClangVariableToken;
 import ghidra.app.decompiler.DecompileResults;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSpace;
+import ghidra.program.model.address.OverlayAddressSpace;
 import ghidra.program.model.data.Array;
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.TypeDef;
@@ -87,7 +88,7 @@ public final class CCode {
             return Json.obj("address", in.code(p, at), "line", line == 0 ? null : line, "kind", kind, "size", size == 0 ? null : size,
                 "var", var, "base", way.base, "offset", signed(way.off), "index", way.index, "scale",
                 way.index == null || way.scale == 1 ? null : way.scale, "field", field, "element", element == 0 ? null : element, "target",
-                way.target == NONE ? null : address(p, way.target), "expr", way.expr(), "is", is(), "value", value, "use", use, "to", to,
+                way.target == NONE ? null : in.address(p, way.target), "expr", way.expr(), "is", is(), "value", value, "use", use, "to", to,
                 "call", calledBy(), "unused", unused(), "cond", cond);
         }
     }
@@ -157,9 +158,15 @@ public final class CCode {
         this.calls = calls;
     }
 
-    /** A global's or a function's address. */
-    static Address address(Program p, long at) {
-        return p.getAddressFactory().getDefaultAddressSpace().getAddress(at);
+    /** A global's or a function's address, for code in the space `from`: an
+     *  overlay's own where it lies over the others. */
+    static Address address(Program p, AddressSpace from, long at) {
+        Address a = p.getAddressFactory().getDefaultAddressSpace().getAddress(at);
+        return from instanceof OverlayAddressSpace o ? o.translateAddress(a) : a;
+    }
+
+    Address address(Program p, long at) {
+        return address(p, p.getAddressFactory().getAddressSpace(space), at);
     }
 
     /** The address of this function's code at `at` (`lines`, `Access.at`,
@@ -429,7 +436,7 @@ public final class CCode {
                 boolean had = false;
                 for (List<Access> to : direct.subMap(t.to.getOffset() - WIDEST, t.to.getOffset() + t.size).values()) {
                     for (Access a : to) {
-                        if (!a.kind.equals(kind) || !t.of(address(p, a.target()), Math.max(1, a.size))) continue;
+                        if (!a.kind.equals(kind) || !t.of(address(p, hf.getFunction().getEntryPoint().getAddressSpace(), a.target()), Math.max(1, a.size))) continue;
                         had |= a.at == t.at.getOffset();
                         if (by == null || Math.abs(a.at - t.at.getOffset()) < Math.abs(by.at - t.at.getOffset())) by = a;
                     }
@@ -459,13 +466,23 @@ public final class CCode {
                 i < 0 ? null : c.condition(i), null, others.stream().map(Way::of).toList()));
         }
 
+        /** A constant as Place writes it; -1 for one of 32 bits or more, no
+         *  size of anything here. */
+        private static long number(String s) {
+            try {
+                return Integer.decode(s);
+            } catch (NumberFormatException e) {
+                return -1;
+            }
+        }
+
         /** What a call that copies or fills memory writes, and reads. */
         private void copies(PcodeOp op, int i, List<String> printed) {
             Copies how = Copies.of(p, op);
             if (how == null || op.getNumInputs() < how.most() + 2) return; // the C may show fewer
             Varnode n = op.getInput(1 + how.size());
             List<String> size = Place.constants(n);
-            long bytes = size == null || size.size() != 1 ? 0 : Long.decode(size.get(0)) * how.each();
+            long bytes = size == null || size.size() != 1 ? 0 : how.each() * number(size.get(0));
             if (bytes < 0 || bytes > Integer.MAX_VALUE) bytes = 0;
             for (int k : how.from() < 0 ? new int[] {how.to()} : new int[] {how.to(), how.from()}) {
                 List<Place> others = new ArrayList<>();
@@ -542,12 +559,12 @@ public final class CCode {
         for (Iterator<HighSymbol> it = hf.getGlobalSymbolMap().getSymbols(); it.hasNext(); ) {
             HighSymbol s = it.next();
             Address a = s.getStorage() == null ? null : s.getStorage().getMinAddress();
-            if (a != null && a.getAddressSpace().equals(space)) out.add(a.getOffset());
+            if (a != null && a.getAddressSpace().getPhysicalSpace().equals(space)) out.add(a.getOffset());
         }
         for (Iterator<PcodeOpAST> it = hf.getPcodeOps(); it.hasNext(); ) {
             PcodeOpAST op = it.next();
             if (op.getOpcode() != PcodeOp.CALL || !op.getInput(0).isAddress()) continue;
-            if (op.getInput(0).getAddress().getAddressSpace().equals(space)) out.add(op.getInput(0).getAddress().getOffset());
+            if (op.getInput(0).getAddress().getAddressSpace().getPhysicalSpace().equals(space)) out.add(op.getInput(0).getAddress().getOffset());
         }
         return out.stream().mapToLong(Long::longValue).toArray();
     }

@@ -23,6 +23,7 @@ import ghidra.framework.model.TransactionListener;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressIterator;
 import ghidra.program.model.address.AddressSet;
+import ghidra.program.model.address.AddressSpace;
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.DataTypePath;
 import ghidra.program.model.listing.Function;
@@ -450,7 +451,12 @@ public final class CIndex implements DomainObjectListener {
     }
 
     private boolean names(Kept k, AddressSet at) {
-        for (long a : k.names) if (at.contains(CCode.address(p, a))) return true;
+        for (long a : k.names) {
+            for (AddressSpace s : p.getAddressFactory().getAddressSpaces()) {
+                boolean code = s == p.getAddressFactory().getDefaultAddressSpace() || s.isOverlaySpace();
+                if (code && at.contains(CCode.address(p, s, a))) return true;
+            }
+        }
         return false;
     }
 

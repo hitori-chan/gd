@@ -1045,7 +1045,7 @@ says so.
 | `gd patch asm ADDR INSN` | assemble instructions (`;` between them), NOPs after the last |
 | `gd patch ls` | the patched ranges: `address`, `size`, `loc`, `file_offset`, `patched`, `original` |
 | `gd patch rm ADDR [LEN]` | revert the patched range holding ADDR, or LEN bytes from it |
-| `gd patch export FILE` | write the imported binary with the patches applied |
+| `gd patch export FILE [--force]` | write the imported binary with the patches applied; `--force`: over a FILE that exists, but never over that binary itself |
 
 - A patch over code clears the instructions it touches, writes the bytes
   and disassembles them again, so `dis` and `dec` see the new code: also

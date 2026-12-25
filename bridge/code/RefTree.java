@@ -50,6 +50,8 @@ public final class RefTree {
     private final JsonArray rows = new JsonArray();
     private final boolean named; // rows say whose they are
     private final Map<Address, CCode> read = new HashMap<>();
+    /** Callees whose writes are missing here, and why. */
+    private final Set<String> none = new LinkedHashSet<>();
 
     private RefTree(Req r, int depth, Map<Long, String> via, boolean named) {
         this.r = r;
@@ -92,6 +94,7 @@ public final class RefTree {
             t.walk(f, c, 0, own, null, new HashSet<>());
         }
         if (failed.size() == targets.length) throw Err.internal(String.join("; ", failed.subList(0, Math.min(3, failed.size()))));
+        failed.addAll(t.none);
         if (!failed.isEmpty()) r.notes.add(String.join("; ", failed.subList(0, Math.min(3, failed.size())))
             + (failed.size() > 3 ? "; and " + (failed.size() - 3) + " more" : ""));
         JsonObject d = Json.rows(t.rows);
@@ -112,7 +115,7 @@ public final class RefTree {
             for (Function f : level) {
                 CCode c = code(f);
                 for (CCode.Call x : c == null ? List.<CCode.Call>of() : c.calls) {
-                    Function g = via.containsKey(x.at()) ? null : followed(x);
+                    Function g = via.containsKey(x.at()) ? null : followed(c, x);
                     if (g != null && !seen.contains(g)) next.add(g);
                 }
             }
@@ -125,9 +128,9 @@ public final class RefTree {
     }
 
     /** The function a call goes on into, when it has C here and returns. */
-    private Function followed(CCode.Call x) {
+    private Function followed(CCode from, CCode.Call x) {
         if (x.target() == CCode.NONE) return null;
-        Function f = p.getFunctionManager().getFunctionAt(CCode.address(p, x.target()));
+        Function f = p.getFunctionManager().getFunctionAt(from.address(p, x.target()));
         if (f == null) return null;
         f = Prog.thunkBase(f);
         return f.isExternal() || f.hasNoReturn() || !CIndex.hasC(f) ? null : f;
@@ -165,9 +168,13 @@ public final class RefTree {
                     accessor + "(" + String.join(", ", args) + ")", "cond", cond));
                 continue;
             }
-            Function g = d < depth ? followed(i.call) : null;
-            CCode to = g == null || up.contains(g.getEntryPoint()) ? null : code(g);
-            if (to == null) continue;
+            Function g = d < depth ? followed(c, i.call) : null;
+            if (g == null || up.contains(g.getEntryPoint())) continue;
+            CCode to = code(g);
+            if (to == null) {
+                none.add(Names.qn(g) + " has no C: " + index.why(g));
+                continue;
+            }
             Map<String, Put> pass = new HashMap<>();
             for (int k = 0; i.call.args() != null && k < Math.min(to.params.size(), i.call.args().size()); k++) {
                 Put v = in.known(i.call.args().get(k));

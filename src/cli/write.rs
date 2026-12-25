@@ -237,5 +237,8 @@ pub enum PatchCmd {
         /// The file to write
         #[arg(value_name = "FILE")]
         file: PathBuf,
+        /// Write over FILE if it exists (never over the imported binary)
+        #[arg(long)]
+        force: bool,
     },
 }

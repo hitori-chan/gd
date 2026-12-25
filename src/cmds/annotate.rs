@@ -194,10 +194,10 @@ pub fn patch(app: &App, s: &mut Session, cmd: &PatchCmd, full: &Commands) -> Res
                 &format!("reverted {} at {}", bytes(n), resolved(&d, address)),
             )
         }
-        PatchCmd::Export { file } => {
+        PatchCmd::Export { file, force } => {
             let d = s.client.call(
                 "patch_export",
-                json!({ "output": crate::cmds::abs_path(&file.to_string_lossy()) }),
+                json!({ "output": crate::cmds::abs_path(&file.to_string_lossy()), "force": force }),
             )?;
             let n = d.get("patches").and_then(Json::as_u64).unwrap_or(0);
             let size = d.get("size").and_then(Json::as_u64).unwrap_or(0);

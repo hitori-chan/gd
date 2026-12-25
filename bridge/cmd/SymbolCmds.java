@@ -111,7 +111,7 @@ public final class SymbolCmds {
     private static JsonObject rename(Req r) throws Exception {
         Program p = r.p;
         String newName = r.name("new_name"), t = r.str("target");
-        Symbol s = Resolve.symbol(p, t);
+        Symbol s = shown(Resolve.symbol(p, t));
         if (s != null && !s.isExternal()) r.oneOf(t, s.getAddress());
         if (s == null || s.isDynamic()) {
             Address to = r.addr("target");
@@ -136,6 +136,14 @@ public final class SymbolCmds {
         return Json.obj("address", s.getAddress(), "name", Names.qn(s), "old", old);
     }
 
+    /** `s`, or, where that is the mangled name beside another, which people
+     *  give a target by and gd works things out from, the one gd shows. */
+    private static Symbol shown(Symbol s) {
+        if (s == null || s.isPrimary() || s.isExternal() || !Names.looksMangled(s.getName())) return s;
+        Symbol first = s.getProgram().getSymbolTable().getPrimarySymbol(s.getAddress());
+        return first == null ? s : first;
+    }
+
     /** A function's name that nothing is worked out from: neither mangled
      *  nor of Objective-C's runtime. Classes have theirs from data. */
     private static boolean plain(String name) {
@@ -143,7 +151,7 @@ public final class SymbolCmds {
     }
 
     private static JsonObject delete(Req r) throws Exception {
-        Symbol s = r.symbol("target");
+        Symbol s = shown(r.symbol("target"));
         String old = Names.qn(s);
         r.tx("Remove name " + old, () -> {
             // not the symbol's own delete(): a function's takes the function with it

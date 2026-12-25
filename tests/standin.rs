@@ -185,3 +185,24 @@ fn nobody_reading_stderr_ends_nothing() {
     let r = p.gd(&["ls", "-o", "ids", "--fields", "name"]);
     assert_eq!(r.out, "kext\ntool\n", "{r:?}");
 }
+
+#[test]
+fn another_projects_program_is_named_with_it() {
+    let p = Place::new();
+    p.bridge("old", &["kext"], |cmd| match cmd {
+        "annotations" => Say::Data(json!({"rows": [["sym", "rename", "0x1000", "mine"]]})),
+        _ => Say::Data(json!({})),
+    });
+    // the workspace has a kext of its own, which the tips aren't about
+    let r = p.gd(&["rm", "old:kext"]);
+    assert!(
+        r.code == Some(1)
+            && r.err.contains("error: old:kext holds 1 setting:")
+            && r.err
+                .contains("`gd -d old:kext export --out FILE` keeps them")
+            && r.err.contains("`gd rm old:kext --force` deletes it"),
+        "{r:?}"
+    );
+    let r = p.gd(&["rm", "old:kext", "--force"]);
+    assert_eq!(r.out, "deleted old:kext\n", "{r:?}");
+}

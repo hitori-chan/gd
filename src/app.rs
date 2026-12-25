@@ -35,15 +35,18 @@ pub struct Target {
     pub program: Option<String>,
     /// The workspace's alias for it, when one names it.
     pub alias: Option<String>,
+    /// The project as it was named with it (`old` of `old:kext`).
+    pub named: Option<String>,
 }
 
 impl Target {
-    /// How a message names it: `alias`, `program`, `project:`.
+    /// How a message names it, which `-d` takes too: `alias`, `program`,
+    /// `project:program`, `project:`.
     #[must_use]
     pub fn label(&self) -> String {
-        match (&self.alias, &self.program) {
-            (Some(a), _) => a.clone(),
-            (None, Some(p)) => p.clone(),
+        match (&self.named, self.alias.as_ref().or(self.program.as_ref())) {
+            (Some(p), name) => format!("{p}:{}", name.map_or("", String::as_str)),
+            (None, Some(name)) => name.clone(),
             (None, None) => format!("{}:", project_name(&self.project)),
         }
     }
@@ -112,6 +115,7 @@ impl App {
                 project: self.project_at(project)?,
                 program: (!program.is_empty()).then(|| program.to_string()),
                 alias: None,
+                named: Some(project.to_string()),
             });
         }
         let alias = self.ws.alias(name).map(|_| name.to_string()).or_else(|| {
@@ -124,6 +128,7 @@ impl App {
                 project: self.project_path()?,
                 program: Some(a.clone()),
                 alias: Some(a),
+                named: None,
             });
         }
         if file.is_file() {
@@ -141,6 +146,7 @@ impl App {
             project: self.project_path()?,
             program: Some(name.to_string()),
             alias: None,
+            named: None,
         })
     }
 
@@ -157,6 +163,7 @@ impl App {
             project: self.project_path()?,
             program: None,
             alias: None,
+            named: None,
         })
     }
 
@@ -437,6 +444,7 @@ mod tests {
             project: agx.clone(),
             program: Some(n.into()),
             alias: alias.map(Into::into),
+            named: None,
         };
         assert_eq!(t("info"), Ok(prog("k", Some("k"))));
         assert_eq!(t("-d fw info"), Ok(prog("fw", Some("fw"))));
@@ -452,13 +460,18 @@ mod tests {
             Ok(Target {
                 project: "/projects/old".into(),
                 program: Some("v1".into()),
-                alias: None
+                alias: None,
+                named: Some("old".into()),
             })
         );
         assert_eq!(
             t("-d /p/old: info").map(|t| (t.project, t.program)),
             Ok(("/p/old".into(), None))
         );
+        // each named as -d takes it
+        for name in ["k", "crackme", "old:v1", "agx:k", "/p/old:v1", "/p/old:"] {
+            assert_eq!(t(&format!("-d {name} info")).unwrap().label(), name);
+        }
         assert_eq!(app(p, "info", &[]).implicit_db(), Some("k"));
         assert_eq!(app(p, "-d fw info", &[]).implicit_db(), None);
         // GD_PROJECT picks the project; the aliases stay the workspace's

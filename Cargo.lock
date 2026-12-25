@@ -443,6 +443,7 @@ dependencies = [
 name = "gd"
 version = "0.13.0"
 dependencies = [
+ "anstream",
  "anyhow",
  "clap",
  "cpp_demangle",

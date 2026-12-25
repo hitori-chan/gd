@@ -182,7 +182,7 @@ public final class InfoCmds {
         for (CommentType ct : NoteCmds.ALL_COMMENTS) {
             for (var it = r.p.getListing().getCommentCodeUnitIterator(ct, r.p.getMemory()); it.hasNext(); ) {
                 r.checkCancelled();
-                if (!Prog.meta(r.p, it.next().getAddress())) n++;
+                if (!Prog.loaderNote(r.p, it.next().getAddress())) n++;
             }
         }
         return n;

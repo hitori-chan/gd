@@ -72,18 +72,12 @@ fn fail(app: Option<&App>, e: &anyhow::Error, default: i32) -> i32 {
 }
 
 /// `error: MSG`, then a `tip:` line for each way on, as clap prints its
-/// errors; colored on a terminal.
+/// errors; colored where clap colors its own.
 fn error(msg: &str, tips: &[String]) {
-    use std::io::IsTerminal;
-    let color = std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none();
-    let (err, tip) = if color {
-        (*cli::STYLES.get_error(), *cli::STYLES.get_valid())
-    } else {
-        Default::default()
-    };
+    let (err, tip) = (cli::STYLES.get_error(), cli::STYLES.get_valid());
     let mut out = format!("{err}error:{err:#} {msg}\n");
     for t in tips {
         out.push_str(&format!("  {tip}tip:{tip:#} {t}\n"));
     }
-    eprint!("{out}");
+    anstream::eprint!("{out}");
 }

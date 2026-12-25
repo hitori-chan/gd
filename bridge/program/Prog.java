@@ -123,13 +123,21 @@ public final class Prog {
      *  less the jumps along its thunk chain (a PLT stub's own jump), but for
      *  one with a name of its own: `int start(…) { return f(…); }`. */
     public static List<Reference> refsTo(Program p, Function f) {
+        return refsTo(p, f, false);
+    }
+
+    /** The same, `meta`: also those from file metadata. */
+    public static List<Reference> refsTo(Program p, Function f, boolean meta) {
         List<Address> targets = callTargets(f);
         Function base = thunkBase(f);
         Set<Address> chain = new HashSet<>(targets);
         List<Reference> out = new ArrayList<>();
         for (Address t : targets) {
             for (Reference ref : p.getReferenceManager().getReferencesTo(t)) {
-                if (fromMetadata(p, ref)) continue;
+                if (fromMetadata(p, ref)) {
+                    if (meta) out.add(ref);
+                    continue;
+                }
                 Function from = containing(p, ref.getFromAddress());
                 if (from == null || !from.isThunk() || !chain.contains(from.getEntryPoint()) || named(from, base)) out.add(ref);
             }
@@ -167,7 +175,7 @@ public final class Prog {
 
     private static final Set<String> META_BLOCKS = Set.of(".interp", ".dynstr", ".dynsym", ".dynamic", ".hash",
         ".gnu.hash", ".eh_frame", ".eh_frame_hdr", ".sframe", ".symtab", ".strtab", ".shstrtab", ".comment",
-        "__LINKEDIT", "__eh_frame", "__unwind_info");
+        "__LINKEDIT", "__eh_frame", "__unwind_info", "__compact_unwind");
 
     /** A block of file structure rather than program code or data: not
      *  loaded (section headers, .comment), or the tables of the dynamic

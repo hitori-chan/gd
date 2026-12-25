@@ -115,7 +115,7 @@ public final class XrefCmds {
         if (f != null && f.isThunk() && Resolve.isNumericAddr(target)) f = null;
         JsonArray rows = new JsonArray();
         boolean all = r.bool("all", false);
-        Iterable<Reference> refs = f == null ? p.getReferenceManager().getReferencesTo(addr) : Prog.refsTo(p, f);
+        Iterable<Reference> refs = f == null ? p.getReferenceManager().getReferencesTo(addr) : Prog.refsTo(p, f, all);
         Set<Function> had = new HashSet<>();
         for (Reference ref : refs) {
             had.add(Prog.containing(p, ref.getFromAddress()));

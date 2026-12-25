@@ -165,7 +165,7 @@ impl Error {
     pub fn hints(&self) -> Vec<String> {
         let own: &[&str] = match self {
             Error::Wire(w) => return w.hints.clone(),
-            Error::GhidraNotFound => {
+            Error::GhidraNotFound | Error::GhidraInvalid(_) => {
                 &["GHIDRA_INSTALL_DIR or `gd cfg set install_dir DIR` names one"]
             }
             Error::JdkNotFound => {

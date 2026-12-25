@@ -50,11 +50,8 @@ fn aliases_and_settings() {
         "the default cap"
     );
     in_sub(&["cfg", "unset", "limit", "--local"], &[]);
-    assert!(
-        !gd_in(&sub, &["cfg", "set", "nope", "1"], &[])
-            .status
-            .success()
-    );
+    let nope = gd_in(&sub, &["cfg", "set", "nope", "1"], &[]);
+    assert_eq!(nope.status.code(), Some(2));
 
     // -d: a file an alias names; a file none does.
     let d = json_obj(
@@ -82,8 +79,11 @@ fn aliases_and_settings() {
     gd_ok(&["rm", "gone"]);
 
     // A bad setting is refused, and names what it takes.
-    let (_, err) = gd_err(&["cfg", "set", "format", "bogus"]);
-    assert!(err.contains("unknown output format 'bogus'"), "{err}");
+    let (code, err) = gd_err(&["cfg", "set", "format", "bogus"]);
+    assert!(
+        code == Some(2) && err.contains("unknown output format 'bogus'"),
+        "{err}"
+    );
     // A project reached through a link is the same one: no second bridge.
     let link = base().join("linked");
     std::os::unix::fs::symlink(base().join("projects"), &link).unwrap();

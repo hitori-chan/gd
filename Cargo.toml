@@ -16,6 +16,7 @@ setup = ["dep:ureq", "dep:zip", "dep:indicatif", "dep:tempfile"]
 
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
+anstream = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["preserve_order"] }
 toml = "1.1"

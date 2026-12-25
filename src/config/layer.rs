@@ -67,7 +67,7 @@ impl Layer {
         let value = match parse_value(k.kind, raw) {
             Ok(toml::Value::Integer(n)) => toml_edit::Value::from(n),
             Ok(other) => toml_edit::Value::from(display_value(&other)),
-            Err(e) => return Err(Error::Config(format!("{key}: {e}"))),
+            Err(e) => return Err(Error::Usage(format!("{key}: {e}"))),
         };
         crate::workspace::edit(&self.path, |doc| {
             let (table, leaf) = match k.name.split_once('.') {

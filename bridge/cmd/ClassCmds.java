@@ -84,7 +84,8 @@ public final class ClassCmds {
         String name = r.str("class");
         Vtables.Cls c = null;
         List<String> names = new ArrayList<>();
-        for (Vtables.Cls x : Vtables.of(p, r.m).classes) {
+        List<Vtables.Cls> all = withBases(p, r);
+        for (Vtables.Cls x : all) {
             names.add(x.name());
             if (x.name().equals(name)) c = x;
         }
@@ -94,7 +95,7 @@ public final class ClassCmds {
             names.addAll(ClassRows.all(p).keySet());
         }
         if (c == null) throw Err.notFound("no class " + name + " with a vtable").hint(Suggest.hint(Suggest.close(names, name)));
-        Vtables.Cls holds = c.vtables().isEmpty() ? deriving(p, c, r) : c;
+        Vtables.Cls holds = c.vtables().isEmpty() ? deriving(all, c, r) : c;
         if (holds == null) throw Err.notFound(name + " has no vtable here, nor has a class deriving from it");
         List<Vtables.Vtable> tables = new ArrayList<>(holds.vtables());
         if (holds != c) {
@@ -116,10 +117,25 @@ public final class ClassCmds {
         return Json.rows(rows);
     }
 
+    /** The classes with the bases IOKit registers for them, and those it
+     *  registers that have no vtable here. */
+    private static List<Vtables.Cls> withBases(Program p, Req r) throws Exception {
+        Map<String, List<String>> bases = new TreeMap<>();
+        for (Metaclasses.Registration reg : Metaclasses.of(p, r.m).byClass.values()) {
+            bases.put(Metaclasses.name(p, reg.cls()), reg.base() == null ? List.of() : List.of(Metaclasses.name(p, reg.base())));
+        }
+        List<Vtables.Cls> out = new ArrayList<>();
+        for (Vtables.Cls c : Vtables.of(p, r.m).classes) {
+            List<String> registered = bases.remove(c.name());
+            out.add(registered == null || !c.bases().isEmpty() ? c : new Vtables.Cls(c.name(), c.typeinfo(), registered, c.vtables()));
+        }
+        bases.forEach((name, of) -> out.add(new Vtables.Cls(name, null, of, List.of())));
+        return out;
+    }
+
     /** The nearest class with a vtable that derives from `c`, which has none
      *  (it is abstract, or no object of it is made here). */
-    private static Vtables.Cls deriving(Program p, Vtables.Cls c, Req r) throws Exception {
-        List<Vtables.Cls> all = Vtables.of(p, r.m).classes;
+    private static Vtables.Cls deriving(List<Vtables.Cls> all, Vtables.Cls c, Req r) throws Exception {
         Set<String> seen = new HashSet<>(Set.of(c.name()));
         for (Set<String> level = Set.of(c.name()); !level.isEmpty(); ) {
             Set<String> next = new LinkedHashSet<>();

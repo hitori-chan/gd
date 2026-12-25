@@ -48,6 +48,8 @@ public final class Devices {
     private final Program p;
     private final boolean cortexM;
     private final Address least, most;
+    /** How far an address's lowest bits reach; those above are all alike. */
+    private final int bits;
 
     private Devices(Program p) {
         this.p = p;
@@ -55,6 +57,8 @@ public final class Devices {
         boolean hosted = HOST.stream().anyMatch(n -> p.getMemory().getBlock(n) != null);
         AddressSpace space = p.getAddressFactory().getDefaultAddressSpace();
         least = space.getAddress(hosted ? HOSTED : NULL);
+        String processor = p.getLanguage().getProcessor().toString();
+        bits = space.getSize() < 64 ? 64 : processor.equals("x86") ? 48 : processor.equals("AARCH64") ? 52 : 64;
         most = hosted || space.getSize() == 64 ? space.getMaxAddress().subtract(ERRORS) : space.getMaxAddress();
     }
 
@@ -120,6 +124,7 @@ public final class Devices {
         for (var it = p.getReferenceManager().getReferenceDestinationIterator(none, true); it.hasNext(); ) {
             m.checkCancelled();
             Address a = it.next();
+            if (!possible(a.getOffset())) continue;
             for (Reference r : p.getReferenceManager().getReferencesTo(a)) {
                 boolean writes = r.getReferenceType().isWrite();
                 if (!writes && !r.getReferenceType().isRead() || r.getReferenceType().isFlow()) continue;
@@ -155,12 +160,18 @@ public final class Devices {
 
     private void found(TreeMap<Address, Integer> at, Instruction in, long offset, boolean writes) {
         AddressSpace space = p.getAddressFactory().getDefaultAddressSpace();
-        if (Long.compareUnsigned(offset, least.getOffset()) < 0 || Long.compareUnsigned(offset, most.getOffset()) > 0) return;
+        if (Long.compareUnsigned(offset, least.getOffset()) < 0 || Long.compareUnsigned(offset, most.getOffset()) > 0 || !possible(offset)) return;
         Address a = space.getAddress(offset);
         if (p.getMemory().contains(a)) return;
         at.merge(a, Widths.of(in, writes), Math::max);
         for (Reference r : in.getReferencesFrom()) if (r.getToAddress().equals(a)) return;
         p.getReferenceManager().addMemoryReference(in.getMinAddress(), a, writes ? RefType.WRITE : RefType.READ, SourceType.ANALYSIS, CodeUnit.MNEMONIC);
+    }
+
+    /** The processor takes it for an address. Text read as one is none. */
+    private boolean possible(long offset) {
+        long above = offset >> bits - 1;
+        return bits == 64 || above == 0 || above == -1;
     }
 
     /** RAM: where a Cortex-M has it, or what comes behind the program, also

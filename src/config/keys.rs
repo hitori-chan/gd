@@ -91,7 +91,7 @@ pub const KEYS: &[Key] = &[
 /// The key named `name`.
 pub fn spec(name: &str) -> Result<&'static Key> {
     let key = KEYS.iter().find(|k| k.name == name);
-    key.ok_or_else(|| Error::Config(unknown(name)))
+    key.ok_or_else(|| Error::Usage(unknown(name)))
 }
 
 pub(super) fn unknown(name: &str) -> String {

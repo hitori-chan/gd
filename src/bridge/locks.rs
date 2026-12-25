@@ -208,6 +208,20 @@ fn remove(file: &Path) -> io::Result<()> {
 
 // ── after a bridge ────────────────────────────────────────────────────────
 
+/// `cleanup_endpoint_files`, but not while a gd starts a bridge there, which
+/// does it first: what is found may be the new one's.
+pub fn clean_up(dir: &Path, project: &Path) -> Result<()> {
+    let _held = if dir.is_dir() {
+        let Some(lock) = startup_lock(dir, Duration::ZERO)? else {
+            return Ok(());
+        };
+        Some(lock)
+    } else {
+        None
+    };
+    cleanup_endpoint_files(dir, project)
+}
+
 /// Delete what a bridge that is gone left: its endpoint file and socket in
 /// `dir`, the project's state, and Ghidra's lock files.
 ///

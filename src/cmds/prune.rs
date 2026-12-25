@@ -216,7 +216,11 @@ fn delete(app: &App, project: &Path, there: Vec<Gone>, force: bool) -> Vec<Gone>
         gone = there;
     }
     if (whole || !gone.is_empty() && empty(0))
-        && let Err(e) = delete_project(app, project)
+        && let Err(e) = delete_project(app, project, || {
+            // someone may open it all the time
+            anyhow::ensure!(!is_open(project), "open in Ghidra");
+            Ok(())
+        })
     {
         note(app, &format!("{name}: kept: {e:#}"));
         if whole {

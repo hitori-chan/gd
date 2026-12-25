@@ -207,9 +207,7 @@ pub fn doctor(app: &App, clear_stale: bool) -> Result<String> {
                             format!("pid {} does not answer", ef.pid)
                         }),
                     );
-                    if clear_stale
-                        && bridge::cleanup_endpoint_files(&bd, &project).is_ok()
-                        && !endpoint.exists()
+                    if clear_stale && bridge::clean_up(&bd, &project).is_ok() && !endpoint.exists()
                     {
                         out.push(json!({"check": format!("bridge {name}"), "ok": "ok", "detail": "cleared the stale endpoint"}));
                     }

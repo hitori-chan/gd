@@ -435,7 +435,7 @@ fn proj_rm(app: &App, name: &str, force: bool) -> Result<String> {
         }
     }
     let had = super::prune::Gone::project(&path);
-    delete_project(app, &path)?;
+    delete_project(app, &path, || Ok(()))?;
     super::prune::log("gd proj rm", &had);
     Ok(message(
         app,
@@ -443,8 +443,21 @@ fn proj_rm(app: &App, name: &str, force: bool) -> Result<String> {
     ))
 }
 
-/// Ghidra's files of the project, and gd's.
-pub(super) fn delete_project(app: &App, path: &Path) -> Result<()> {
+/// Ghidra's files of the project, and gd's, if `may` has no error once no
+/// other gd can start a bridge there: a new one holds nothing yet that says
+/// it is there.
+pub(super) fn delete_project(
+    app: &App,
+    path: &Path,
+    may: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    bridge::with_startup_lock(path, &app.config, || {
+        may()?;
+        delete_files(app, path)
+    })
+}
+
+fn delete_files(app: &App, path: &Path) -> Result<()> {
     // Stops a running bridge and kills an orphaned one holding the lock.
     bridge::stop_with(path, &app.config, true, false)?;
     if let Some(pid) = bridge::project_lock_holder(path) {

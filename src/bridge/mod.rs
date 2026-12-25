@@ -33,7 +33,7 @@ pub use compile::{ensure_compiled, hex_of, source_build_id};
 pub use gui::{Plugin, gui_of, install, not_in_gui, plugin, plugin_dir, uninstall};
 pub use launch::spawn;
 pub use locks::{
-    cleanup_endpoint_files, clear_stale_locks, find_stale_locks, holder_name, project_lock_holder,
+    clean_up, clear_stale_locks, find_stale_locks, holder_name, project_lock_holder,
     with_startup_lock,
 };
 use process::Bridge;
@@ -455,7 +455,7 @@ pub fn stop_with(project_path: &Path, config: &Config, quiet: bool, save: bool) 
             ));
         }
     }
-    cleanup_endpoint_files(&dir, project_path)?;
+    clean_up(&dir, project_path)?;
     let Some(how) = lost else { return Ok(()) };
     Err(Error::hinted(
         Code::Io,

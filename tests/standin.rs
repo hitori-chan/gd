@@ -541,6 +541,28 @@ fn a_project_is_deleted_or_an_error() {
 }
 
 #[test]
+fn a_project_stays_while_a_bridge_starts_on_it() {
+    let p = Place::new();
+    p.has("old", &["v1"]);
+    // as the gd that starts one
+    p.file(p.state("old").join("starting"), "");
+    let starting = std::fs::File::open(p.state("old").join("starting")).unwrap();
+    starting.lock().unwrap();
+    let mut rm = p
+        .command(&["proj", "rm", "old", "--force"])
+        .spawn()
+        .unwrap();
+    let closed = p.gd(&["-d", "old:", "close"]);
+    assert_eq!(closed.code, Some(0), "{closed:?}");
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(rm.try_wait().unwrap().is_none());
+    assert!(p.at("projects/old.gpr").exists() && p.at("projects/old.rep").exists());
+    drop(starting);
+    assert!(rm.wait().unwrap().success());
+    assert!(!p.at("projects/old.gpr").exists() && !p.state("old").exists());
+}
+
+#[test]
 fn a_bridge_that_hangs_is_listed() {
     let p = Place::new();
     p.bridge("agx", &["kext"], |_| Say::Never);

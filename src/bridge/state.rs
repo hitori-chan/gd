@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, anyhow};
 use sha2::{Digest, Sha256};
 
+use super::process::pid_alive;
+
 /// gd's state: `$XDG_STATE_HOME/gd` (default `~/.local/state/gd`).
 pub fn state_base() -> Result<PathBuf> {
     crate::config::xdg("XDG_STATE_HOME", ".local/state")
@@ -33,12 +35,18 @@ pub fn private_dir(dir: &Path) -> Result<()> {
 }
 
 /// A private scratch dir inside the project's state dir (never `/tmp`:
-/// predictable names there are a symlink/race target). Removed on drop.
+/// predictable names there are a symlink/race target): `TAG-PID-N`. Removed
+/// on drop, or by the next of its tag when its gd was killed.
 pub struct Scratch(PathBuf);
 
 impl Scratch {
     pub fn new(state: &Path, tag: &str) -> Result<Self> {
         private_dir(state)?;
+        for old in std::fs::read_dir(state).into_iter().flatten().flatten() {
+            if made_by(&old.file_name().to_string_lossy(), tag).is_some_and(|gd| !pid_alive(gd)) {
+                let _ = std::fs::remove_dir_all(old.path());
+            }
+        }
         // The first name free, taken by making it: never one in use.
         let pid = std::process::id();
         for n in 0u32.. {
@@ -59,6 +67,13 @@ impl Scratch {
     pub fn path(&self) -> &Path {
         &self.0
     }
+}
+
+/// The pid of the gd that made the scratch dir `name`, one of `tag`'s.
+fn made_by(name: &str, tag: &str) -> Option<u32> {
+    let (pid, n) = name.strip_prefix(tag)?.strip_prefix('-')?.split_once('-')?;
+    n.parse::<u32>().ok()?;
+    pid.parse().ok()
 }
 
 impl Drop for Scratch {
@@ -155,6 +170,21 @@ mod tests {
         let gone = a.path().to_path_buf();
         drop(a);
         assert!(!gone.exists() && b.path().is_dir());
+    }
+
+    #[test]
+    fn scratch_of_a_gd_that_was_killed_goes() {
+        let d = tempfile::tempdir().unwrap();
+        // no process has that pid
+        let (gone, other) = (format!("x-{}-0", u32::MAX), format!("y-{}-0", u32::MAX));
+        for dir in [&*gone, &*other, "x-1-0", "x-old"] {
+            std::fs::create_dir_all(d.path().join(dir).join("in")).unwrap();
+        }
+        let _ours = Scratch::new(d.path(), "x").unwrap();
+        assert!(!d.path().join(gone).exists());
+        for stays in [&*other, "x-1-0", "x-old"] {
+            assert!(d.path().join(stays).is_dir(), "{stays}");
+        }
     }
 
     #[test]

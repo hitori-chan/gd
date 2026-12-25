@@ -95,7 +95,10 @@ final class Open {
         busy = false;
         if (!held || p.isClosed()) return;
         boolean wrote = p.isChanged() && p.getModificationNumber() != taken;
-        if (!shown() && (!lent || wrote)) return;
+        if (!shown() && (!lent || wrote)) {
+            lent = false; // nor is it anybody else's at the next request
+            return;
+        }
         held = false;
         p.release(hold);
     }

@@ -229,6 +229,20 @@ fn alone(h: &mut Holder, main: &str) {
     assert_eq!(h.ask(&format!("name {main}")), "kept");
     gd_ok(&["undo"]);
     gd_ok(&["save"]);
+
+    // Closed while gd writes: that stays through what gd is asked next.
+    let write = "Thread.sleep(3000); func(\"main\").setComment(\"late\")";
+    let late = spawn(&ws(), &["java", write], &[], Stdio::null());
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    h.tell("release");
+    ok(&["java", write], late.wait_with_output().unwrap());
+    for _ in 0..2 {
+        assert!(gd_ok(&["dec", "main"]).contains("main"));
+    }
+    h.tell("open hello");
+    assert!(gd_ok(&["cmt", "ls", "late"]).contains("main"));
+    gd_ok(&["undo"]);
+    gd_ok(&["save"]);
     gd_ok(&["open", "shapes", "--no-analyze"]);
     gd_ok(&["rm", "shapes"]);
 }

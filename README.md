@@ -123,3 +123,8 @@ differ is where to look closer.
 gd is free software under the [GNU General Public License](LICENSE),
 version 3 or later. Copyright (C) 2026 hitori-chan. It is an independent
 project, not affiliated with Ghidra or the National Security Agency.
+
+Three test programs hold parts of their language's runtime, under its own
+license: [Go's](tests/fixtures/go-LICENSE) in `goclient`,
+[Rust's](tests/fixtures/rust-LICENSE) in `literals.so` and
+`literals_arm64.so`.

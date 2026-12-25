@@ -164,6 +164,12 @@ public final class Patches {
         }
     }
 
+    /** There are patches. */
+    public static boolean any(Program p) {
+        IntPropertyMap sizes = p.getUsrPropertyManager().getIntPropertyMap(SIZES);
+        return sizes != null && sizes.getPropertyIterator().hasNext();
+    }
+
     /** A patch changed a byte of `range`. */
     public static boolean any(Program p, AddressRange range) throws MemoryAccessException, NoValueException {
         for (Address a : range) if (p.getMemory().getBlock(a) != null && original(p, a) != p.getMemory().getByte(a)) return true;

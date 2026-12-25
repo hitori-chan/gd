@@ -165,12 +165,6 @@ public final class Rewritten {
         Mark.LED.add(p, led);
     }
 
-    /** Some of `code` was written over. */
-    public static boolean any(Program p, AddressSetView code) {
-        StringPropertyMap was = p.getUsrPropertyManager().getStringPropertyMap(WAS);
-        return was != null && was.getPropertyIterator(code).hasNext();
-    }
-
     /** What was written over and is code that something leads to, or would
      *  be, but for its bytes. */
     public static AddressSet code(Program p, TaskMonitor m) throws CancelledException {

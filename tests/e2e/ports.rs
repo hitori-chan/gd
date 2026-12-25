@@ -1490,6 +1490,7 @@ fn patched_slots() {
     let all = || {
         run("dis pick")
             + &run("dec pick")
+            + &run("xref from pick")
             + &run("fn ls --fields address,size,name,noret")
             + &on("slots_mips", &["java", count])
             + &run("export")
@@ -1517,6 +1518,13 @@ fn patched_slots() {
             "fn noret twice --off",
             "patch rm 0x1012c",
         ],
+        // before that, the cases read again led to nothing: no jump there
+        &[
+            "fn noret jump",
+            "patch bytes 0x100c8 3dbd5240",
+            "fn noret jump --off",
+            "patch rm 0x100c8",
+        ],
     ] {
         for line in order {
             run(line);
@@ -1533,6 +1541,14 @@ fn patched_slots() {
     assert_eq!(size, 160, "but what is behind the call");
     run("patch rm 0x100ac");
     run("patch rm 0x10148");
+    assert_eq!(all(), cut);
+    run("fn noret jump --off");
+    assert_eq!(all(), were);
+    // its return written over, nobody can say that it has none
+    run("patch bytes 0x1014c 3dbd5240");
+    run("fn noret jump");
+    assert!(json_obj("fn get", &run("fn get pick"))["noret"].is_null());
+    run("patch rm 0x1014c");
     assert_eq!(all(), cut);
     run("fn noret jump --off");
     assert_eq!(all(), were);

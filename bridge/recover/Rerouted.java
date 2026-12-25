@@ -106,13 +106,17 @@ public final class Rerouted {
         NoReturn n = new NoReturn(p);
         for (Function f : of) {
             if (f.isThunk()) continue;
-            AddressSet open = open(p, f, m);
-            Integer left = kept(p, UNSURE, f.getEntryPoint());
-            // not where that patch is gone, or a call before it ends `f` now
-            if (left != null && !written(p, open)) left = null;
-            out.add(new Was(f, code(p, f, m), open, left == null ? n.leaves(f, m) : left == 1));
+            out.add(new Was(f, code(p, f, m), open(p, f, m), n.leaves(f, m)));
         }
         return out;
+    }
+
+    /** `f`, which is unsure since a patch, had a way out before; null for one
+     *  that isn't, or no more: that patch is gone, or a call before it ends
+     *  `f` now. */
+    static Boolean left(Program p, Function f, TaskMonitor m) throws CancelledException {
+        Integer left = kept(p, UNSURE, f.getEntryPoint());
+        return left == null || !unsure(p, f, m) ? null : left == 1;
     }
 
     /** `f` comes to what a patch made no instruction. */

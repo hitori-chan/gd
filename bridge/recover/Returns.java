@@ -312,13 +312,14 @@ public final class Returns {
      *  which Ghidra sees those by an address in the call. */
     private void again(AddressSetView code, TaskMonitor m) throws CancelledException {
         called(code, m);
-        boolean patched = Rewritten.any(p, with(code));
+        // one anywhere may keep what leads to `code` from being read
+        boolean patched = Patches.any(p);
         Set<Reference> had = patched ? refers(with(code), m) : Set.of();
         Followed.follow(p, code, m);
         AddressSet all = with(code);
         all.add(cases(code, m));
         called(all, m);
-        if (patched || Rewritten.any(p, all)) {
+        if (patched) {
             // a function is followed from its start, so more than `code` is
             AddressSet found = new AddressSet(code);
             for (Reference r : refers(all, m)) if (!had.contains(r)) found.add(r.getFromAddress());

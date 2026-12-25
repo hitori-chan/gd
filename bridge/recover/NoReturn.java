@@ -354,6 +354,8 @@ public final class NoReturn {
     boolean leaves(Function f, TaskMonitor m) throws CancelledException {
         AddressSetView body = f.getBody();
         returned = false;
+        Boolean left = Rerouted.left(p, f, m);
+        if (left != null) return returned = left;
         if (p.getListing().getInstructionAt(f.getEntryPoint()) == null) return true;
         if (fixed(f)) return returned = true;
         boolean out = false;

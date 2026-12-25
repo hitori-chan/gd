@@ -42,7 +42,7 @@ pub fn export(app: &App, s: &mut Session, a: &ExportArgs) -> Result<String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(path, &text)
+    crate::files::write_whole(path, &text)
         .map_err(|e| Error::Usage(format!("cannot write {}: {e}", path.display())))?;
     let n = rows.len();
     let doc = json!({"file": path.display().to_string(), "commands": n});

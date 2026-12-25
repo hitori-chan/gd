@@ -532,6 +532,7 @@ src/transport.rs   endpoint file, connecting, a line out and a line back by a de
 src/wait.rs        deadlines, and waiting for a file descriptor
 src/proto.rs       requests, replies and their errors, API_V
 src/plan/          what the bridge does and what the client does (rows.rs)
+src/files.rs       a file written whole or not at all
 src/filter/        the filter language: what it reads, and rows tested by it
 src/pattern.rs     `find bytes`' hex and wildcards
 src/sysreg.rs      `find sysreg`: ARM64's registers (sysregs.txt) as encodings

@@ -425,17 +425,7 @@ pub fn edit(
     if old.unwrap_or_default() == new {
         return Ok(());
     }
-    let tmp = file.with_extension(format!("toml.{}", std::process::id()));
-    std::fs::write(&tmp, new)
-        .and_then(|()| match std::fs::metadata(file) {
-            Ok(m) => std::fs::set_permissions(&tmp, m.permissions()),
-            Err(_) => Ok(()),
-        })
-        .and_then(|()| std::fs::rename(&tmp, file))
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            bad(&e)
-        })
+    crate::files::write_whole(file, new).map_err(|e| bad(&e))
 }
 
 /// A program's name in the project, as `--name` gives it: what Ghidra

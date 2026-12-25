@@ -19,6 +19,7 @@ pub mod config;
 pub mod dsc;
 pub mod error;
 pub mod fat;
+mod files;
 pub mod filter;
 pub mod ghidra;
 pub mod kc;

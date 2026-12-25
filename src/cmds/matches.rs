@@ -67,9 +67,7 @@ fn kept(file: &Path, made: &Json) -> Option<Pair> {
 fn keep(file: &Path, made: &Json, p: &Pair) -> Result<()> {
     let dir = file.parent().ok_or_else(|| anyhow!("no folder"))?;
     private_dir(dir)?;
-    let new = file.with_extension(format!("{}.new", std::process::id()));
-    std::fs::write(&new, serde_json::to_vec(&(made, p))?)?;
-    std::fs::rename(&new, file)?;
+    crate::files::write_whole(file, serde_json::to_vec(&(made, p))?)?;
     let mut all: Vec<_> = std::fs::read_dir(dir)?
         .flatten()
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))

@@ -1,5 +1,6 @@
 package bridge.program;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,8 +15,10 @@ import bridge.Err;
 import ghidra.app.plugin.assembler.Assembler;
 import ghidra.app.plugin.assembler.AssemblySelector;
 import ghidra.app.plugin.assembler.AssemblySemanticException;
+import ghidra.app.plugin.assembler.AssemblySyntaxException;
 import ghidra.app.plugin.assembler.sleigh.SleighAssemblerBuilder;
 import ghidra.app.plugin.assembler.sleigh.expr.MaskedLong;
+import ghidra.app.plugin.assembler.sleigh.parse.AssemblyParseResult;
 import ghidra.app.plugin.assembler.sleigh.sem.AbstractAssemblyResolutionFactory;
 import ghidra.app.plugin.assembler.sleigh.sem.AssemblyPatternBlock;
 import ghidra.app.plugin.assembler.sleigh.sem.AssemblyResolution;
@@ -35,7 +38,8 @@ import ghidra.util.task.TaskMonitor;
  *  more than length: `CALL`, `JMP` and `PUSH` of a number print no size, and
  *  behind the prefix 66h are the processor's other size, which cuts the
  *  number off at 16 bits. `X86Bits` says which is meant, and it and, for ARM,
- *  `OpenBits` how to fill the bits an encoding leaves open. */
+ *  `OpenBits` how to fill the bits an encoding leaves open. `Operands` says
+ *  what the names in the text are. */
 public final class Encoding extends AssemblySelector {
     /** One does for every program of its language. x86-64's takes a minute to
      *  make, in which Ghidra can't be stopped: a thread of its own makes it,
@@ -47,6 +51,7 @@ public final class Encoding extends AssemblySelector {
     private final X86Bits x86;
     private final Assembler assembler;
     private OpenBits open;
+    private Operands operands;
 
     public Encoding(Program p, TaskMonitor m) throws Exception {
         program = p;
@@ -86,9 +91,21 @@ public final class Encoding extends AssemblySelector {
     /** The bytes of `text` at `at`, in the mode the program has there. */
     public byte[] of(Address at, String text, TaskMonitor m) throws Exception {
         open = OpenBits.at(program, at);
+        operands = new Operands(program);
         Stoppable.start(m);
-        byte[] b = assembler.assembleLine(at, text, assembler.getContextAt(at).fillMask());
+        byte[] b;
+        try {
+            b = assembler.assembleLine(at, text, assembler.getContextAt(at).fillMask());
+        } catch (AssemblySyntaxException e) {
+            operands.unread(text);
+            throw e;
+        }
         return open == null ? b : open.mended(text, b);
+    }
+
+    @Override
+    public Collection<AssemblyParseResult> filterParse(Collection<AssemblyParseResult> all) throws AssemblySyntaxException {
+        return operands.meant(super.filterParse(all));
     }
 
     @Override

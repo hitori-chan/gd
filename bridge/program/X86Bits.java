@@ -26,6 +26,7 @@ final class X86Bits {
         List<Predicate<byte[]>> others = List.of(
             b -> has(b, 0x66),                                       // a number or place of 16 bits, which the text doesn't say
             b -> has(b, 0x67),
+            b -> has(b, 0xf2),                                       // `.REP`, which Ghidra also calls f3
             b -> hint(b),                                            // `prefetchnta`, which Ghidra calls NOP
             b -> (has(b, 0x64) || has(b, 0x65)) && relative(b));     // FS:[0x28] is no place in the program
         for (Predicate<byte[]> other : others) {

@@ -71,7 +71,12 @@ public final class Imports {
     }
 
     private static boolean inBlock(Symbol s) {
-        MemoryBlock b = s.getAddress().isMemoryAddress() ? s.getProgram().getMemory().getBlock(s.getAddress()) : null;
+        return outside(s.getProgram(), s.getAddress());
+    }
+
+    /** `a` is in the block Ghidra makes for imports, which no file has. */
+    static boolean outside(Program p, Address a) {
+        MemoryBlock b = a.isMemoryAddress() ? p.getMemory().getBlock(a) : null;
         return b != null && b.isExternalBlock();
     }
 

@@ -163,6 +163,12 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
   elsewhere. `NOP dword ptr [RAX]` becomes a `prefetchnta`, which Ghidra
   shows as the same, and `FS:[0x28]` a place near the code. `X86Bits` has
   the others taken.
+  `f3 a4` and `f2 a4` are both `MOVSB.REP` to it.
+- **Names in the assembler's text** are any symbol's of that name, in any
+  namespace, the EXTERNAL block's too, which no file has: `CALL puts` went
+  there, and of two methods to either. A number with a 0 before it is octal,
+  so an address as `dis` shows it, `00101173`, is another. `Operands` finds
+  the place that is meant, or refuses.
 - Where the definition of a processor doesn't look at a bit, the assembler
   writes 0 (12.2): of ARM's `ldaxr`, `stlr`, `smulh`, `rev16`, Thumb's
   `clz`, `rbit` and `it`, and of most AVX instructions without a second

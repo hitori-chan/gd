@@ -40,6 +40,13 @@ public final class Err extends RuntimeException {
         return this;
     }
 
+    /** This error with the ways on that `from` has, or `other`. */
+    public Err hint(Exception from, String other) {
+        if (from instanceof Err e && !e.hints.isEmpty()) hints.addAll(e.hints);
+        else hint(other);
+        return this;
+    }
+
     /** An answer's row for the one of several targets that failed: `at` is
      *  the row's name for it. */
     public JsonObject row(String at, String target) {

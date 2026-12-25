@@ -320,7 +320,7 @@ public final class PatchCmds {
                 String why = String.valueOf(e.getMessage()).strip();
                 throw Err.badArgs("cannot assemble '" + line + "' at " + cur + ": "
                     + (why.length() > 300 ? why.substring(0, 300) + "…" : why))
-                    .hint("`gd patch bytes ADDR HEX` writes an instruction's bytes");
+                    .hint(e, "`gd patch bytes ADDR HEX` writes an instruction's bytes");
             }
             out.write(b);
             cur = cur.add(b.length);

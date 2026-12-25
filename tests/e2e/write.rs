@@ -22,6 +22,7 @@ fn write() {
             patched_back,
             odd_names,
             narrowed,
+            named,
             export
         ],
     );
@@ -503,6 +504,7 @@ fn patched_code() {
     // the registers that an AVX instruction doesn't have. The bytes are LLVM's.
     for (insn, bytes) in [
         ("CALL 0x40116a", "e8c4ffffff"),
+        ("MOVSB.REP RDI,RSI", "f3a4"),
         ("JMP 0x40126a", "e9c4000000"),
         ("PUSH 0x1234", "6834120000"),
         ("MOV AX,1", "66b80100"),
@@ -661,6 +663,48 @@ fn narrowed() {
     gd_ok(&["open", file, "--name", "narrow", "--fresh"]);
     run(&["batch", saved.to_str().unwrap()]);
     assert_eq!((run(&["dec", at]), run(&["export"])), (c, work));
+}
+
+/// A name in an instruction is the one place in this file that has it, and
+/// a number isn't read otherwise than gd prints it.
+fn named() {
+    gd_ok(&["open", "targets.so", "--name", "targets"]);
+    gd_ok(&["open", "unwind.so", "--name", "named"]);
+    let gone = "is in another file, and this one has no stub that goes there";
+    let cell = "its address is at 0x";
+    for (db, text, says) in [
+        ("named", "CALL elsewhere", [gone, cell]),
+        (
+            "named",
+            "CALL 00101050",
+            ["is octal here", "write 0x00101050"],
+        ),
+        ("named", "MOV EAX,010", ["is octal here", "write 0x010"]),
+        (
+            "targets",
+            "CALL grow",
+            ["names several places: ", "write the address"],
+        ),
+    ] {
+        let at = if db == "named" {
+            "0x101090"
+        } else {
+            "0x1010e0"
+        };
+        let out = gd(&["-d", db, "patch", "asm", at, text]);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success() && says.iter().all(|s| err.contains(s)),
+            "{db}: {text}: {err}"
+        );
+        assert_eq!(on(db, &["patch", "ls"]), "", "{db}: {text}");
+    }
+    let d = &["-d", "targets", "patch", "asm", "0x1010e0", "CALL area"];
+    let d = json_obj("a name", &gd_ok(d));
+    assert!(
+        d["bytes"].as_str().unwrap().starts_with("e8dbffffff"),
+        "{d}"
+    );
 }
 
 /// The bits that Ghidra leaves open are the processor's; what it may have

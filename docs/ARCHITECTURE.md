@@ -606,7 +606,8 @@ bridge/program/    what is in a program, and names for it
   InputFile        the input file's bytes, and where they are loaded
   Rewritten        code a patch wrote over: read again, and what was known of it kept
   Encoding         which of an instruction's encodings the assembler takes, and an end to its
-                   search; OpenBits, the bits of ARM's that Ghidra leaves open
+                   search; OpenBits, the bits of ARM's that Ghidra leaves open;
+                   Operands, the places its names stand for
   Gaps             code no function holds, a run for each function it may be
   Unread           functions in bytes Ghidra never disassembled
   Handlers         exception handlers, which no function has

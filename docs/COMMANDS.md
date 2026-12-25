@@ -1095,7 +1095,10 @@ an ADDR inside an instruction the comment goes on that, and a note says so.
   or nothing.
 - `patch asm` assembles each instruction where it lands and fills the
   rest of the last instruction it replaces with NOPs. Write it in the case
-  `dis` prints: `MOV ESI,0x1` on x86, `mov w0,#0x1` on ARM64. Ghidra builds
+  `dis` prints: `MOV ESI,0x1` on x86, `mov w0,#0x1` on ARM64. A function's
+  or a label's name is its address; an import's is that of the file's stub
+  for it, and refused where there is none. Write an address with its 0x: a
+  number that starts with 0 is C's octal, and refused. Ghidra builds
   its assembler for a language on first use (x86-64: over a minute).
 - `patch asm` refuses an instruction of whose bits Ghidra doesn't know all,
   as ARM64's `fmlal v0.4S,v1.4H,v2.H[0x1]`, much of AVX-512, and any it has

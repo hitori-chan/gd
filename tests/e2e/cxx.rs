@@ -895,7 +895,7 @@ fn system_tables() {
     let st = |args: &[&str]| on("systables", args);
     let all = rows(&st(&["cmt", "ls"]));
     let said = |f: &str| {
-        let r = all.iter().find(|r| r["function"] == f);
+        let r = all.iter().find(|r| r["loc"] == f);
         r.and_then(|r| r["text"].as_str())
             .unwrap_or_else(|| panic!("{f}: {all:?}"))
     };

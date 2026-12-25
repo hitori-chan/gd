@@ -273,6 +273,8 @@ fn launch_command(ghidra: &Ghidra, jdk: &Jdk, module: &Path) -> Result<Command> 
         .arg("-cp")
         .arg(ghidra.dir.join("Ghidra/Framework/Utility/lib/Utility.jar"))
         .arg("ghidra.Ghidra");
+    // not the caller's folder, which the bridge outlives
+    cmd.current_dir("/");
     Ok(cmd)
 }
 

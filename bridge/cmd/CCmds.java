@@ -16,6 +16,7 @@ import bridge.Req;
 import bridge.code.CCode;
 import bridge.code.CIndex;
 import bridge.code.RefTree;
+import bridge.cxx.Vtables;
 import bridge.objc.ClassRows;
 import bridge.objc.Methods;
 import bridge.objc.SendRows;
@@ -93,7 +94,9 @@ public final class CCmds {
 
     /** One row per offset of the class's object its methods (the functions
      *  named CLASS::…, or an Objective-C class's) read, write or pass the
-     *  address of; and per member the class's metadata declares. */
+     *  address of; and per member the class's metadata declares. Of several
+     *  classes of the name, two files' own, each has its rows, by the vtable
+     *  that holds the method. */
     private static JsonObject fields(Req r) throws Exception {
         Program p = r.p;
         String cls = r.str("class");
@@ -109,16 +112,25 @@ public final class CCmds {
             int reads, writes, passed;
             String member;
         }
-        TreeMap<Long, Field> at = new TreeMap<>();
-        for (Long off : declared.keySet()) at.put(off, new Field());
+        List<Vtables.Cls> named = Vtables.of(p, r.m).classes.stream()
+            .filter(c -> c.name().equals(cls) && !c.vtables().isEmpty()).toList();
+        boolean several = named.size() > 1;
+        Map<Address, Address> tables = several ? tables(named) : Map.of();
+        record At(Address vtable, long off) {}
+        TreeMap<At, Field> at = new TreeMap<>(Comparator.comparing(At::vtable, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(At::off));
+        for (Long off : declared.keySet()) at.put(new At(null, off), new Field());
+        Set<String> unsaid = new TreeSet<>();
         r.programs.c(p).each(r, methods, secs(r), false, (f, c) -> {
             String self = self(p, f, c), in = shortName(f, cls);
+            Address vtable = tables.get(f.getEntryPoint());
+            if (vtable == null && several) unsaid.add(in);
             for (CCode.Access a : c.accesses) {
                 // by its type, too: an init method goes on with what super's gave back
                 ClassRows.Member own = declared.get(a.off());
                 boolean typed = own != null && (cls + "." + own.name()).equals(a.field());
                 if (!typed && !a.base().equals(self) || a.off() < 0) continue;
-                Field x = at.computeIfAbsent(a.off(), k -> new Field());
+                Field x = at.computeIfAbsent(new At(vtable, a.off()), k -> new Field());
                 x.sizes.merge(a.size(), 1, Integer::sum);
                 x.in.add(in);
                 if (a.kind().equals("load")) x.reads++;
@@ -128,26 +140,47 @@ public final class CCmds {
             for (CCode.Call call : c.calls) { // an object inside it, given to a function
                 for (CCode.Arg a : call.args() == null ? List.<CCode.Arg>of() : call.args()) {
                     if (a.root() == null || !a.root().equals(self) || a.off() <= 0) continue;
-                    Field x = at.computeIfAbsent(a.off(), k -> new Field());
+                    Field x = at.computeIfAbsent(new At(vtable, a.off()), k -> new Field());
                     x.in.add(in);
                     x.passed++;
                 }
             }
             return true;
         });
+        if (several) {
+            r.notes.add(named.size() + " classes have the name " + cls + ": a row's `vtable` says whose it is" + (unsaid.isEmpty() ? ""
+                : "; " + unsaid.size() + " methods are in none, or in several (" + Req.few(List.copyOf(unsaid)) + "): their rows have none"));
+        }
         JsonArray rows = new JsonArray();
-        at.forEach((off, x) -> {
+        at.forEach((of, x) -> {
+            long off = of.off();
             JsonArray sizes = new JsonArray(), in = new JsonArray();
             if (x.sizes.size() > 1) x.sizes.keySet().forEach(sizes::add);
             x.in.stream().limit(3).forEach(in::add);
             ClassRows.Member m = declared.get(off);
             Integer size = m != null ? Integer.valueOf(m.size()) : x.sizes.isEmpty() ? null : x.sizes.lastKey();
-            rows.add(Json.obj("offset", Bytes.hex(off), "size", size,
+            rows.add(Json.obj("vtable", of.vtable(), "offset", Bytes.hex(off), "size", size,
                 "sizes", sizes.isEmpty() ? null : sizes, "type", m == null ? null : m.type(),
                 "reads", x.reads == 0 ? null : x.reads, "writes", x.writes == 0 ? null : x.writes, "passed", x.passed == 0 ? null : x.passed,
                 "member", m != null ? m.name() : x.member, "methods", x.in.size(), "in", in));
         });
         return Json.rows(rows);
+    }
+
+    /** By method, the vtable of its class of these; not for one that two of
+     *  them hold. */
+    private static Map<Address, Address> tables(List<Vtables.Cls> named) {
+        Map<Address, Address> out = new HashMap<>();
+        for (Vtables.Cls c : named) {
+            Address own = c.vtables().get(0).point();
+            for (Vtables.Vtable vt : c.vtables()) {
+                for (Vtables.Entry e : vt.entries()) {
+                    if (e.target() != null) out.merge(e.target(), own, (a, b) -> a.equals(b) ? a : Address.NO_ADDRESS);
+                }
+            }
+        }
+        out.values().removeIf(a -> a == Address.NO_ADDRESS);
+        return out;
     }
 
     /** What a method's C calls its object: `this`, or an Objective-C

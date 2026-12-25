@@ -58,6 +58,7 @@ public final class ClassTypes {
      *  nearest first: what its open slots hold. */
     private final Map<String, Vtables.Vtable> own = new HashMap<>();
     private final Map<String, List<Vtables.Vtable>> derived = new HashMap<>();
+    private final Set<String> several = new HashSet<>();
     private final Map<String, Long> sizes = new TreeMap<>();
     private final Map<String, DataType> prototypes = new HashMap<>();
     private final Map<Address, DataType> slotTypes = new HashMap<>();
@@ -94,6 +95,10 @@ public final class ClassTypes {
             by.values().forEach(all::addAll);
             derived.put(cls, all);
         });
+        // two files' classes of one name have one structure: neither's vtable is its
+        Set<String> seen = new HashSet<>();
+        for (Vtables.Cls c : vts.classes) if (!c.vtables().isEmpty() && !seen.add(c.name())) several.add(c.name());
+        own.keySet().removeAll(several);
     }
 
     /** Give every class of a known size its structure; how many. */
@@ -127,6 +132,7 @@ public final class ClassTypes {
     /** Fill `s` so. */
     public static void fill(Req r, Structure s, Start x) {
         if (!x.types.fill(s, x.cls, x.size)) return;
+        if (x.types.several.contains(x.cls)) r.notes.add("several classes have the name " + x.cls + ", and this structure is for them all");
         r.notes.add(s.getName() + (x.registered != null ? " takes its registered size, " + Bytes.hex(x.size)
             : " takes " + Bytes.hex(x.size) + " bytes, what its methods reach"));
     }

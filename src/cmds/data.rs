@@ -107,7 +107,20 @@ pub fn class(app: &App, s: &mut Session, cmd: &ClassCmd, full: &Commands) -> Res
                     Error::hinted(Code::NotFound, format!("no class {class}"), [tip]).into(),
                 );
             };
+            // two files' own, in their anonymous namespaces
+            let same = all.iter().filter(|r| name(r).as_deref() == Some(class));
+            let same = same.count();
             let mut row = all[at].take();
+            if same > 1 {
+                let table = row.get("vtable").and_then(Json::as_str).unwrap_or("?");
+                crate::notes::note(
+                    app.cli.quiet,
+                    &format!(
+                        "{same} classes have the name {class}: this one's vtable is at {table}; \
+                         `gd class ls` has them all"
+                    ),
+                );
+            }
             let derived: Vec<String> = all
                 .iter()
                 .filter(|r| {

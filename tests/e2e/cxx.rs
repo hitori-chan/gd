@@ -38,20 +38,42 @@ fn virtual_calls() {
 }
 
 /// Two files' classes of one name, in their anonymous namespaces
-/// (tests/fixtures/twice.cpp).
+/// (tests/fixtures/twins.cpp): with symbols, and in a PE by RTTI alone.
 fn one_name() {
-    gd_ok(&["open", "twice.so"]);
-    let name = "(anonymous namespace)::Impl";
-    let ls: Vec<_> = rows(&on("twice", &["class", "ls", "Impl"]));
-    let slots: Vec<_> = ls.iter().map(|r| (&r["class"], &r["slots"])).collect();
-    assert_eq!(
-        slots,
-        [(&json!(name), &json!(2)), (&json!(name), &json!(3))]
-    );
-    let o = gd(&["-d", "twice", "class", "slots", name]);
-    let note = String::from_utf8_lossy(&o.stderr);
-    assert!(note.contains("2 classes have the name"), "{note}");
-    assert_eq!(rows(&String::from_utf8_lossy(&o.stdout)).len(), 5);
+    for (file, program) in [("twins", "twins"), ("twins.exe", "twins_exe")] {
+        gd_ok(&["open", file, "--name", program]);
+        let ls = rows(&on(program, &["class", "ls", "Impl"]));
+        assert_eq!(ls.len(), 2, "{file}: {ls:?}");
+        let name = ls[0]["class"].as_str().unwrap();
+        assert_eq!(ls[1]["class"], name, "{file}");
+        let mut bases: Vec<_> = ls.iter().map(|r| r["bases"].to_string()).collect();
+        bases.sort();
+        assert_eq!(bases, [r#"["Base","Other"]"#, r#"["Base"]"#], "{file}");
+
+        let said = |args: &[&str]| {
+            let o = gd(&[&["-d", program], args].concat());
+            let note = String::from_utf8_lossy(&o.stderr).into_owned();
+            assert!(note.contains("2 classes have the name"), "{args:?}: {note}");
+            (ok(args, o), note)
+        };
+        said(&["class", "get", name]);
+        said(&["class", "slots", name]);
+    }
+    // Whose field it is the vtable says that holds the method.
+    let name = "(anonymous_namespace)::Impl";
+    let ls = rows(&on("twins", &["class", "ls", "Impl"]));
+    let table = |bases: &Json| {
+        let row = ls.iter().find(|r| r["bases"] == *bases).unwrap();
+        row["vtable"].clone()
+    };
+    let (one, two) = (table(&json!(["Base"])), table(&json!(["Base", "Other"])));
+    let fields = rows(&on("twins", &["class", "fields", name]));
+    let at = |vtable: &Json| -> Vec<&Json> {
+        let of = fields.iter().filter(|r| r["vtable"] == *vtable);
+        of.map(|r| &r["offset"]).collect()
+    };
+    assert_eq!(at(&one), ["0x8"], "{fields:?}");
+    assert_eq!(at(&two), ["0x0", "0x18"], "{fields:?}");
 }
 
 /// Which base a second vtable is for, where an empty one is at the same

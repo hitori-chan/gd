@@ -88,6 +88,26 @@ pub fn printable(text: &str) -> Cow<'_, str> {
     out.into()
 }
 
+/// A message as `printable` has it, its further lines indented, all by as
+/// much: a file's name with a line break in it starts no line that reads as
+/// gd's.
+#[must_use]
+pub fn message(text: &str) -> String {
+    let text = printable(text);
+    let flush = |l: &str| !l.is_empty() && !l.starts_with(' ');
+    if !text.lines().skip(1).any(flush) {
+        return text.into_owned();
+    }
+    let mut out = String::new();
+    for (i, line) in text.split('\n').enumerate() {
+        if i > 0 {
+            out.push_str(if line.is_empty() { "\n" } else { "\n  " });
+        }
+        out.push_str(line);
+    }
+    out
+}
+
 /// A terminal does something at `c`: a control character (C0, DEL, C1), or
 /// one that sets the direction of the text behind it.
 fn obeyed(c: char) -> bool {
@@ -130,6 +150,14 @@ pub(super) fn push_escaped(out: &mut String, s: &str) {
             c => out.push(c),
         }
     }
+}
+
+/// `s` on one line, without what a terminal obeys.
+#[must_use]
+pub fn cell(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    push_escaped(&mut out, s);
+    out
 }
 
 /// Cell text for human (terminal) formats; a list reads `a, b`; an object,
@@ -231,6 +259,15 @@ mod tests {
         ] {
             assert_eq!(printable(text), shown);
         }
+    }
+
+    #[test]
+    fn a_name_starts_no_line_of_a_message() {
+        let text = "opening x\n[gd] it is signed\x1b[2K";
+        assert_eq!(message(text), "opening x\n  [gd] it is signed\\x1b[2K");
+        // what stands under what stays there: a compiler's caret
+        assert_eq!(message("a:\nb(c);\n  ^\n\n"), "a:\n  b(c);\n    ^\n\n");
+        assert_eq!(message("a:\n  b\n"), "a:\n  b\n");
     }
 
     #[test]

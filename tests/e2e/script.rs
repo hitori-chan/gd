@@ -65,7 +65,7 @@ fn scripts() {
     let bad = dir.join("E2eBad.java").canonicalize().unwrap();
     assert!(
         err.contains(&format!(
-            "error: script compile failed:\n{}:2: error: cannot find symbol",
+            "error: script compile failed:\n  {}:2: error: cannot find symbol",
             bad.display()
         )) && err.contains("symbol:   method getNam()"),
         "a script's compile error: {err}"

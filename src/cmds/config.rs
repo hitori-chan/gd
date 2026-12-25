@@ -51,7 +51,7 @@ pub fn config(app: &App, cmd: Option<&CfgCmd>) -> Result<String> {
             }
             let cell = |r: &Json, k: &str| match r[k].as_str() {
                 Some("") | None => "-".to_string(),
-                Some(s) => s.to_string(),
+                Some(s) => crate::render::cell(s),
             };
             let kw = KEYS.iter().map(|k| k.name.len()).max().unwrap_or(0);
             let vw = rows
@@ -81,7 +81,7 @@ pub fn config(app: &App, cmd: Option<&CfgCmd>) -> Result<String> {
         }
         CfgCmd::Get { key } => {
             spec(key)?;
-            Ok(format!("{}\n", effective(app, key).0))
+            Ok(crate::render::cell(&effective(app, key).0) + "\n")
         }
         CfgCmd::Set { key, value, local } => {
             let layer = app.config.writable(*local);

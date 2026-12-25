@@ -224,10 +224,10 @@ JSON.
 | Format | Prints |
 |---|---|
 | `table` | aligned columns; long text clipped to the terminal |
-| `compact` | a row a line, as piped |
+| `compact` | a row a line, as piped; a text that would read as another field (`f  size=9`) is in quotes, as in JSON |
 | `json` | one JSON document (`--json`) |
 | `jsonl` | one JSON object per line |
-| `csv`, `tsv` | with a header row |
+| `csv`, `tsv` | with a header row; a text with the separator, a quote or a line break is in quotes (RFC 4180), so a row can take several lines: use `jsonl` for what reads by lines |
 | `ids` | the first column (address or name) only; a list in it, an item per line |
 | `tree` | `cg` rows nested under their caller or callee |
 | `c`, `asm` | `dec` and `dis` text |

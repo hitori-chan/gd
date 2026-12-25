@@ -6,6 +6,25 @@ use serde_json::Value as Json;
 
 use super::text::{display_into, is_blank, json_str, push_number, same_keys, union_keys};
 
+/// A field's value in a compact line: a text that would read as more than its
+/// own field's (`f  size=9`, the binary's to choose) is quoted. After a bare
+/// `name` a field without a key may come: two spaces in it are enough.
+fn field(out: &mut String, bare: Option<&str>, v: &Json) {
+    let from = out.len();
+    display_into(out, v);
+    let another = |part: &str| {
+        let part = part.trim_start_matches(' ');
+        let key = part.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+        bare == Some("name")
+            || part.starts_with('(')
+            || (key.len() < part.len() && key.starts_with('='))
+    };
+    if out[from..].split("  ").skip(1).any(another) {
+        let text = out.split_off(from);
+        out.push_str(&Json::String(text).to_string());
+    }
+}
+
 /// One line per row. Primary fields (address, name, size, value) first, in
 /// that order; remaining fields as `k=v`, blank ones skipped. Rows with no
 /// primary fields fall back to pure `k=v` (no key is printed twice).
@@ -35,7 +54,7 @@ pub(super) fn render_compact(rows: &[Json], as_is: bool) -> String {
             ("size", Json::Number(n)) => {
                 let _ = write!(out, "({n})");
             }
-            _ => display_into(out, v),
+            _ => field(out, Some(k), v),
         };
         if lead && !as_is {
             for k in PRIMARY {
@@ -55,7 +74,7 @@ pub(super) fn render_compact(rows: &[Json], as_is: bool) -> String {
                 part(&mut out);
                 out.push_str(k);
                 out.push('=');
-                display_into(&mut out, v);
+                field(&mut out, None, v);
             }
         }
         out.push('\n');
@@ -200,6 +219,22 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out, "00401000  main  refs=2\n");
+    }
+
+    #[test]
+    fn compact_text_reads_as_one_field() {
+        let shown = |name: &str| {
+            let row = json!({"address": "00401000", "name": name, "refs": name});
+            render(&[row], Format::Compact).unwrap()
+        };
+        assert_eq!(shown("a b = c"), "00401000  a b = c  refs=a b = c\n");
+        // only behind a name comes a field without a key
+        let one = "00401000  \"h  00401000\"  refs=h  00401000\n";
+        assert_eq!(shown("h  00401000"), one);
+        for name in ["f  size=9", "f   (12)", "f    loc=main"] {
+            let line = format!("00401000  \"{name}\"  refs=\"{name}\"\n");
+            assert_eq!(shown(name), line);
+        }
     }
 
     #[test]

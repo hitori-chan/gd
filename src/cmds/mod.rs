@@ -150,7 +150,7 @@ pub fn mutation_output(fmt: Format, d: &Json, text: &str) -> Result<String> {
 #[must_use]
 pub fn message(app: &App, msg: &str) -> String {
     if app.output_format(None).is_human() {
-        format!("{}\n", crate::render::printable(msg))
+        crate::render::message(msg) + "\n"
     } else {
         format!("{}\n", serde_json::json!({"ok": true, "msg": msg}))
     }

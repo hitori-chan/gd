@@ -16,7 +16,7 @@ pub use code::{render_addr, render_hexdump};
 pub use graph::render_dot;
 pub use table::render_object;
 pub(crate) use text::is_blank;
-pub use text::printable;
+pub use text::{cell, message, printable};
 
 /// `-o`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

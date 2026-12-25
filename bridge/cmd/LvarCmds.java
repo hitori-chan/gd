@@ -166,6 +166,6 @@ public final class LvarCmds {
         for (HighSymbol s : all) names.add(s.getName());
         throw Err.notFound("no variable " + var + " in " + Names.qn(hf.getFunction()))
             .hint(Suggest.hint(Suggest.close(names, var)))
-            .hint("gd lvar ls " + Names.qn(hf.getFunction()) + " lists them");
+            .hint("`gd lvar ls " + Names.qn(hf.getFunction()) + "` lists them");
     }
 }

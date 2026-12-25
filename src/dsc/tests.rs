@@ -57,8 +57,8 @@ fn images_by_name() {
     };
     let (msg, tip) = miss("libbar");
     assert_eq!(msg, "no image libbar among the 3 images");
-    assert_eq!(tip, "did you mean: /usr/lib/system/libbar.1.dylib?");
-    assert_eq!(miss("libfop").1, "did you mean: /usr/lib/libfoo.dylib?");
+    assert_eq!(tip, "did you mean /usr/lib/system/libbar.1.dylib?");
+    assert_eq!(miss("libfop").1, "did you mean /usr/lib/libfoo.dylib?");
     assert!(miss("zzzzzzzz").1.contains("install path"));
 
     // A part of the cache, and no cache.

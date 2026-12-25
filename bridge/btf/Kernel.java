@@ -73,7 +73,7 @@ public final class Kernel {
         String name = p.getName(), of = own == null ? release(p) : null;
         if (own == null) {
             if (kernel == null) return Map.of();
-            if (of == null) throw Err.badArgs(name + " has no BTF for --btf to complete, and is no module").hint("gd open FILE without --btf");
+            if (of == null) throw Err.badArgs(name + " has no BTF for --btf to complete, and is no module").hint("`gd open FILE` without --btf");
         }
         if (p.getMemory().getBlock(".debug_info") != null) {
             if (kernel != null) r.notes.add(name + " has debug information, which says more: its BTF isn't read");
@@ -91,8 +91,8 @@ public final class Kernel {
                 return Map.of();
             }
             if (!all.whole() || near != null) {
-                r.notes.add(name + " has types and prototypes (BTF) that go with its kernel's: gd open " + name
-                    + " --fresh --btf VMLINUX reads them, with /sys/kernel/btf/vmlinux for a module of the running kernel");
+                r.notes.add(name + " has types and prototypes (BTF) that go with its kernel's: `gd open " + name
+                    + " --fresh --btf VMLINUX` reads them, with /sys/kernel/btf/vmlinux for a module of the running kernel");
                 if (!all.whole()) return Map.of();
             }
         } else {

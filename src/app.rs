@@ -96,7 +96,7 @@ impl App {
             Error::hinted(
                 Code::NotFound,
                 "no project here",
-                ["gd open FILE imports a binary"],
+                ["`gd open FILE` imports a binary"],
             )
         })?;
         self.project_at(&name)
@@ -131,7 +131,7 @@ impl App {
                 Code::NotFound,
                 format!("{name} is not open in this workspace"),
                 [format!(
-                    "gd open {} imports it",
+                    "`gd open {}` imports it",
                     crate::cmds::shell_word(name)
                 )],
             )
@@ -207,7 +207,7 @@ impl App {
         }
     }
 
-    /// How long a search goes on: `--timeout`, else `timeout.read` where it
+    /// How long a search goes on: `--timeout`, else `timeout.call` where it
     /// is set; `None`: to its end.
     #[must_use]
     pub fn search_timeout(&self) -> Option<std::time::Duration> {

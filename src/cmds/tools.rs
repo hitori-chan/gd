@@ -104,7 +104,7 @@ fn find_script(app: &App, script: &Path) -> Result<std::path::PathBuf> {
         .find(|p| p.is_file())
         .ok_or_else(|| {
             anyhow!(
-                "no script {name} in scripts_dir ({}) or Ghidra's scripts (gd script ls PATTERN finds one)",
+                "no script {name} in scripts_dir ({}) or Ghidra's scripts (`gd script ls PATTERN` finds one)",
                 crate::config::tilde(&app.config.scripts_dir())
             )
         })

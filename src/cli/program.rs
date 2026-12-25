@@ -28,7 +28,7 @@ pub struct OpenArgs {
     pub image: Option<String>,
     /// The kernel a Linux module is of, for its types and prototypes (BTF):
     /// its vmlinux, or /sys/kernel/btf/vmlinux
-    #[arg(long, value_name = "KERNEL", conflicts_with_all = ["arch", "kext", "image", "base", "analyze"])]
+    #[arg(long, value_name = "VMLINUX", conflicts_with_all = ["arch", "kext", "image", "base", "analyze"])]
     pub btf: Option<PathBuf>,
     /// Import without analysis
     #[arg(long)]

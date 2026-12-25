@@ -178,7 +178,7 @@ public final class MemoryRefs {
         List<Function> in = users(r, beside(object)).stream().filter(f -> !had.contains(f)).toList();
         String loc = Names.locOf(p, a);
         if (in.size() <= FEW) return refs(r, new At(loc, 0, 0, a, true), in);
-        r.notes.add(in.size() + " functions use other parts of it: gd xref to '*(&" + loc.replace("+", " + ") + ")' reads their C for what an index leads here");
+        r.notes.add(in.size() + " functions use other parts of it: `gd xref to '*(&" + loc.replace("+", " + ") + ")'` reads their C for what an index leads here");
         return none;
     }
 

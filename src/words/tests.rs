@@ -252,8 +252,8 @@ fn case_flag_where_matching_ignores_case() {
 fn a_program_named_where_none_is_taken() {
     // `gd close fw`, the name `gd ls` printed: -d names it
     for (line, tip) in [
-        ("close fw", "gd -d fw close: -d names the program"),
-        ("save fw", "gd -d fw save: -d names the program"),
+        ("close fw", "`gd -d fw close`: -d names the program"),
+        ("save fw", "`gd -d fw save`: -d names the program"),
     ] {
         let e = try_parse_from(argv(line)).unwrap_err().to_string();
         assert!(e.contains(tip), "{line}: {e}");

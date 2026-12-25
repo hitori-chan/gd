@@ -96,17 +96,17 @@ pub(super) fn command_at<'a>(
 /// Flags people reach for that a command doesn't take: (command, flag,
 /// what to do instead).
 pub(super) const FLAG_TIPS: &[(&str, &str, &str)] = &[
-    ("xref to", "--depth", "gd cg callers FUNC --depth N"),
+    ("xref to", "--depth", "`gd cg callers FUNC --depth N`"),
     (
         "dec",
         "-f",
-        "C has no rows: gd fn mem FUNC -f EXPR filters its loads and stores",
+        "C has no rows: `gd fn mem FUNC -f EXPR` filters its loads and stores",
     ),
     ("mem read", "--file", "--file-bytes: the input file's bytes"),
     (
         "patch export",
         "--out",
-        "the file is positional: gd patch export FILE",
+        "the file is positional: `gd patch export FILE`",
     ),
     (
         "dis",
@@ -127,12 +127,12 @@ pub(super) const FLAG_TIPS: &[(&str, &str, &str)] = &[
     (
         "dis",
         "--from",
-        "ADDR is where it starts: gd dis ADDR --end ADDR",
+        "ADDR is where it starts: `gd dis ADDR --end ADDR`",
     ),
     (
         "dis",
         "--start",
-        "ADDR is where it starts: gd dis ADDR --end ADDR",
+        "ADDR is where it starts: `gd dis ADDR --end ADDR`",
     ),
     ("dis", "--to", "--end ADDR: up to it, inclusive"),
     (
@@ -155,7 +155,7 @@ pub(super) const FLAG_TIPS: &[(&str, &str, &str)] = &[
         "--regex",
         "PATTERN is part of the name, or a regular expression: no flag for it",
     ),
-    ("fn ls", "--tag", "gd tag ls TAG: the functions with it"),
+    ("fn ls", "--tag", "`gd tag ls TAG`: the functions with it"),
     (
         "sym ls",
         "--grep",
@@ -179,9 +179,9 @@ pub(super) const FLAG_TIPS: &[(&str, &str, &str)] = &[
     (
         "find str",
         "--regex",
-        "a regular expression over the defined strings: gd str ls -f 'value =~ RE'",
+        "a regular expression over the defined strings: `gd str ls -f 'value =~ RE'`",
     ),
-    ("str", "-i", "gd str ls TEXT (any case)"),
+    ("str", "-i", "`gd str ls TEXT` (any case)"),
     (
         "find str",
         "--encoding",
@@ -195,49 +195,49 @@ pub(super) const FLAG_TIPS: &[(&str, &str, &str)] = &[
     (
         "find bytes",
         "--mask",
-        "?? is any byte, 4? and ?4 any half: gd find bytes '48 8? ?? 05'",
+        "?? is any byte, 4? and ?4 any half: `gd find bytes '48 8? ?? 05'`",
     ),
     (
         "find const",
         "--kind",
         "-f 'kind = data' searches those places alone",
     ),
-    ("fn create", "--name", "gd sym rename ADDR NAME names it"),
+    ("fn create", "--name", "`gd sym rename ADDR NAME` names it"),
     ("fn create", "--size", "--end ADDR: its last address"),
     (
         "mem read",
         "--size",
-        "SIZE is positional: gd mem read ADDR SIZE (bytes)",
+        "SIZE is positional: `gd mem read ADDR SIZE` (bytes)",
     ),
     (
         "mem read",
         "--len",
-        "SIZE is positional: gd mem read ADDR SIZE (bytes)",
+        "SIZE is positional: `gd mem read ADDR SIZE` (bytes)",
     ),
     (
         "mem read",
         "--length",
-        "SIZE is positional: gd mem read ADDR SIZE (bytes)",
+        "SIZE is positional: `gd mem read ADDR SIZE` (bytes)",
     ),
     (
         "mem read",
         "--bytes",
-        "SIZE is positional: gd mem read ADDR SIZE (bytes)",
+        "SIZE is positional: `gd mem read ADDR SIZE` (bytes)",
     ),
     (
         "mem read",
         "--type",
-        "--as TYPE: gd mem read ADDR --as u32 -n 4",
+        "--as TYPE: `gd mem read ADDR --as u32 -n 4`",
     ),
     (
         "java",
         "-c",
-        "the code is the argument: gd java 'CODE'; or gd java -F FILE, gd java - (stdin)",
+        "the code is the argument: `gd java 'CODE'`; or `gd java -F FILE`, `gd java -` (stdin)",
     ),
     (
         "java",
         "-e",
-        "the code is the argument: gd java 'CODE'; or gd java -F FILE, gd java - (stdin)",
+        "the code is the argument: `gd java 'CODE'`; or `gd java -F FILE`, `gd java -` (stdin)",
     ),
 ];
 
@@ -315,7 +315,7 @@ pub(super) fn flag_tip(mut e: clap::Error, argv: &[std::ffi::OsString]) -> clap:
     } else if !flag.starts_with('-') && cmd.get_positionals().next().is_none() && !at.is_empty() {
         // `close ga`: a program named where the command takes none
         Some(format!(
-            "gd -d {flag} {at}: -d names the program (`gd ls` lists them)"
+            "`gd -d {flag} {at}`: -d names the program (`gd ls` lists them)"
         ))
     } else {
         FLAG_TIPS

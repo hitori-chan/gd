@@ -150,7 +150,7 @@ pub fn ensure(
         return Err(Error::hinted(
             Code::NotFound,
             format!("no project {name} ({})", crate::config::tilde(project_path)),
-            ["gd open FILE makes one; gd proj ls lists them"],
+            ["`gd open FILE` makes one; `gd proj ls` lists them"],
         )
         .into());
     }
@@ -450,7 +450,7 @@ pub fn check_project_path(project_path: &Path) -> Result<()> {
             part.display(),
             project_path.display()
         ),
-        ["gd cfg set projects_dir DIR picks another place"],
+        ["`gd cfg set projects_dir DIR` picks another place"],
     )
     .into())
 }
@@ -499,7 +499,10 @@ mod tests {
             e.msg,
             "Ghidra refuses a project path with a part starting with '.': .cache in /h/.cache/gd/agx"
         );
-        assert_eq!(e.hints, ["gd cfg set projects_dir DIR picks another place"]);
+        assert_eq!(
+            e.hints,
+            ["`gd cfg set projects_dir DIR` picks another place"]
+        );
     }
 
     #[test]

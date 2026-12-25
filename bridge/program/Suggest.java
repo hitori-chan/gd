@@ -49,9 +49,9 @@ public final class Suggest {
         return hint(out);
     }
 
-    /** "did you mean: a, b?" for an error's hint, or "" (no hint). */
+    /** "did you mean a, b?" for an error's hint, or "" (no hint). */
     public static String hint(List<String> names) {
-        return names.isEmpty() ? "" : "did you mean: " + String.join(", ", names) + "?";
+        return names.isEmpty() ? "" : "did you mean " + String.join(", ", names) + "?";
     }
 
     /** Up to MAX of `names` within a few edits of `typo` (case-insensitive),

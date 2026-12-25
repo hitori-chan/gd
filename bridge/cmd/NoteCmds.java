@@ -132,7 +132,7 @@ public final class NoteCmds {
             for (CommentType ct : ALL_COMMENTS) {
                 String c = l.getComment(ct, a);
                 if (c == null || c.isEmpty() || !pg.matches(c) || ct == CommentType.EOL && c.equals(linuxs.get(a))) continue;
-                if (!pg.add(() -> Json.obj("address", a, "kind", kindOf(ct), "text", c, "function", Prog.fnName(p, a)))) break outer;
+                if (!pg.add(() -> Json.obj("address", a, "loc", Names.locOf(p, a), "kind", kindOf(ct), "text", c))) break outer;
             }
         }
         return pg.done();

@@ -27,14 +27,14 @@ fn images_by_name() {
     assert_eq!(msg, "no kext test among the 4 images");
     assert_eq!(
         tip,
-        "did you mean: com.test.one, com.test.two, com.test.old?"
+        "did you mean com.test.one, com.test.two, com.test.old?"
     );
-    assert_eq!(miss(&ids, "kernle").1, "did you mean: com.apple.kernel?");
+    assert_eq!(miss(&ids, "kernle").1, "did you mean com.apple.kernel?");
     assert!(miss(&ids, "zzzzzz").1.contains("bundle id"));
     let two = ["com.a.Foo", "com.b.foo", "com.c.Bar"];
     let (msg, tip) = miss(&two, "foo");
     assert_eq!(msg, "2 kexts are named foo");
-    assert_eq!(tip, "did you mean: com.a.Foo, com.b.foo?");
+    assert_eq!(tip, "did you mean com.a.Foo, com.b.foo?");
     assert_eq!(named(&two, "com.b.foo").unwrap(), "com.b.foo");
 }
 

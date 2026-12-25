@@ -13,7 +13,6 @@ sections.
 - [Filters](#filters)
 - [Output formats](#output-formats)
 - [Exit codes](#exit-codes)
-- [Batch](#batch)
 
 ## Global options
 
@@ -52,7 +51,7 @@ Anywhere a command takes ADDR or FUNC:
 
 | Form | Example |
 |---|---|
-| hex | `0x401000`, `00401000` (bare: 8 or more digits, as gd prints addresses) |
+| hex | `0x401000`, `00401000`, `401000` (bare: digits alone, or 8 or more hex digits, as gd prints addresses) |
 | an address space and offset | `ram:00401000`, `EXTERNAL:00000001`; of a section that isn't loaded, `.symtab::00000000` |
 | a name as gd prints it | `main`, `AGXFirmware::bootFirmware`, `geo::Rect::vtable` |
 | a mangled name | `__ZN11AGXFirmware12bootFirmwareEv` |
@@ -67,7 +66,7 @@ Anywhere a command takes ADDR or FUNC:
   AGXAcceleratorG15X::vtable+0x10` finds the constructors that store that
   address point.
 - A name is exact. One that matches nothing fails, and the tip lists the
-  names a few edits away (`did you mean: check_serial?`) or the functions
+  names a few edits away (`did you mean check_serial?`) or the functions
   whose names hold it.
 - An import's name stands for its stub, the PLT entry calls go through:
   `addr`, `dis`, `xref to`, `cg callers` and `find calls` work on it, and
@@ -258,32 +257,16 @@ prints its own:
 ```console
 $ gd fn get comput
 error: no function named 'comput'
-  tip: did you mean: compute?
+  tip: did you mean compute?
 ```
 
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
-| 0 | done, empty results included |
-| 1 | an error |
+| 0 | success, empty results included |
+| 1 | an error, or a check of `gd doctor` that failed |
 | 2 | a usage error |
 | 3 | the bridge is unavailable or busy, or its project has no program |
 | 4 | no Ghidra or JDK that gd can use |
 | 130 | stopped with Ctrl-C, SIGTERM or SIGHUP |
-
-## Batch
-
-```sh
-gd batch steps.txt          # or stdin: - or nothing
-awk -F'\t' '{print "sym rename", $1, $2}' labels.tsv | gd batch
-```
-
-One command per line, as a shell would run it (its own `-d`, `-o`), with or
-without the leading `gd`: `'…'`, `"…"` and `$'line\nbreak'` quote, and a word
-starting with `#` begins a comment. Each output, an empty one too, comes under
-a `# LINE` header, so it stays with its command. Output streams line by line
-over one bridge connection.
-
-A failing line stops the batch; `--keep-going` runs the rest and lists the
-failed lines at the end. Ctrl-C stops both.

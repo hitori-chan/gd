@@ -96,12 +96,12 @@ pub enum CfgCmd {
     Ls,
     /// Print one setting's value
     Get {
-        /// Setting: install_dir, project, limit, timeout.read, … (gd cfg)
+        /// Setting: install_dir, project, limit, timeout.call, … (gd cfg)
         key: String,
     },
     /// Set a setting in the global config file (--local: the workspace's)
     Set {
-        /// Setting: install_dir, project, limit, timeout.read, … (gd cfg)
+        /// Setting: install_dir, project, limit, timeout.call, … (gd cfg)
         key: String,
         /// New value
         value: String,
@@ -112,7 +112,7 @@ pub enum CfgCmd {
     /// Remove a setting from the global config file (--local: the
     /// workspace's)
     Unset {
-        /// Setting: install_dir, project, limit, timeout.read, … (gd cfg)
+        /// Setting: install_dir, project, limit, timeout.call, … (gd cfg)
         key: String,
         /// From the workspace's files
         #[arg(long)]

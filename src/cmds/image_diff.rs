@@ -115,7 +115,7 @@ pub fn diff(app: &App, other: &str, image: Option<&str>, full: &Commands) -> Res
     note(
         app,
         &format!(
-            "{} images in both: {differ} differ, {} have the same code (what it reads, strings and tables, isn't compared); gd diff images IMAGE --vs {} lists one's functions",
+            "{} images in both: {differ} differ, {} have the same code (what it reads, strings and tables, isn't compared); `gd diff images IMAGE --vs {}` lists one's functions",
             both.len(),
             both.len() - differ,
             shell_word(other),

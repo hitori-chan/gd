@@ -6,7 +6,7 @@ description = "Ghidra from the command line"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/hitori-chan/gd"
 authors = ["hitori-chan <hitori1403@gmail.com>"]
-rust-version = "1.100"
+rust-version = "1.101"
 publish = false
 
 [features]
@@ -19,7 +19,7 @@ clap = { version = "4.6", features = ["derive"] }
 anstream = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["preserve_order"] }
-toml = "1.1"
+toml = "1.2"
 toml_edit = "0.25"
 thiserror = "2.0"
 anyhow = "1.0"

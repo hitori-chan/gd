@@ -224,7 +224,7 @@ fn cxx_classes() {
         "class get: {shape}"
     );
     let (_, err) = gd_err(&["-d", "shapes", "class", "get", "geo::Rec"]);
-    assert!(err.contains("tip: did you mean: geo::Rect?"), "{err}");
+    assert!(err.contains("tip: did you mean geo::Rect?"), "{err}");
 
     // Virtual calls: no symbol names the vtables, RTTI does.
     gd_ok(&["open", "shapes", "--analyze"]);
@@ -528,7 +528,9 @@ fn iokit() {
     );
     let slots = rows(&io(&["class", "slots", "Mid"]));
     assert!(
-        slots.iter().any(|s| s["target"] == "Mid::ping"),
+        slots
+            .iter()
+            .any(|s| s["target"] == "Leaf::ping" && s["class"] == "Leaf"),
         "{slots:?}"
     );
     // The import gives a registered class its structure: its size, and its

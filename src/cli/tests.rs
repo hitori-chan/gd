@@ -5,11 +5,8 @@ use super::*;
 #[test]
 fn menu_is_brief() {
     let help = command().render_help().to_string();
-    let head = format!(
-        "gd {}\n\nGhidra from the command line\n\nUsage: gd [OPTIONS] <COMMAND>\n\nProgram:\n",
-        env!("CARGO_PKG_VERSION")
-    );
-    assert!(help.starts_with(&head), "{help}");
+    let head = "Ghidra from the command line\n\nUsage: gd [OPTIONS] <COMMAND>\n\nProgram:\n";
+    assert!(help.starts_with(head), "{help}");
     // every command on a line of its own, its description one short line
     for c in Cli::command()
         .get_subcommands()

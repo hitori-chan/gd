@@ -145,7 +145,7 @@ fn java() {
     assert_eq!(code, Some(1), "{err}");
     assert!(
         err.contains("line 1 (`func(\"mian\")`): no function named 'mian'")
-            && err.contains("did you mean: main?"),
+            && err.contains("did you mean main?"),
         "gd's own errors keep their tips: {err}"
     );
 

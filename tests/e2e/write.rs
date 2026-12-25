@@ -63,7 +63,7 @@ fn mutations() {
 
     json_obj("cmt set", &gd_ok(&["cmt", "set", "main", "e2e comment"]));
     let r = first_row(&gd_ok(&["cmt", "ls", "e2e comment"]));
-    assert_eq!(r["function"], "main", "cmt ls: {r}");
+    assert_eq!(r["loc"], "main", "cmt ls: {r}");
     // `name+0x…` is an address, never snapped to the function entry.
     let r = rows(&gd_ok(&["dis", "main", "-n", "2", "-o", "jsonl"]));
     let second = format!(
@@ -250,7 +250,7 @@ fn mutations() {
     assert!(
         code == Some(1)
             && err.contains("nothing named 'comput'")
-            && err.contains("did you mean: compute?"),
+            && err.contains("did you mean compute?"),
         "sym rename on a missing name: {err}"
     );
     let out = gd_ok(&["type", "ls", "--limit", "0"]);
@@ -394,7 +394,7 @@ fn patched_code() {
     pc(&["patch", "bytes", "0x4011a9", "be 16 00 00 00 bf 16"]);
     let r = rows(&pc(&["patch", "ls"]));
     assert!(
-        r.len() == 1 && r[0]["size"] == 6 && r[0]["bytes"] == "16 00 00 00 bf 16",
+        r.len() == 1 && r[0]["size"] == 6 && r[0]["patched"] == "16 00 00 00 bf 16",
         "{r:?}"
     );
     undo("0x4011a9", 6, &were);
@@ -662,8 +662,8 @@ fn export() {
         code == Some(1)
             && err.contains("error: ex holds ")
             && err.contains(" settings:\n  patch bytes 0x")
-            && err.contains("tip: gd -d ex export --out FILE keeps them")
-            && err.contains("tip: gd rm ex --force deletes it all the same"),
+            && err.contains("tip: `gd -d ex export --out FILE` keeps them")
+            && err.contains("tip: `gd rm ex --force` deletes it all the same"),
         "{err}"
     );
     gd_ok(&["rm", "ex", "--force"]);

@@ -74,7 +74,7 @@ pub fn install(ghidra: &Ghidra, jdk: &Jdk) -> Result<PathBuf> {
         return Err(Error::hinted(
             Code::BadState,
             format!("{} is not gd's", tilde(&dir)),
-            ["move it away, then gd gui install"],
+            ["move it away, then `gd gui install`"],
         )
         .into());
     }
@@ -151,7 +151,7 @@ pub fn not_in_gui(project_path: &Path) -> Result<()> {
             "{} is open in Ghidra's GUI (pid {pid}), which gd does not stop",
             project_name(project_path)
         ),
-        ["gd save saves a program; close the project there to end it"],
+        ["`gd save` saves a program; close the project there to end it"],
     )
     .into())
 }
@@ -164,7 +164,7 @@ pub(super) fn outdated(ef: &EndpointFile) -> Error {
             "the plugin in Ghidra's GUI (pid {}) is another gd's",
             ef.pid
         ),
-        ["gd gui install puts this one's there, then restart Ghidra"],
+        ["`gd gui install` puts this one's there, then restart Ghidra"],
     )
 }
 
@@ -185,7 +185,7 @@ pub(super) fn locked_tips(pid: u32, ghidra: &Ghidra) -> Vec<String> {
     vec![
         match plugin(ghidra) {
             Ok(Plugin::Ours) => "gd's plugin loads as Ghidra starts: restart Ghidra, and gd works on the project open there",
-            _ => "gd gui install, then restart Ghidra: gd works on the project open there",
+            _ => "`gd gui install`, then restart Ghidra: gd works on the project open there",
         }
         .into(),
         "or close the project there".into(),

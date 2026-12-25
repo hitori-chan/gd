@@ -85,7 +85,7 @@ options](SYNTAX.md#list-options), and commands feed each other:
 | get one column, bare | `--fields name -o ids` |
 | describe many addresses | `gd addr A B C` |
 | write many functions' C | `gd fn ls X \| gd dec - --out c/` |
-| run many commands, one a line | [`gd batch FILE`](SYNTAX.md#batch) |
+| run many commands, one a line | [`gd batch FILE`](COMMANDS.md#gd-batch) |
 
 ## Get started on a binary
 

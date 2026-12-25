@@ -40,7 +40,7 @@ public final class InputFile {
         }
         List<Address> all = loaded.isEmpty() ? beside : loaded;
         if (all.isEmpty()) {
-            throw Err.notFound("file offset " + Bytes.hex(off) + " is loaded nowhere").hint("gd mem map shows each block's file_offset");
+            throw Err.notFound("file offset " + Bytes.hex(off) + " is loaded nowhere").hint("`gd mem map` shows each block's file_offset");
         }
         if (all.size() > 1) r.notes.add("file offset " + Bytes.hex(off) + " is loaded at " + all.size() + " addresses: this is " + all.get(0));
         return all.get(0);

@@ -158,7 +158,7 @@ public final class TypeCmds {
         Matcher fwd = Pattern.compile("struct\\s+(\\w+)\\s*;?").matcher(def);
         if (fwd.matches()) {
             String name = fwd.group(1);
-            if (dtm.getDataType(CategoryPath.ROOT, name) != null) throw Err.badArgs(name + " exists").hint("gd type get " + name + " shows it");
+            if (dtm.getDataType(CategoryPath.ROOT, name) != null) throw Err.badArgs(name + " exists").hint("`gd type get " + name + "` shows it");
             DataType added = r.note("Create struct " + name, () ->
                 dtm.addDataType(new StructureDataType(CategoryPath.ROOT, name, 0, dtm), DataTypeConflictHandler.REPLACE_HANDLER));
             return Json.obj("created", added.getPathName());
@@ -266,7 +266,7 @@ public final class TypeCmds {
             Throwable c = e.getCause() != null ? e.getCause() : e;
             if (!(c instanceof ghidra.program.model.util.CodeUnitInsertionException)) throw e;
             throw Err.badArgs("cannot put " + dt.getDisplayName() + " (" + dt.getLength() + " bytes) at " + addr
-                + ": instructions or the end of its block are in the way").hint("gd addr " + addr + " shows what is there");
+                + ": instructions or the end of its block are in the way").hint("`gd addr " + addr + "` shows what is there");
         }
         return Json.obj("applied", typeS, "address", addr);
     }

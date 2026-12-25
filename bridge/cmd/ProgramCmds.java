@@ -255,7 +255,7 @@ public final class ProgramCmds {
                 Address a = s.getAddress();
                 if (!a.isMemoryAddress() || p.getMemory().contains(a) || !p.getSymbolTable().isExternalEntryPoint(a)) continue;
                 r.notes.add("entry point " + a + " is outside memory, so analysis cannot start there: "
-                    + "gd fn create ADDR at the real entry, then gd open --analyze");
+                    + "`gd fn create ADDR` at the real entry, then `gd open --analyze`");
                 return;
             }
         }

@@ -205,7 +205,7 @@ fn split((v, neg): (u64, bool)) -> Result<(Vec<Json>, Option<String>), Error> {
         return Err(Error::hinted(
             Code::BadArgs,
             format!("{whole}'s halves are {low:#x} and {high:#x}: alone, each is everywhere"),
-            vec![format!("gd find const {whole} finds the whole value")],
+            vec![format!("`gd find const {whole}` finds the whole value")],
         ));
     }
     let halves = [("low", low), ("high", high)];

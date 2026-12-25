@@ -30,7 +30,7 @@ fn aliases_and_settings() {
                 .is_some_and(|s| s.ends_with(".gd.toml")),
         "the project's setting: {row}"
     );
-    // A local setting keeps the file's [db]; env wins; no unknown keys.
+    // A local setting keeps the file's [db]; env wins; no unknown settings.
     in_sub(&["cfg", "set", "limit", "2", "--local"], &[]);
     let toml = std::fs::read_to_string(ws().join(".gd.toml")).unwrap();
     assert!(
@@ -63,7 +63,7 @@ fn aliases_and_settings() {
     let (_, err) = gd_err(&["-d", "other.bin", "info"]);
     assert!(
         err.contains("other.bin is not open in this workspace")
-            && err.contains("tip: gd open other.bin imports it"),
+            && err.contains("tip: `gd open other.bin` imports it"),
         "{err}"
     );
     // An alias whose program is gone (a workspace file from elsewhere):
@@ -197,7 +197,7 @@ fn fail_fast() {
     assert_eq!(code, Some(2), "a bad filter is a usage error");
     let (_, err) = gd_err(&["-d", "no-such-project:", "fn", "ls"]);
     assert!(
-        err.contains("error: no project no-such-project") && err.contains("tip: gd open FILE"),
+        err.contains("error: no project no-such-project") && err.contains("tip: `gd open FILE"),
         "missing project: {err}"
     );
     let empty = base().join("empty");
@@ -207,7 +207,7 @@ fn fail_fast() {
     assert!(
         !out.status.success()
             && err.contains("error: no project here")
-            && err.contains("tip: gd open FILE"),
+            && err.contains("tip: `gd open FILE"),
         "no workspace: {err}"
     );
     // A settings file with a key gd doesn't know: refused, until it is out.
@@ -217,9 +217,9 @@ fn fail_fast() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
         out.status.code() == Some(2)
-            && err.contains("unknown key old.key")
+            && err.contains("unknown setting old.key")
             && err.contains("tip: `gd cfg unset old.key --local` takes it out"),
-        "an unknown key: {err}"
+        "an unknown setting: {err}"
     );
     let unset = &["cfg", "unset", "old.key", "--local"];
     ok(unset, gd_in(&empty, unset, &[]));

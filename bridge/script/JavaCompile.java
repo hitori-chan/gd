@@ -46,7 +46,7 @@ public final class JavaCompile {
     static StandardJavaFileManager files() throws IOException {
         if (files != null) return files;
         javac = ToolProvider.getSystemJavaCompiler();
-        if (javac == null) throw Err.badState("this Java has no compiler").hint("Ghidra needs a full JDK (gd doctor)");
+        if (javac == null) throw Err.badState("this Java has no compiler").hint("Ghidra needs a full JDK (`gd doctor`)");
         StandardJavaFileManager fm = javac.getStandardFileManager(null, Locale.ROOT, null);
         List<File> cp = new ArrayList<>();
         // Ghidra's class loader keeps the property up to date.

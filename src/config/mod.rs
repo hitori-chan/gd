@@ -1,11 +1,12 @@
 //! Configuration: one key set ([`KEYS`]), layered.
 //!
 //! Precedence (highest wins): flag > env (`GD_<KEY>`, `.` → `_`; e.g.
-//! `GD_TIMEOUT_READ`) > the workspace's `.gd.local.toml`, then `.gd.toml`
+//! `GD_TIMEOUT_CALL`) > the workspace's `.gd.local.toml`, then `.gd.toml`
 //! (nearest at or above the cwd) > global `$XDG_CONFIG_HOME/gd/config.toml`
 //! > discovery > default.
 //!
-//! All files take the same keys. Paths expand `~` and resolve relative to
+//! All files take the same keys, but for those that name what gd runs, which
+//! a workspace's can't have. Paths expand `~` and resolve relative to
 //! the file that holds them (env paths: the cwd). A workspace file's `[db]`
 //! table is the workspace's programs (`crate::workspace`).
 
@@ -302,14 +303,14 @@ impl Config {
     /// Reply wait for quick commands.
     #[must_use]
     pub fn read_timeout(&self) -> Option<Duration> {
-        self.secs("timeout.read")
+        self.secs("timeout.call")
     }
 
     /// Reply wait for long commands (import, analyze, decompile, …):
-    /// unbounded unless `timeout.read` is set explicitly.
+    /// unbounded unless `timeout.call` is set explicitly.
     #[must_use]
     pub fn long_read_timeout(&self) -> Option<Duration> {
-        self.lookup("timeout.read")?;
+        self.lookup("timeout.call")?;
         self.read_timeout()
     }
 

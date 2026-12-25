@@ -155,7 +155,7 @@ line:
 ```text
 → {"v":1,"id":7,"tok":"…","cmd":"functions","args":{"filter":"crc","limit":50},"prog":"kext"}
 ← {"v":1,"id":7,"ok":true,"data":{"count":12,"rows":[…],"total":12}}
-← {"v":1,"id":7,"ok":false,"err":{"code":"not_found","msg":"no function named 'crc'","hints":["did you mean: crc32?"]}}
+← {"v":1,"id":7,"ok":false,"err":{"code":"not_found","msg":"no function named 'crc'","hints":["did you mean crc32?"]}}
 ```
 
 - **Socket** `$XDG_RUNTIME_DIR/ghidra-<sha16>.sock`, else

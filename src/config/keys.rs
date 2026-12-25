@@ -63,7 +63,7 @@ pub const KEYS: &[Key] = &[
         "bridge start, secs (0 = none)",
     ),
     key(
-        "timeout.read",
+        "timeout.call",
         Kind::Number,
         "300",
         "reply wait, secs (0 = none)",
@@ -96,10 +96,10 @@ pub fn spec(name: &str) -> Result<&'static Key> {
 
 pub(super) fn unknown(name: &str) -> String {
     let names: Vec<&str> = KEYS.iter().map(|k| k.name).collect();
-    format!("unknown key {name} (keys: {})", names.join(", "))
+    format!("unknown setting {name} (settings: {})", names.join(", "))
 }
 
-/// `limit` → `GD_LIMIT`, `timeout.read` → `GD_TIMEOUT_READ`.
+/// `limit` → `GD_LIMIT`, `timeout.call` → `GD_TIMEOUT_CALL`.
 #[must_use]
 pub fn env_name(key: &str) -> String {
     format!("GD_{}", key.to_ascii_uppercase().replace('.', "_"))

@@ -56,7 +56,7 @@ pub struct Cli {
     #[arg(short, long, action = clap::ArgAction::Count, global = true, hide = true)]
     pub verbose: u8,
 
-    /// Seconds Ghidra may spend on the command [default: timeout.read]
+    /// Seconds Ghidra may spend on the command [default: timeout.call]
     #[arg(long, global = true, value_name = "SECS", hide = true)]
     pub timeout: Option<u64>,
 }
@@ -105,12 +105,12 @@ pub enum Commands {
         #[command(flatten)]
         q: QueryOpts,
     },
-    /// Delete a program from its project
+    /// Delete programs from their projects
     Rm {
-        /// An alias, a binary, NAME or PROJECT:NAME
-        #[arg(id = "rm_db", value_name = "DB")]
-        db: String,
-        /// Delete it although it holds what you set (what gd export writes)
+        /// Aliases, binaries, NAMEs or PROJECT:NAMEs: all are deleted, or none
+        #[arg(id = "rm_db", value_name = "DB", required = true)]
+        db: Vec<String>,
+        /// Delete them although they hold what you set (what gd export writes)
         #[arg(long)]
         force: bool,
     },
@@ -255,7 +255,7 @@ pub enum Commands {
         #[arg(long)]
         clear_stale: bool,
     },
-    /// Work on the project open in Ghidra's GUI
+    /// Install or remove gd's plugin for Ghidra's GUI
     Gui {
         #[command(subcommand)]
         cmd: GuiCmd,

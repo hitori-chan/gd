@@ -89,7 +89,7 @@ fn relocations() {
     let mine = on("i386", &["patch", "ls"]);
     let r = first_row(&mine);
     assert!(
-        r["loc"] == "pick+0x7" && r["bytes"] == "c1 44 33 22 11",
+        r["loc"] == "pick+0x7" && r["patched"] == "c1 44 33 22 11",
         "{mine}"
     );
     gd_ok(&["open", "i386", "--analyze"]);

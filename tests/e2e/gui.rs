@@ -243,7 +243,7 @@ fn outdated(h: &mut Holder) {
     for args in [&["fn", "ls"][..], &["info"]] {
         let (_, err) = gd_err(args);
         assert!(
-            err.contains("the plugin in Ghidra's GUI") && err.contains("tip: gd gui install"),
+            err.contains("the plugin in Ghidra's GUI") && err.contains("tip: `gd gui install"),
             "{args:?}: {err}"
         );
     }

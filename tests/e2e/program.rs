@@ -225,7 +225,7 @@ fn teardown() {
         err.contains(&format!(
             "{}:hello holds 1 setting:\n  cmt set 0x",
             project()
-        )) && err.contains(&format!("tip: gd proj rm {} --force", project())),
+        )) && err.contains(&format!("tip: `gd proj rm {} --force", project())),
         "{err}"
     );
     assert_eq!(

@@ -13,10 +13,9 @@ gd runs on Linux, with Ghidra 12.2 or later.
 
 | Component | Version | For |
 |---|---|---|
-| Linux | | everything: gd runs on Linux only |
 | [Ghidra](https://github.com/NationalSecurityAgency/ghidra) | 12.2 or later | everything; gd runs it headless |
 | A full JDK, with `javac` | 25 or later | running Ghidra and compiling gd's bridge |
-| [Rust](https://rustup.rs) | 1.100 or later | building gd |
+| [Rust](https://rustup.rs) | 1.101 or later | building gd |
 
 gd finds Ghidra by itself, on `PATH` or in the [usual
 places](USAGE.md#ghidra-and-the-jdk); `gd cfg set install_dir DIR` names
@@ -92,7 +91,8 @@ cargo uninstall gd
 ```
 
 gd's files are in three places. Delete them to remove its projects,
-caches and settings:
+caches and settings, after [`gd export`](COMMANDS.md#gd-export) of the work
+you want to keep:
 
 | Directory | Holds |
 |---|---|

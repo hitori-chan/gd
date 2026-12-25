@@ -62,7 +62,7 @@ pub fn open(app: &App, session: &mut Option<Session>, a: &OpenArgs) -> Result<St
             Error::hinted(
                 Code::BadArgs,
                 format!("--fresh: no file for {}", t.label()),
-                ["gd open FILE --fresh imports a file again"],
+                ["`gd open FILE --fresh` imports a file again"],
             )
         })?;
         return import(app, session, a, entry, known);
@@ -137,7 +137,7 @@ fn import(
                 app.ws.show_entry(other)
             ),
             [format!(
-                "gd open {}{part} --name ALIAS imports it under another alias",
+                "`gd open {}{part} --name ALIAS` imports it under another alias",
                 shell_word(&entry.file.to_string_lossy())
             )],
         )
@@ -354,7 +354,7 @@ fn project_for(dir: &Path) -> Result<String> {
         Error::hinted(
             Code::BadArgs,
             format!("no project for {}", tilde(dir)),
-            ["gd cfg set project NAME --local names one"],
+            ["`gd cfg set project NAME --local` names one"],
         )
     };
     if dir.parent().is_none() || dirs::home_dir().as_deref() == Some(dir) {

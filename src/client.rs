@@ -69,7 +69,7 @@ pub fn client_id() -> String {
 }
 
 /// Commands whose run time scales with the program or the input: no read
-/// timeout unless `timeout.read` is set explicitly.
+/// timeout unless `timeout.call` is set explicitly.
 fn is_long(cmd: &str) -> bool {
     matches!(
         cmd,
@@ -146,7 +146,7 @@ impl BridgeClient {
         }
     }
 
-    /// Timeouts from the config (`timeout.read`, `timeout.connect`).
+    /// Timeouts from the config (`timeout.call`, `timeout.connect`).
     pub fn set_timeouts(&mut self, cfg: &Config) {
         self.short = cfg.read_timeout();
         self.long = cfg.long_read_timeout();

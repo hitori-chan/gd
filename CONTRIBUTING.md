@@ -5,7 +5,7 @@ says how it works and [what each file
 does](docs/ARCHITECTURE.md#source-layout): read its
 [Decisions](docs/ARCHITECTURE.md#decisions) and the [Ghidra
 notes](docs/GHIDRA.md) before changing behaviour. The [Plan](docs/PLAN.md)
-says what comes next.
+says what comes next, and what was declined.
 
 - [Set up](#set-up)
 - [Test](#test)
@@ -142,8 +142,8 @@ These hold gd together; a change that breaks one needs a reason in
    and never touches a project another process holds. Scratch files go in
    the private state dir (`bridge::Scratch`), never `/tmp`.
 7. **Human output on a terminal, compact rows in a pipe** (`dis`, `dec`,
-   `cg dot` and `script run` print their text in both); `-o` and `--json`
-   override. Nothing else changes the output.
+   `cg dot` and `script run` print their text in both), whatever runs gd.
+   `-o`, `--json` and the `format` setting override.
 8. **Heavy crates only behind cargo features** (`setup`).
 
 ## Conventions
@@ -208,7 +208,7 @@ These hold gd together; a change that breaks one needs a reason in
   | `docs/ARCHITECTURE.md` | how it works now, and why |
   | `docs/PASSES.md` | what each recovery pass does, and how it decides |
   | `docs/GHIDRA.md` | what Ghidra does that isn't documented |
-  | `docs/PLAN.md` | what comes next |
+  | `docs/PLAN.md` | what comes next, and what was declined |
   | `docs/RESEARCH.md` | what was measured |
   | `docs/img/` | the pictures, and the data and script that draw them |
 
@@ -218,6 +218,9 @@ These hold gd together; a change that breaks one needs a reason in
 - `docs/img/charts.py` draws the charts from `research.json` and the
   README's terminal from `demo.txt`, what gd printed. Change those, never
   an SVG.
+- A command, error or tip that changes also changes in the Guide's
+  [Common mistakes](docs/GUIDE.md#common-mistakes) and [Quick
+  reference](docs/GUIDE.md#quick-reference), where they name it.
 
 ## Commits and versions
 

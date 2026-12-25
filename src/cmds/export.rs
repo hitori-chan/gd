@@ -88,7 +88,7 @@ fn line(row: &[String]) -> String {
 /// `rm` (`gd rm kext`) would delete it.
 pub fn nothing_set(s: &mut Session, label: &str, rm: &str) -> Result<()> {
     const SHOWN: usize = 3;
-    let force = format!("{rm} --force deletes it all the same");
+    let force = format!("`{rm} --force` deletes it all the same");
     let rows = match set(s) {
         Ok((rows, ..)) if rows.is_empty() => return Ok(()),
         Ok((rows, ..)) => rows,
@@ -109,7 +109,7 @@ pub fn nothing_set(s: &mut Session, label: &str, rm: &str) -> Result<()> {
     if n > SHOWN {
         why.push_str("\n  …");
     }
-    let keep = format!("gd -d {} export --out FILE keeps them", shell_word(label));
+    let keep = format!("`gd -d {} export --out FILE` keeps them", shell_word(label));
     Err(Error::hinted(Code::BadState, why, [keep, force]).into())
 }
 
@@ -136,7 +136,7 @@ pub fn set_aside(app: &App, s: &mut Session, alias: &str) -> Result<Option<(Path
     )?;
     let n = rows.len();
     let back = format!(
-        "{alias} held {n} setting{}: gd -d {} batch {} sets them again",
+        "{alias} held {n} setting{}: `gd -d {} batch {}` sets them again",
         if n == 1 { "" } else { "s" },
         shell_word(alias),
         shell_word(&file.to_string_lossy())
@@ -231,7 +231,7 @@ fn keeps_all(path: &Path, new: &str, program: &str) -> Result<()> {
             what.join(", ")
         ),
         format!(
-            "gd -d {} batch {} puts them back first",
+            "`gd -d {} batch {}` puts them back first",
             shell_word(program),
             shell_word(&shown.to_string())
         ),

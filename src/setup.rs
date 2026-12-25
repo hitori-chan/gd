@@ -101,11 +101,11 @@ fn run_impl(a: &SetupArgs) -> Result<()> {
     // Discovery scans the default dir; a custom --dir must be configured.
     if a.dir.is_some() {
         println!(
-            "next: gd cfg set install_dir {}",
+            "next: `gd cfg set install_dir {}`",
             crate::cmds::shell_word(&target.to_string_lossy())
         );
     } else {
-        println!("gd finds it automatically (check: gd doctor)");
+        println!("gd finds it automatically (check: `gd doctor`)");
     }
     let jdk = crate::ghidra::Ghidra::detect(&target).map(|g| crate::ghidra::resolve_jdk(&g));
     if !matches!(jdk, Some(Ok(_))) {

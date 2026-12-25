@@ -68,7 +68,8 @@ pub struct DecArgs {
 pub enum FnCmd {
     /// List functions
     Ls {
-        /// Part of the name, any case
+        /// Part of the name, any case (* is any text), or a regular expression
+        /// written as one ('a|b', '^X')
         pattern: Option<String>,
         /// From this address
         #[arg(long, value_name = "ADDR")]
@@ -204,7 +205,8 @@ pub enum CgCmd {
 pub enum ClassCmd {
     /// List classes: from RTTI, vtable symbols, IOKit, Objective-C metadata
     Ls {
-        /// Part of the name, any case
+        /// Part of the name, any case (* is any text), or a regular expression
+        /// written as one ('a|b', '^X')
         pattern: Option<String>,
         #[command(flatten)]
         q: QueryOpts,
@@ -304,7 +306,8 @@ pub enum MemCmd {
 pub enum SymCmd {
     /// List symbols: labels, imports (import), exports (export)
     Ls {
-        /// Part of the name, any case
+        /// Part of the name, any case (* is any text), or a regular expression
+        /// written as one ('a|b', '^X')
         pattern: Option<String>,
         /// Also the names Ghidra makes up (DAT_…, LAB_…)
         #[arg(long)]

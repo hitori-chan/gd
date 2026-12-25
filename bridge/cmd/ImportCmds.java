@@ -66,7 +66,7 @@ public final class ImportCmds {
         ProjectData project = r.programs.project.getProjectData();
         DomainFile old = project.getFile(Programs.path(name));
         if (old != null && !r.bool("replace", false)) {
-            throw Err.badArgs("program already exists: " + name).hint("gd open FILE --name NEW imports another copy");
+            throw Err.badArgs("program already exists: " + name).hint("`gd open FILE --name NEW` imports another copy");
         }
         if (old != null) r.programs.notShown(old);
         String kernel = old == null ? null : Kernel.of(old.getMetadata());
@@ -116,8 +116,8 @@ public final class ImportCmds {
         ProgramCmds.noteEntryOutside(r, p);
         noteRelocations(r, p);
         if (analyze && BinaryLoader.BINARY_NAME.equals(p.getExecutableFormat()) && InfoCmds.functionCount(p) == 0) {
-            r.notes.add("nothing in raw bytes says where code starts: gd fn gaps -f 'NOT padding' lists what reads as functions, "
-                + "and with -o ids | gd fn create - makes them");
+            r.notes.add("nothing in raw bytes says where code starts: `gd fn gaps -f 'NOT padding'` lists what reads as functions, "
+                + "and with `-o ids | gd fn create -` makes them");
         }
         JsonObject d = InfoCmds.counted(Json.putAll(ProgramCmds.programRef(p, df), "analyzed", analyze), p);
         recovered.entrySet().forEach(e -> d.add(e.getKey(), e.getValue()));
@@ -133,7 +133,7 @@ public final class ImportCmds {
         left.entrySet().stream().limit(3).forEach(e -> types.add(e.getKey() + " " + e.getValue()));
         if (left.size() > 3) types.add("…");
         r.notes.add(n + " relocations Ghidra can't apply (" + types + "): addresses and constants in the code there are wrong; "
-            + "gd dis names each, gd info counts them");
+            + "`gd dis` names each, `gd info` counts them");
     }
 
     /** How to load a file as the request says, not as its format does: its

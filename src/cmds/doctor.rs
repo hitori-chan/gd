@@ -103,7 +103,7 @@ pub fn doctor(app: &App, clear_stale: bool) -> Result<String> {
             Plugin::Missing => out.push(json!({
                 "check": "gui plugin",
                 "ok": "-",
-                "detail": "not installed: gd gui install lets gd work on the project open in Ghidra's GUI",
+                "detail": "not installed: `gd gui install` lets gd work on the project open in Ghidra's GUI",
             })),
             Plugin::Ours => line(&mut out, true, false, "gui plugin", dir),
             Plugin::Outdated => line(
@@ -111,7 +111,7 @@ pub fn doctor(app: &App, clear_stale: bool) -> Result<String> {
                 false,
                 true,
                 "gui plugin",
-                format!("{dir} is another gd's: gd gui install, then restart Ghidra"),
+                format!("{dir} is another gd's: `gd gui install`, then restart Ghidra"),
             ),
         }
     }

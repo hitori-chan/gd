@@ -37,10 +37,10 @@ fn a_shared_directorys_file_sets_nothing_below_it() {
     let d = tempfile::tempdir().unwrap();
     let (tmp, work) = (d.path().join("tmp"), d.path().join("tmp/work"));
     std::fs::create_dir_all(&work).unwrap();
-    write(&tmp.join(FILE), "install_dir = \"/planted\"\n");
+    write(&tmp.join(FILE), "project = \"/planted\"\n");
     let get = |at: &Path| {
         let c = load(at, &d.path().join("none.toml"), &[]).unwrap();
-        c.effective("install_dir").map(|(v, _)| v)
+        c.effective("project").map(|(v, _)| v)
     };
     assert_eq!(get(&work).as_deref(), Some("/planted"));
     std::fs::set_permissions(&tmp, PermissionsExt::from_mode(0o1777)).unwrap();
@@ -76,11 +76,10 @@ fn paths_expand_relative_to_their_file() {
     let ws = d.path().join("ws");
     write(
         &ws.join(FILE),
-        "projects_dir = \"store\"\nscripts_dir = \"~/s\"\nproject = \"re/agx.gpr\"\n",
+        "projects_dir = \"store\"\nproject = \"re/agx.gpr\"\n",
     );
     let c = load(&ws.join("sub"), &d.path().join("none/config.toml"), &[]).unwrap();
     assert_eq!(c.projects_dir(), ws.join("store"));
-    assert_eq!(c.scripts_dir(), dirs::home_dir().unwrap().join("s"));
     let p = c.project().unwrap();
     assert_eq!(Path::new(&p), ws.join("re/agx.gpr"));
     // A bare project name stays a name.
@@ -89,17 +88,41 @@ fn paths_expand_relative_to_their_file() {
     assert_eq!(c.project().as_deref(), Some("agx"));
 }
 
+/// A workspace's file may come with an archive: it names no program gd runs.
+#[test]
+fn a_workspace_names_no_program() {
+    let d = tempfile::tempdir().unwrap();
+    let global = d.path().join("none/config.toml");
+    for file in [FILE, crate::workspace::LOCAL] {
+        for key in ["install_dir", "scripts_dir"] {
+            let path = d.path().join(file);
+            write(&path, &format!("{key} = \"x\"\n"));
+            let e = load(d.path(), &global, &[]).unwrap_err();
+            assert!(e.to_string().contains("not from a workspace"), "{e}");
+            assert_eq!(
+                e.hints(),
+                [format!("`gd cfg unset {key} --local` takes it out")]
+            );
+            std::fs::remove_file(&path).unwrap();
+            let c = load(d.path(), &global, &[]).unwrap();
+            assert!(c.writable(true).set(key, "/x").is_err() && !path.exists());
+            assert!(c.writable(false).set(key, "/x").is_ok());
+            std::fs::remove_file(&global).unwrap();
+        }
+    }
+}
+
 #[test]
 fn bad_keys_and_values_rejected() {
     let d = tempfile::tempdir().unwrap();
     let global = d.path().join("config.toml");
     write(&global, "bogus = 1\n");
     let e = load(d.path(), &global, &[]).unwrap_err().to_string();
-    assert!(e.contains("unknown key bogus"), "{e}");
+    assert!(e.contains("unknown setting bogus"), "{e}");
     // It can be taken out: a key, not a table of them or an alias.
     write(
         &global,
-        "limit = 3\n[old]\nkey = 1\n[timeout]\nread = 9\n[db]\none = \"x\"\n",
+        "limit = 3\n[old]\nkey = 1\n[timeout]\ncall = 9\n[db]\none = \"x\"\n",
     );
     let e = load(d.path(), &global, &[]).unwrap_err();
     assert_eq!(e.hints(), ["`gd cfg unset old.key` takes it out"]);
@@ -126,7 +149,7 @@ fn bad_keys_and_values_rejected() {
     let e = load(d.path(), &global, &[]).unwrap_err().to_string();
     assert!(e.contains("unknown output format 'bogus'"), "{e}");
     write(&global, "");
-    assert!(load(d.path(), &global, &[("GD_TIMEOUT_READ", "soon")]).is_err());
+    assert!(load(d.path(), &global, &[("GD_TIMEOUT_CALL", "soon")]).is_err());
 }
 
 #[test]
@@ -152,7 +175,7 @@ fn set_and_unset_change_one_key() {
     assert!(l.set("nope", "1").is_err());
     let l = load(d.path(), &global, &[]).unwrap().writable(false);
     assert!(l.unset("project").unwrap());
-    assert!(l.unset("timeout.read").unwrap());
+    assert!(l.unset("timeout.call").unwrap());
     let text = std::fs::read_to_string(&global).unwrap();
     assert!(
         text.contains("[timeout]") && text.contains("# mine\nlimit = 7   # rows\n"),
@@ -188,7 +211,7 @@ fn ones_own_file_wins() {
 #[test]
 fn variables() {
     assert_eq!(env_name("limit"), "GD_LIMIT");
-    assert_eq!(env_name("timeout.read"), "GD_TIMEOUT_READ");
+    assert_eq!(env_name("timeout.call"), "GD_TIMEOUT_CALL");
     // Ghidra's own name for its install counts, behind gd's
     let d = tempfile::tempdir().unwrap();
     let from = |env: &[(&str, &str)]| {

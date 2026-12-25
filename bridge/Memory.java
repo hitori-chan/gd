@@ -34,7 +34,7 @@ final class Memory implements ErrorLogger {
     /** How to have twice what it has. */
     static String more() {
         long gb = Math.max(2, Math.ceilDiv(heap(), 1024) * 2);
-        return "gd close, then GHIDRA_HEADLESS_MAXMEM=" + gb + "G in gd's environment: the next bridge takes up to " + gb + " GB";
+        return "`gd close`, then GHIDRA_HEADLESS_MAXMEM=" + gb + "G in gd's environment: the next bridge takes up to " + gb + " GB";
     }
 
     private static long heap() {

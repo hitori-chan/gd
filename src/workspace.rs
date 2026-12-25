@@ -12,7 +12,7 @@
 //! kext = "kexts/AGXG15C_1483.macho"
 //! tool_arm64 = { file = "tool", arch = "arm64" }
 //! AGXG15C = { kernelcache = "kc", kext = "com.apple.AGXG15C" }
-//! libobjc_A = { cache = "dsc", image = "/usr/lib/libobjc.A.dylib" }
+//! libobjc_A = { dyld_cache = "dsc", image = "/usr/lib/libobjc.A.dylib" }
 //! ```
 //!
 //! What `open` and `use` record goes in one of them (`alias_file`): a
@@ -60,7 +60,7 @@ pub enum Part {
 /// Each part's keys in `[db]`: the file's, and the part's own.
 const ARCH: (&str, &str) = ("file", "arch");
 const KEXT: (&str, &str) = ("kernelcache", "kext");
-const IMAGE: (&str, &str) = ("cache", "image");
+const IMAGE: (&str, &str) = ("dyld_cache", "image");
 
 impl Entry {
     #[must_use]
@@ -195,7 +195,7 @@ impl Workspace {
         let base = f.parent().unwrap_or(Path::new("/"));
         let bad = |k: &str| {
             Error::Config(format!(
-                "{}: db.{k} must be a path, {{ file = PATH, arch = ARCH }}, {{ kernelcache = PATH, kext = BUNDLE }} or {{ cache = PATH, image = PATH }}",
+                "{}: db.{k} must be a path, {{ file = PATH, arch = ARCH }}, {{ kernelcache = PATH, kext = BUNDLE }} or {{ dyld_cache = PATH, image = PATH }}",
                 f.display()
             ))
         };
@@ -721,7 +721,7 @@ mod tests {
         let text = std::fs::read_to_string(&f).unwrap();
         assert!(
             text.ends_with(
-                "libobjc_A = { cache = \"tool\", image = \"/usr/lib/libobjc.A.dylib\" }\n"
+                "libobjc_A = { dyld_cache = \"tool\", image = \"/usr/lib/libobjc.A.dylib\" }\n"
             ),
             "{text}"
         );

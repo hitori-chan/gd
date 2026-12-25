@@ -266,7 +266,7 @@ public final class Baseline {
         // Ghidra keeps no empty map: an import that found no function
         if (recorded(p)) return new AddressSet();
         throw Err.badState("gd has no record of what the analysis of " + p.getDomainFile().getName()
-            + " made, to tell it from what was set by hand").hint("gd export writes programs this gd imported");
+            + " made, to tell it from what was set by hand").hint("`gd export` writes programs this gd imported");
     }
 
     /** Tells a change made at a time by hand from the analysis's. */

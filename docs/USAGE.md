@@ -79,7 +79,7 @@ kext = "kexts/AGXG15C_1483.macho"
 old = "kexts/AGXG15C_1471.macho"
 tool_arm64 = { file = "tool", arch = "arm64" }    # gd open tool --arch arm64
 AGXG15C = { kernelcache = "kc", kext = "com.apple.AGXG15C" }    # gd open kc --kext AGXG15C
-libobjc_A = { cache = "dsc", image = "/usr/lib/libobjc.A.dylib" }    # gd open dsc --image libobjc.A
+libobjc_A = { dyld_cache = "dsc", image = "/usr/lib/libobjc.A.dylib" }    # gd open dsc --image libobjc.A
 ```
 
 `gd open` writes it: the project, the alias (the file's name, or
@@ -97,7 +97,7 @@ An alias is the program's name in the project: any that Ghidra takes (no
 | `gd open ALIAS` | opens a program again by its alias (`--analyze`, `--fresh` with it) |
 | `gd use DB` | makes DB the default; `gd use` prints it |
 | `gd ls` | the workspace's programs (`default`, `open`, `missing`), then the project's others; `--all` every project's |
-| `gd rm DB` | deletes the program from the project, and its alias |
+| `gd rm DB…` | deletes programs from their projects, and their aliases |
 | `gd proj ls`, `gd proj rm P` | the projects in `projects_dir`; delete one (its bridge stopped first) |
 | `gd prune --gone`, `gd prune --unused 60` | deletes the programs whose file is gone, or that no command used for 60 days, but for those that hold work: it lists them, and asks |
 
@@ -168,7 +168,7 @@ $ gd status
 project=agx  pid=41213  gui=true  program=kext  up=2m10s  ghidra=12.2
 $ gd close
 error: agx is open in Ghidra's GUI (pid 41213), which gd does not stop
-  tip: gd save saves a program; close the project there to end it
+  tip: `gd save` saves a program; close the project there to end it
 ```
 
 Without the plugin a command on a project the GUI holds fails at once:
@@ -176,7 +176,7 @@ Without the plugin a command on a project the GUI holds fails at once:
 ```console
 $ gd fn ls
 error: project ~/gd-projects/agx is locked by pid 41213
-  tip: gd gui install, then restart Ghidra: gd works on the project open there
+  tip: `gd gui install`, then restart Ghidra: gd works on the project open there
   tip: or close the project there
 ```
 
@@ -195,7 +195,7 @@ error: project ~/gd-projects/agx is locked by pid 41213
 
 | Limit | On | Changed with |
 |---|---|---|
-| none | an import, an analysis, decompiling, a search | `--timeout SECS`, or the `timeout.read` setting |
+| none | an import, an analysis, decompiling, a search | `--timeout SECS`, or the `timeout.call` setting |
 | 300 s | the reply to any other command | the same (`0`: no limit) |
 | none | the decompiler, for one function | `--timeout SECS`, or `timeout.decompile` |
 
@@ -257,7 +257,7 @@ launcher picks, and `gd open` makes a project for the directory it runs in.
 | `format` | `auto` | output format; `auto` is a table on a terminal, compact rows in a pipe |
 | `limit` | `100` | rows a list prints without `--limit` (`0`: all); unset, a list in a pipe prints all |
 | `timeout.launch` | `240` | seconds a bridge may take to start (`0`: no limit) |
-| `timeout.read` | `300` | seconds to wait for a reply; long commands (import, analysis, decompiling, searches) wait as long as they take unless it is set |
+| `timeout.call` | `300` | seconds to wait for a reply; long commands (import, analysis, decompiling, searches) wait as long as they take unless it is set |
 | `timeout.shutdown` | `60` | seconds `close` waits for the bridge to exit, its programs saved, before it kills it |
 | `timeout.connect` | `60` | seconds to retry connecting while a bridge starts |
 | `timeout.decompile` | `0` | seconds Ghidra's decompiler may spend on one function (`0`: no limit) |
@@ -276,15 +276,17 @@ The first of these that sets a key wins:
 
 1. the command line (`-o`, `--limit`, `--timeout`, `-d`)
 2. the environment: `GD_` and the key in capitals, `.` as `_`
-   (`GD_TIMEOUT_READ`)
+   (`GD_TIMEOUT_CALL`)
 3. the workspace, in the working directory or a parent:
    `.gd.local.toml`, then `.gd.toml`
 4. the global file: `$XDG_CONFIG_HOME/gd/config.toml`
    (`~/.config/gd/config.toml`)
 5. what gd finds, then the defaults
 
-All files take the same keys. A path may start with `~` and is relative
-to the file that holds it.
+A path may start with `~` and is relative to the file that holds it. All
+files take the same keys, but `install_dir` and `scripts_dir` in a
+workspace's are an error: they name what gd runs, and a workspace may come
+with an archive somebody else packed.
 
 ```sh
 gd cfg                              # every setting, its value and its source
@@ -294,7 +296,7 @@ gd cfg set limit 200 --local        # in the workspace's .gd.toml
 gd cfg unset limit --local
 ```
 
-Writes keep the file's comments and order. An unknown key is an error, and
+Writes keep the file's comments and order. An unknown setting is an error, and
 so is a value that isn't of its kind: every command refuses the file until
 `gd cfg unset KEY` takes it out. Several gd at once change a file one
 after the other, and it is written whole or not at all.

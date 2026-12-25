@@ -128,7 +128,7 @@ fn members() {
     );
     let (code, err) = gd_err(&["-d", "fw", "xref", "to", "e2e_conn.stat"]);
     assert!(
-        code == Some(1) && err.contains("did you mean: state?"),
+        code == Some(1) && err.contains("did you mean state?"),
         "{err}"
     );
     gd_ok(&["rm", "fw", "--force"]);

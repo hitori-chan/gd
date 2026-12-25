@@ -45,7 +45,7 @@ public final class Status {
     synchronized void stop(boolean save) throws Exception {
         if (gui) {
             throw Err.badState(project + " is open in Ghidra's GUI, which gd does not stop")
-                .hint("gd save saves a program; close the project there to end it");
+                .hint("`gd save` saves a program; close the project there to end it");
         }
         if (stopped) return;
         try {
@@ -71,7 +71,7 @@ public final class Status {
         lane.close(0);
     }
 
-    private static final String NO_SAVE = "gd close --no-save stops the bridge and drops what is not saved";
+    private static final String NO_SAVE = "`gd close --no-save` stops the bridge and drops what is not saved";
 
     /** A request was answered: the last one lets the bridge exit. */
     void answered() {

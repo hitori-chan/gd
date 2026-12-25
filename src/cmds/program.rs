@@ -48,7 +48,7 @@ pub fn use_db(app: &App, db: Option<&str>) -> Result<String> {
                     .map_or(String::new(), |e| format!(" ({})", app.ws.show_entry(e)));
                 message(app, &format!("{d}{file}"))
             }
-            None => message(app, "no default program (gd use DB sets one)"),
+            None => message(app, "no default program (`gd use DB` sets one)"),
         });
     };
     let t = app.resolve(db)?;
@@ -56,7 +56,7 @@ pub fn use_db(app: &App, db: Option<&str>) -> Result<String> {
         return Err(Error::hinted(
             Code::NotFound,
             format!("{db} is no alias of this workspace"),
-            ["gd open FILE adds one; gd ls lists them"],
+            ["`gd open FILE` adds one; `gd ls` lists them"],
         )
         .into());
     };
@@ -122,7 +122,7 @@ pub fn ls(app: &App, all: bool, full: &Commands) -> Result<String> {
             rows.push(r);
         }
         if rows.is_empty() {
-            crate::cmds::note(app, "no programs here (gd open FILE imports one)");
+            crate::cmds::note(app, "no programs here (`gd open FILE` imports one)");
         }
     }
     crate::cmds::rows(app, full, rows, app.output_format(None))
@@ -255,40 +255,81 @@ pub fn close(app: &App, session: &mut Option<Session>, no_save: bool) -> Result<
     ))
 }
 
-/// `gd rm DB`: the program out of its project, and its alias out of the
-/// workspace; not one that holds work, unless `force`.
-pub fn rm(app: &App, session: &mut Option<Session>, db: &str, force: bool) -> Result<String> {
-    let t: Target = app.resolve(db)?;
-    let program = t.program.clone().ok_or_else(|| {
-        Error::hinted(
-            Code::BadArgs,
-            format!("{db} names a project, not a program"),
-            ["gd proj rm PROJECT deletes a project"],
-        )
-    })?;
-    if bridge::project_programs(&t.project).contains(&format!("/{program}")) {
-        let s = session.insert(Session::open(app, t.project.clone(), None)?);
-        if !force {
+/// `gd rm DB…`: the programs out of their projects, and their aliases out
+/// of the workspace: all of them, or none when one can't go. One that holds
+/// work goes only with `force`.
+pub fn rm(app: &App, session: &mut Option<Session>, dbs: &[String], force: bool) -> Result<String> {
+    let mut targets: Vec<Target> = Vec::new();
+    for db in dbs {
+        let t = app.resolve(db)?;
+        let twice = |o: &Target| (&o.project, &o.program) == (&t.project, &t.program);
+        if !targets.iter().any(twice) {
+            may_go(app, session, db, &t, force)?;
+            targets.push(t);
+        }
+    }
+    let said: Result<Vec<String>> = targets.iter().map(|t| delete(app, session, t)).collect();
+    Ok(message(app, &format!("deleted {}", said?.join(", "))))
+}
+
+/// The bridge of `t`'s project, when the project has the program.
+fn holding<'a>(
+    app: &App,
+    session: &'a mut Option<Session>,
+    t: &Target,
+) -> Result<Option<(&'a mut Session, String)>> {
+    let Some(program) = t.program.clone() else {
+        return Ok(None);
+    };
+    if !bridge::project_programs(&t.project).contains(&format!("/{program}")) {
+        return Ok(None);
+    }
+    let s = session.insert(Session::open(app, t.project.clone(), None)?);
+    Ok(Some((s, program)))
+}
+
+/// `db` names a program, which nothing keeps from being deleted.
+fn may_go(
+    app: &App,
+    session: &mut Option<Session>,
+    db: &str,
+    t: &Target,
+    force: bool,
+) -> Result<()> {
+    let Some(name) = &t.program else {
+        let what = format!("{db} names a project, not a program");
+        let tip = ["`gd proj rm PROJECT` deletes a project"];
+        return Err(Error::hinted(Code::BadArgs, what, tip).into());
+    };
+    match holding(app, session, t)? {
+        Some((s, program)) => {
             // Before advice to use --force: no GUI shows it.
             let check = json!({ "program": program, "check": true });
             s.client.call("delete_program", check)?;
-            s.client.set_program(Some(program.clone()));
-            let label = t.label();
-            super::export::nothing_set(s, &label, &format!("gd rm {}", shell_word(&label)))?;
-            s.client.set_program(None);
+            if !force {
+                s.client.set_program(Some(program));
+                let label = t.label();
+                super::export::nothing_set(s, &label, &format!("gd rm {}", shell_word(&label)))?;
+                s.client.set_program(None);
+            }
+            Ok(())
         }
+        None if t.alias.is_some() => Ok(()), // the alias goes
+        None => {
+            let what = format!("no program {name} in {}", project_name(&t.project));
+            Err(Error::hinted(Code::NotFound, what, ["`gd ls` lists them"]).into())
+        }
+    }
+}
+
+/// Delete the program and its alias; what to say was deleted.
+fn delete(app: &App, session: &mut Option<Session>, t: &Target) -> Result<String> {
+    if let Some((s, program)) = holding(app, session, t)? {
         let had = super::prune::Gone::program(&t.project, &program);
         s.client
             .call("delete_program", json!({ "program": program }))?;
         crate::used::forget(&t.project, &program);
         super::prune::log("gd rm", &[had]);
-    } else if t.alias.is_none() {
-        return Err(Error::hinted(
-            Code::NotFound,
-            format!("no program {program} in {}", project_name(&t.project)),
-            ["gd ls lists them"],
-        )
-        .into());
     }
     let mut stays = "";
     if let Some(alias) = &t.alias {
@@ -298,10 +339,10 @@ pub fn rm(app: &App, session: &mut Option<Session>, db: &str, force: bool) -> Re
             .alias(alias)
             .is_some()
         {
-            stays = "; .gd.toml keeps its alias (gd changes .gd.local.toml here)";
+            stays = " (.gd.toml keeps its alias: gd changes .gd.local.toml here)";
         }
     }
-    Ok(message(app, &format!("deleted {}{stays}", t.label())))
+    Ok(format!("{}{stays}", t.label()))
 }
 
 pub fn proj(app: &App, cmd: &ProjCmd, full: &Commands) -> Result<String> {
@@ -333,7 +374,7 @@ fn proj_rm(app: &App, name: &str, force: bool) -> Result<String> {
         return Err(Error::hinted(
             Code::NotFound,
             format!("no project {name} ({})", tilde(&path)),
-            ["gd proj ls lists them"],
+            ["`gd proj ls` lists them"],
         )
         .into());
     }
@@ -347,7 +388,7 @@ fn proj_rm(app: &App, name: &str, force: bool) -> Result<String> {
                 if others.len() > 1 { ", …" } else { "" }
             ),
             [format!(
-                "gd proj rm {} --force deletes it all",
+                "`gd proj rm {} --force` deletes it all",
                 shell_word(name)
             )],
         )

@@ -310,14 +310,14 @@ fn addresses() {
     for args in [&["addr", "mian"][..], &["dis", "mian"], &["dec", "mian"]] {
         let (code, err) = gd_err(args);
         assert!(
-            code == Some(1) && err.contains("tip: did you mean: main"),
+            code == Some(1) && err.contains("tip: did you mean main"),
             "{args:?}: {err}"
         );
     }
     let r = rows(&gd_ok(&["addr", "main", "mian"]));
     let hint = r[1]["hint"].as_str();
     assert!(
-        hint.is_some_and(|h| h.starts_with("did you mean: main")),
+        hint.is_some_and(|h| h.starts_with("did you mean main")),
         "{r:?}"
     );
     // One outside memory that nothing refers to is no answer.
@@ -405,7 +405,7 @@ fn targets() {
     assert_eq!(at("grow(char*)"), at("_Z4growPc"));
     let err = said(&["dec", "geo::Rect::grow(char)"]);
     assert!(
-        err.contains("did you mean: geo::Rect::grow(int), geo::Rect::grow(int,int)"),
+        err.contains("did you mean geo::Rect::grow(int), geo::Rect::grow(int,int)"),
         "{err}"
     );
     // The name alone: a read says which it took, a write takes none.
@@ -452,7 +452,7 @@ fn targets() {
     );
     let err = said(&["cmt", "set", &format!("0x{own}"), "x"]);
     assert!(
-        err.contains("is not in memory") && err.contains(&format!("did you mean: {one}?")),
+        err.contains("is not in memory") && err.contains(&format!("did you mean {one}?")),
         "a write takes it whole: {err}"
     );
 

@@ -173,7 +173,7 @@ impl Error {
             }
             Error::Timeout(_) => &[
                 "--timeout SECS waits longer (0: as long as it takes)",
-                "gd status shows what the bridge is busy with",
+                "`gd status` shows what the bridge is busy with",
             ],
             _ => &[],
         };

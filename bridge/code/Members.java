@@ -73,7 +73,7 @@ public final class Members {
         }
         List<String> close = Suggest.close(names, name);
         throw Err.notFound(c.getName() + " has no member " + name)
-            .hint(close.isEmpty() ? "gd type get " + c.getName() + " lists them" : Suggest.hint(close));
+            .hint(close.isEmpty() ? "`gd type get " + c.getName() + "` lists them" : Suggest.hint(close));
     }
 
     /** One row per access, by address: xrefs_to's fields, the C `line` and
@@ -127,7 +127,7 @@ public final class Members {
         if (out.isEmpty()) {
             r.notes.add("no C names " + m.in.getName() + "." + m.field() + " (" + functions.size()
                 + (functions.size() == 1 ? " function" : " functions") + " looked at): a function shows a member once its variable or parameter has the type"
-                + " (gd lvar retype, gd type apply)");
+                + " (`gd lvar retype`, `gd type apply`)");
         }
         return out;
     }

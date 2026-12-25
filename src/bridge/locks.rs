@@ -38,7 +38,7 @@ pub fn with_startup_lock<T>(
                 "waited {patience:?} for another gd, which may be starting the bridge of {}",
                 project_name(project)
             ),
-            ["gd status lists the bridges that run; try again"],
+            ["`gd status` lists the bridges that run; try again"],
         )
         .into());
     };

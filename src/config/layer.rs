@@ -7,6 +7,24 @@ use super::keys::{KEYS, check_kind, display_value, parse_value, spec, unknown};
 use crate::error::{Code, Error, Result};
 use crate::workspace::{FILE, LOCAL};
 
+/// The settings that name what gd runs. A workspace's file may come with an
+/// archive, so it can't have them.
+const RUNS: [&str; 2] = ["install_dir", "scripts_dir"];
+
+fn of_workspace(path: &Path) -> bool {
+    path.file_name().is_some_and(|f| f == FILE || f == LOCAL)
+}
+
+/// Why the file `path` can't have `key`.
+fn own(path: &Path, key: &str) -> std::result::Result<(), String> {
+    if RUNS.contains(&key) && of_workspace(path) {
+        return Err(format!(
+            "{key} names what gd runs: it is read from the environment and the global file, not from a workspace"
+        ));
+    }
+    Ok(())
+}
+
 /// One config file: path + flattened `dotted.key → value` (as written).
 #[derive(Clone, Debug, Default)]
 pub struct Layer {
@@ -37,8 +55,7 @@ impl Layer {
         for (k, v) in flat {
             let name = k.as_str();
             let refused = |why: String| {
-                let local = path.file_name().is_some_and(|f| f == FILE || f == LOCAL);
-                let local = if local { " --local" } else { "" };
+                let local = if of_workspace(path) { " --local" } else { "" };
                 Error::hinted(
                     Code::BadArgs,
                     format!("{}: {why}", path.display()),
@@ -47,6 +64,7 @@ impl Layer {
             };
             let key = KEYS.iter().find(|k| k.name == name);
             let key = key.ok_or_else(|| refused(unknown(name)))?;
+            own(path, name).map_err(refused)?;
             check_kind(key.kind, &v).map_err(|e| refused(format!("{name}: {e}")))?;
             values.insert(key.name.to_string(), v);
         }
@@ -64,6 +82,7 @@ impl Layer {
     /// Write `key` to the file, and nothing else.
     pub fn set(&self, key: &str, raw: &str) -> Result<()> {
         let k = spec(key)?;
+        own(&self.path, key).map_err(Error::Usage)?;
         let value = match parse_value(k.kind, raw) {
             Ok(toml::Value::Integer(n)) => toml_edit::Value::from(n),
             Ok(other) => toml_edit::Value::from(display_value(&other)),

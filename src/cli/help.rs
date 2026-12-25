@@ -25,8 +25,11 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
     ),
     ("Code", &["dis", "dec", "fn", "xref", "cg", "addr", "class"]),
     ("Data", &["mem", "sym", "str", "type", "find"]),
-    ("Annotate", &["lvar", "cmt", "tag", "patch", "undo"]),
-    ("Tools", &["diff", "java", "script", "batch", "export"]),
+    (
+        "Annotate",
+        &["lvar", "cmt", "tag", "patch", "undo", "export"],
+    ),
+    ("Tools", &["diff", "java", "script", "batch"]),
     ("Setup", &["cfg", "doctor", "gui", "setup", "help"]),
 ];
 
@@ -302,14 +305,11 @@ pub(super) const EXAMPLES: &[(&str, &[(&str, &str)])] = &[
     ),
 ];
 
-/// `gd --help`, as rustup's: the version, what gd is, usage, the commands
-/// by group, then the global options.
+/// `gd --help`, as rustup's: what gd is, usage, the commands by group,
+/// then the global options. The version is `--version`'s.
 pub(super) fn menu(root: &clap::Command) -> StyledStr {
     let (head, lit) = (STYLES.get_header(), STYLES.get_literal());
-    let mut out = format!(
-        "gd {}\n\n{{about-with-newline}}\n{{usage-heading}} {{usage}}\n",
-        env!("CARGO_PKG_VERSION")
-    );
+    let mut out = String::from("{about-with-newline}\n{usage-heading} {usage}\n");
     let commands: Vec<&clap::Command> = root
         .get_subcommands()
         .filter(|c| !c.is_hide_set())

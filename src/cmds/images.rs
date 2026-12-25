@@ -56,7 +56,7 @@ pub fn entry(app: &App, a: &OpenArgs, file: PathBuf) -> Result<Entry> {
             let n = dsc::Cache::open(&file)?.images.len();
             let msg = format!("{shown} is a dyld shared cache of {n} images: which one?");
             let tip = format!(
-                "gd open {} --image QuartzCore opens one",
+                "`gd open {} --image QuartzCore` opens one",
                 shell_path(&shown)
             );
             return Err(Error::hinted(Code::BadArgs, msg, [tip]).into());
@@ -74,7 +74,7 @@ pub fn entry(app: &App, a: &OpenArgs, file: PathBuf) -> Result<Entry> {
         Some(thin) => format!("{shown} has no {arch} slice: it is a thin {thin} Mach-O"),
         None => format!("--arch {arch}: {shown} is not a Mach-O"),
     };
-    let tip = format!("gd open {} opens it as it is", shell_path(&shown));
+    let tip = format!("`gd open {}` opens it as it is", shell_path(&shown));
     Err(Error::hinted(Code::BadArgs, msg, [tip]).into())
 }
 
@@ -184,7 +184,7 @@ pub fn input(app: &App, a: &OpenArgs, entry: &Entry, project: &Path) -> Result<I
 fn whole_cache(entry: &Entry, shown: &str) -> Result<String> {
     let n = kc::entries(&kc::read(&entry.file)?)?.len();
     Ok(format!(
-        "{shown} is a kernelcache: opening its {n} images as one program (gd open {} --kext BUNDLE opens one)",
+        "{shown} is a kernelcache: opening its {n} images as one program (`gd open {} --kext BUNDLE` opens one)",
         shell_path(shown),
     ))
 }
@@ -197,7 +197,7 @@ fn others(entry: &Entry, shown: &str, all: &[Slice], first: &Slice, other: &Slic
         ..entry.clone()
     });
     format!(
-        "{shown} is a fat Mach-O of {}: opening {}, the first; gd open {file} --arch {arch} opens {arch} (alias {alias})",
+        "{shown} is a fat Mach-O of {}: opening {}, the first; `gd open {file} --arch {arch}` opens {arch} (alias {alias})",
         fat::names(all),
         first.arch,
     )

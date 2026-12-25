@@ -186,7 +186,7 @@ public final class FindCmds {
                 // skip broken function
             }
         }
-        if (truncated[0]) r.notes.add("a constant's first " + max + " places in each block are listed: gd find const VALUE or gd find bytes HEX finds the rest");
+        if (truncated[0]) r.notes.add("a constant's first " + max + " places in each block are listed: `gd find const VALUE` or `gd find bytes HEX` finds the rest");
         return Json.rows(rows);
     }
 }

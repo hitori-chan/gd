@@ -9,12 +9,25 @@ differ from one to the next. They are piped (compact rows: the address,
 name, size and value bare, the rest `key=value`); on a terminal the same
 rows print as a table.
 
-- [Programs](#programs): [open](#gd-open), [info](#gd-info), [ls](#gd-ls), [use](#gd-use), [save, close, status](#gd-save-gd-close-gd-status), [rm](#gd-rm), [proj](#gd-proj), [prune](#gd-prune)
-- [Code](#code): [dis](#gd-dis), [dec](#gd-dec), [fn](#gd-fn), [xref](#gd-xref), [cg](#gd-cg), [addr](#gd-addr), [class](#gd-class)
-- [Data](#data): [mem](#gd-mem), [sym](#gd-sym), [str](#gd-str), [type](#gd-type), [find](#gd-find)
-- [Annotations](#annotations): [lvar](#gd-lvar), [cmt](#gd-cmt), [tag](#gd-tag), [patch](#gd-patch), [undo](#gd-undo)
-- [Tools](#tools): [diff](#gd-diff), [java](#gd-java), [script](#gd-script), [batch](#gd-batch), [export](#gd-export)
-- [Setup](#setup): [cfg](#gd-cfg), [doctor](#gd-doctor), [gui](#gd-gui), [help](#gd-help)
+| | Command | For |
+|---|---|---|
+| [Programs](#programs) | [open](#gd-open), [info](#gd-info) | open a binary, a kext or a cache's image; its summary |
+| | [ls](#gd-ls), [use](#gd-use) | the workspace's programs; its default |
+| | [save, close, status](#gd-save-gd-close-gd-status) | save one; stop a project's bridge; the bridges that run |
+| | [rm](#gd-rm), [proj](#gd-proj), [prune](#gd-prune) | delete programs, projects, or what nothing needs |
+| [Code](#code) | [dis](#gd-dis), [dec](#gd-dec) | assembly; C |
+| | [fn](#gd-fn), [class](#gd-class) | functions, and their memory accesses; classes and their vtables |
+| | [xref](#gd-xref), [cg](#gd-cg) | references; callers and callees |
+| | [addr](#gd-addr) | what is at an address |
+| [Data](#data) | [mem](#gd-mem) | memory blocks; bytes and typed values |
+| | [sym](#gd-sym), [str](#gd-str), [type](#gd-type) | names; strings; types |
+| | [find](#gd-find) | text, bytes, constants, instructions, calls, lines of C |
+| [Annotations](#annotations) | [lvar](#gd-lvar), [cmt](#gd-cmt), [tag](#gd-tag) | local variables; comments; tags |
+| | [patch](#gd-patch) | patches, and the patched binary |
+| | [undo](#gd-undo), [export](#gd-export) | take writes back; write them as commands |
+| [Tools](#tools) | [diff](#gd-diff) | compare functions, data, programs, kernelcaches |
+| | [java](#gd-java), [script](#gd-script), [batch](#gd-batch) | Java in Ghidra; Ghidra's scripts; many commands in one go |
+| [Setup](#setup) | [cfg](#gd-cfg), [doctor](#gd-doctor), [gui](#gd-gui), [help](#gd-help) | settings; checks; the GUI plugin; help |
 
 ## Programs
 
@@ -28,7 +41,7 @@ workspace (`.gd.toml`).
 ```text
 gd open [FILE | ALIAS] [--arch ARCH | --kext BUNDLE | --image IMAGE] [--name ALIAS]
         [--no-analyze] [--no-recover] [--analyze] [--fresh]
-        [--language ID [--base ADDR]] [--btf KERNEL]
+        [--language ID [--base ADDR]] [--btf VMLINUX]
 ```
 
 | Option | Meaning |
@@ -43,7 +56,7 @@ gd open [FILE | ALIAS] [--arch ARCH | --kext BUNDLE | --image IMAGE] [--name ALI
 | `--fresh` | import the file again, replacing the program. What you set in it goes into a file first; a note has the `gd batch` that sets it again |
 | `--language ID` | the Ghidra language to load it as, not the one the file names: `ARM:LE:32:v8`, or with a compiler `x86:LE:64:default:gcc`; a part of one (`mips`) lists those with it. Without it a 32-bit PowerPC, 68000 or RISC-V file is loaded as the ordinary processor's unless it says it is for an e500, a ColdFire or an Andes |
 | `--base ADDR` | load FILE as raw bytes at ADDR |
-| `--btf KERNEL` | read a Linux module's types and prototypes, which go with its kernel's: the `vmlinux` it was built with, or `/sys/kernel/btf/vmlinux` for one of the running kernel. The next `--fresh` import uses the same, if it is still there |
+| `--btf VMLINUX` | read a Linux module's types and prototypes, which go with its kernel's: the `vmlinux` it was built with, or `/sys/kernel/btf/vmlinux` for one of the running kernel. The next `--fresh` import uses the same, if it is still there |
 
 Without FILE it opens the `-d` program, else the workspace's default.
 Opening a file an alias already names opens that program.
@@ -88,7 +101,7 @@ example and the next leave out the line `imported …`.)
 
 ```console
 $ gd open tool
-[gd] tool is a fat Mach-O of x86_64, arm64e: opening x86_64, the first; gd open tool --arch arm64e opens arm64e (alias tool_arm64e)
+[gd] tool is a fat Mach-O of x86_64, arm64e: opening x86_64, the first; `gd open tool --arch arm64e` opens arm64e (alias tool_arm64e)
 $ gd open tool --arch arm64e
 [gd] tool_arm64e = tool (arm64e) in .gd.toml
 ```
@@ -109,7 +122,7 @@ $ gd open kernelcache --kext AGXG15C
 [gd] AGXG15C = kernelcache (com.apple.AGXG15C) in .gd.toml
 $ gd open kernelcache --kext AGXG15
 error: no kext AGXG15 among the 362 images
-  tip: did you mean: com.apple.AGXG15C?
+  tip: did you mean com.apple.AGXG15C?
 ```
 
 **A dyld shared cache** (macOS 11 and iOS 14 on) holds the system's
@@ -141,7 +154,7 @@ $ gd open dyld_shared_cache_arm64e --image MultitouchSupport
 imported MultitouchSupport: AARCH64:LE:64:AppleSilicon, 631 functions; recovery: 7 functions added, 12 joined, 1 jump tables, 30 tail calls out of it
 $ gd open dyld_shared_cache_arm64e --image SwiftUICor
 error: no image SwiftUICor among the 4141 images
-  tip: did you mean: /System/Library/Frameworks/SwiftUICore.framework/Versions/A/SwiftUICore?
+  tip: did you mean /System/Library/Frameworks/SwiftUICore.framework/Versions/A/SwiftUICore?
 ```
 
 ### gd info
@@ -203,9 +216,10 @@ project=kext  pid=676190  program=kext  up=12s  ghidra=12.2
 
 ### gd rm
 
-`gd rm DB [--force]` deletes a program from its project and its alias from
-the workspace. One that holds work, what [`gd export`](#gd-export) writes,
-stays unless `--force`; the refusal shows its first lines. One that
+`gd rm DB… [--force]` deletes programs from their projects and their
+aliases from the workspace: all of them, or none when one can't go. One
+that holds work, what [`gd export`](#gd-export) writes, stays unless
+`--force`; the refusal shows its first lines. One that
 [Ghidra's GUI](USAGE.md#ghidras-gui) shows stays in any case.
 
 ### gd proj
@@ -358,7 +372,7 @@ Constants print in hex (`this + 0x2710`), 0 to 9 as digits.
 | Command | Does |
 |---|---|
 | `gd fn ls [PATTERN] [--start ADDR] [--end ADDR]` | list functions |
-| `gd fn get FUNC` | one function: `signature`, `calling`, `params`, `xrefs_to`, `xrefs_from`, its comment, `end`, `inside`; an import: `import`, and `stub`, its PLT entry |
+| `gd fn get FUNC` | one function: `signature`, `calling`, `params`, `refs_to`, `refs_from`, its comment, `end`, `inside`; an import: `import`, and `stub`, its PLT entry |
 | `gd fn gaps` | code no function holds: what analysis may have missed |
 | `gd fn mem FUNC… [--depth N] [--via ACCESSOR]…` | a function's [loads and stores](#memory-accesses); `--depth`: what the functions it calls read and write too, N calls deep; `--via`: each call of ACCESSOR as a row, with its arguments; `-` reads the functions from stdin |
 | `gd fn create ADDR… [--end ADDR]` | make a function at each ADDR (Ghidra finds the end, or END is its last byte); `-` reads them from stdin |
@@ -1003,7 +1017,7 @@ iVar2  type=int  kind=local  storage=w0:4
 
 | Command | Does |
 |---|---|
-| `gd cmt ls [PATTERN] [--all]` | comments: `address`, `kind`, `text`, `function` (`--all`: the loader's on file metadata and Linux's at its traps too) |
+| `gd cmt ls [PATTERN] [--all]` | comments: `address`, `loc`, `kind`, `text` (`--all`: the loader's on file metadata and Linux's at its traps too) |
 | `gd cmt set ADDR TEXT [--kind K]` | set a comment |
 | `gd cmt rm ADDR [--kind K]` | remove the comments at ADDR, or one kind |
 
@@ -1029,7 +1043,7 @@ says so.
 | `gd patch bytes ADDR HEX` | write bytes |
 | `gd patch nop ADDR [-n N]` | replace N instructions with NOPs |
 | `gd patch asm ADDR INSN` | assemble instructions (`;` between them), NOPs after the last |
-| `gd patch ls` | the patched ranges: `address`, `size`, `loc`, `file_offset`, `bytes`, `original` |
+| `gd patch ls` | the patched ranges: `address`, `size`, `loc`, `file_offset`, `patched`, `original` |
 | `gd patch rm ADDR [LEN]` | revert the patched range holding ADDR, or LEN bytes from it |
 | `gd patch export FILE` | write the imported binary with the patches applied |
 
@@ -1063,6 +1077,51 @@ says so.
 undo took back, and `--list` lists the writes since the program opened,
 newest first (`n`, `write`).
 
+### gd export
+
+`gd export [--for OTHER] [--out FILE] [--force]`: what you set in the
+program, as the gd commands that set it again. `gd batch FILE` runs them on
+another import of the same binary: a `--fresh` one, or a colleague's.
+
+```console
+$ gd export --out kext.gd
+4 commands to kext.gd
+$ cat kext.gd
+# gd export of kext (sha256 5f0e…)
+type create 'struct __fixed(0xb4c0) AGXAccelerator;'
+type create 'struct __fixed(0xb4c0) AGXAccelerator { __at(0x0) AGXAccelerator_vtbl *vtbl; __at(0x550) AGXFirmware *fw; };'
+sym rename 0xfffffe0008ea3c10 make_firmware
+cmt set 0xfffffe0008e852a0 --kind func 'loads the firmware, then waits for it'
+```
+
+- It holds patches, functions made and removed, types, names, prototypes,
+  the types of data (`type apply`), variables, comments, tags, and what
+  never returns (`fn noret`). What the
+  import and its analysis made is left out, so an untouched program has
+  none.
+- What you deleted (a comment of the loader's, a type) isn't in it, but
+  for functions. Nor is the new name of an import.
+- The order is always the same, so the file goes well in git.
+- `--out` won't write over a FILE that is another binary's export, or that
+  holds a setting this program lacks: replay it first, or `--force`.
+- Only programs this gd imported have the record it needs of what the
+  analysis made.
+
+`gd export --for OTHER` writes them for another build of the binary: each
+address is moved to its match there, as `gd diff prog` finds it. Run them
+with `gd -d OTHER batch FILE`.
+
+- What is set on a function (its name, prototype, comment, tags) goes to
+  its match, changed or not. What is set inside one (comments, variables,
+  labels) goes only when the code is the same.
+- A name goes unless the function there has a symbol of its own; where
+  yours took the place of a symbol both builds have, it goes too. A name
+  someone gave there stays.
+- Types go as they are: a structure that changed needs your eyes.
+- Left out, and counted in a note and in the file's second line: what is
+  on a function with no match or a match under 0.5, or inside one that
+  changed; data; patches; functions made and removed.
+
 ## Tools
 
 ### gd diff
@@ -1095,7 +1154,7 @@ newest first (`n`, `write`).
   (`value`, `other_value`). No difference prints `the N bytes are the
   same`.
 
-#### gd diff prog
+#### diff prog
 
 Matches every function with OTHER's, by the symbols both have and by the
 code: its instructions with addresses masked, the functions and the data
@@ -1123,7 +1182,7 @@ neighbours. A row for each function of either program:
   `diff addr`, `diff fn --depth` or `export --for` on the pair has it at
   once.
 
-#### gd diff addr
+#### diff addr
 
 Takes addresses and names ([targets](SYNTAX.md#targets)), `-` for one a
 line on stdin, and prints a row for each, in order.
@@ -1184,7 +1243,7 @@ changed first:
 
 ```console
 $ gd diff images --vs kc_273 -d kc_1483 --limit 2
-[gd] 334 images in both: 332 differ, 2 have the same code (what it reads, strings and tables, isn't compared); gd diff images IMAGE --vs kc_273 lists one's functions
+[gd] 334 images in both: 332 differ, 2 have the same code (what it reads, strings and tables, isn't compared); `gd diff images IMAGE --vs kc_273` lists one's functions
 image=com.apple.kernel  changed=5251  numbers=69  only_here=11868  only_there=13202  functions=21747
 image=com.apple.iokit.IO80211Family  changed=6102  numbers=7  only_here=1059  only_there=4575  functions=9657
 $ gd diff images AGXG15C --vs kc_273 -d kc_1483 -f 'changed = numbers' --limit 1
@@ -1283,53 +1342,21 @@ commands, and:
 
 ### gd batch
 
-`gd batch [FILE] [--keep-going]`: gd commands from a file or stdin, one
-per line ([Batch](SYNTAX.md#batch)).
+`gd batch [FILE] [--keep-going]` runs gd commands from a file or stdin.
 
-### gd export
-
-`gd export [--for OTHER] [--out FILE] [--force]`: what you set in the
-program, as the gd commands that set it again. `gd batch FILE` runs them on
-another import of the same binary: a `--fresh` one, or a colleague's.
-
-```console
-$ gd export --out kext.gd
-4 commands to kext.gd
-$ cat kext.gd
-# gd export of kext (sha256 5f0e…)
-type create 'struct __fixed(0xb4c0) AGXAccelerator;'
-type create 'struct __fixed(0xb4c0) AGXAccelerator { __at(0x0) AGXAccelerator_vtbl *vtbl; __at(0x550) AGXFirmware *fw; };'
-sym rename 0xfffffe0008ea3c10 make_firmware
-cmt set 0xfffffe0008e852a0 --kind func 'loads the firmware, then waits for it'
+```sh
+gd batch steps.txt          # or stdin: - or nothing
+awk -F'\t' '{print "sym rename", $1, $2}' labels.tsv | gd batch
 ```
 
-- It holds patches, functions made and removed, types, names, prototypes,
-  the types of data (`type apply`), variables, comments, tags, and what
-  never returns (`fn noret`). What the
-  import and its analysis made is left out, so an untouched program has
-  none.
-- What you deleted (a comment of the loader's, a type) isn't in it, but
-  for functions. Nor is the new name of an import.
-- The order is always the same, so the file goes well in git.
-- `--out` won't write over a FILE that is another binary's export, or that
-  holds a setting this program lacks: replay it first, or `--force`.
-- Only programs this gd imported have the record it needs of what the
-  analysis made.
+One command per line, as a shell would run it (its own `-d`, `-o`), with or
+without the leading `gd`: `'…'`, `"…"` and `$'line\nbreak'` quote, and a word
+starting with `#` begins a comment. Each output, an empty one too, comes under
+a `# LINE` header, so it stays with its command. Output streams line by line
+over one bridge connection.
 
-`gd export --for OTHER` writes them for another build of the binary: each
-address is moved to its match there, as `gd diff prog` finds it. Run them
-with `gd -d OTHER batch FILE`.
-
-- What is set on a function (its name, prototype, comment, tags) goes to
-  its match, changed or not. What is set inside one (comments, variables,
-  labels) goes only when the code is the same.
-- A name goes unless the function there has a symbol of its own; where
-  yours took the place of a symbol both builds have, it goes too. A name
-  someone gave there stays.
-- Types go as they are: a structure that changed needs your eyes.
-- Left out, and counted in a note and in the file's second line: what is
-  on a function with no match or a match under 0.5, or inside one that
-  changed; data; patches; functions made and removed.
+A failing line stops the batch; `--keep-going` runs the rest and lists the
+failed lines at the end. Ctrl-C stops both.
 
 ## Setup
 

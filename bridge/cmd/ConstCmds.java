@@ -165,7 +165,7 @@ public final class ConstCmds {
             hits.putIfAbsent(at, row);
             return true;
         });
-        String note = "its bytes at unaligned addresses in data are left out (gd find bytes finds bytes anywhere)";
+        String note = "its bytes at unaligned addresses in data are left out (`gd find bytes` finds bytes anywhere)";
         if (unaligned[0] && kinds.contains("data") && !r.notes.contains(note)) r.notes.add(note);
     }
 

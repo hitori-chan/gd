@@ -8,7 +8,8 @@ use std::path::PathBuf;
 pub enum TypeCmd {
     /// List structures, unions, enums, typedefs and function types
     Ls {
-        /// Part of the name, any case
+        /// Part of the name, any case (* is any text), or a regular expression
+        /// written as one ('a|b', '^X')
         pattern: Option<String>,
         /// Also built-in, array and pointer types, and the loader's
         #[arg(long)]

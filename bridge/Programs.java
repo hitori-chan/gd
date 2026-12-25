@@ -100,7 +100,7 @@ public final class Programs {
         DomainFile df = project.getProjectData().getFile(path(spec));
         if (df == null) {
             throw Err.notFound("no program " + spec + " in " + project.getName())
-                .hint("its programs: " + names()).hint("gd open FILE imports one");
+                .hint("its programs: " + names()).hint("`gd open FILE` imports one");
         }
         return df;
     }
@@ -135,7 +135,7 @@ public final class Programs {
         if (spec != null && !spec.isBlank()) return get(resolve(spec));
         if (current != null && !gui) return get(current.df);
         DomainFile df = first();
-        if (df == null) throw Err.noProgram("no program in " + project.getName()).hint("gd open FILE imports one");
+        if (df == null) throw Err.noProgram("no program in " + project.getName()).hint("`gd open FILE` imports one");
         return use(df);
     }
 

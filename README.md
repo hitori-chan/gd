@@ -9,7 +9,7 @@
 [![Platform:
 Linux](https://img.shields.io/badge/platform-Linux-555?style=flat-square)](docs/INSTALL.md)
 [![Rust
-1.100+](https://img.shields.io/badge/Rust-1.100+-b7410e?style=flat-square)](docs/INSTALL.md#build-and-install)
+1.101+](https://img.shields.io/badge/Rust-1.101+-b7410e?style=flat-square)](docs/INSTALL.md#build-and-install)
 [![License:
 GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-1baf7a?style=flat-square)](LICENSE)
 
@@ -120,9 +120,9 @@ differ is where to look closer.
 
 ## License
 
-gd is free software under the [GNU General Public License](LICENSE),
-version 3 or later. Copyright (C) 2026 hitori-chan. It is an independent
-project, not affiliated with Ghidra or the National Security Agency.
+[GPL-3.0](LICENSE) or later. Copyright (C) 2026 hitori-chan. gd is an
+independent project, not affiliated with Ghidra or the National Security
+Agency.
 
 Three test programs hold parts of their language's runtime, under its own
 license: [Go's](tests/fixtures/go-LICENSE) in `goclient`,

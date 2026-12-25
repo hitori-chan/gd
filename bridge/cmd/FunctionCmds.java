@@ -102,9 +102,9 @@ public final class FunctionCmds {
         if (!params.isEmpty()) o.add("params", params);
         // What `xref to F` and `xref from F` list: references to the entry
         // (and its thunks'), and from anywhere in the body.
-        o.addProperty("xrefs_to", Prog.refsTo(r.p, f).size());
+        o.addProperty("refs_to", Prog.refsTo(r.p, f).size());
         int from = Prog.refsOut(r.p, f, r.m).size();
-        if (from > 0) o.addProperty("xrefs_from", from);
+        if (from > 0) o.addProperty("refs_from", from);
         if (!f.isExternal()) {
             o.addProperty("end", f.getBody().getRangeContaining(f.getEntryPoint()).getMaxAddress().toString());
             JsonArray inside = new JsonArray();
@@ -130,7 +130,7 @@ public final class FunctionCmds {
             if (!p.getMemory().contains(a)) throw Resolve.notInMemory(p, a);
             if (p.getFunctionManager().getFunctionAt(a) != null) throw Err.badState("a function already starts at " + a);
             if (p.getListing().getDefinedDataContaining(a) != null) {
-                throw Err.badArgs(a + " is data, not code").hint("gd addr " + a + " says what is there");
+                throw Err.badArgs(a + " is data, not code").hint("`gd addr " + a + "` says what is there");
             }
             at.add(a);
         }
@@ -161,7 +161,7 @@ public final class FunctionCmds {
             }
             if (rows.values().stream().noneMatch(o -> o.has("created"))) {
                 throw Err.badArgs(at.size() == 1 ? why : "cannot create any of the " + at.size() + " functions; the first: "
-                    + rows.firstEntry().getValue().get("error").getAsString()).hint("gd dis " + first + " shows what is there");
+                    + rows.firstEntry().getValue().get("error").getAsString()).hint("`gd dis " + first + "` shows what is there");
             }
         });
         JsonArray out = new JsonArray();
@@ -240,7 +240,7 @@ public final class FunctionCmds {
                 if (conv == null && paren > 0 && c.substring(0, paren).matches(".*\\b__\\w+\\b.*")) {
                     throw err.hint("calling conventions here: " + String.join(", ", p.getFunctionManager().getCallingConventionNames()));
                 }
-                throw err.hint("gd type ls NAME finds a type");
+                throw err.hint("`gd type ls NAME` finds a type");
             }
         }
         if (def == null) throw Err.badArgs("cannot parse the prototype: " + sig);

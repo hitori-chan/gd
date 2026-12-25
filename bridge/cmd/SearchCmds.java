@@ -61,7 +61,7 @@ public final class SearchCmds {
         String code = r.opt("code");
         if (code != null && !code.equals(p.getLanguage().getProcessor().toString())) {
             throw Err.badArgs("this reads " + code + " instructions; " + p.getName() + " is " + p.getLanguageID())
-                .hint("gd find insn searches the text of any");
+                .hint("`gd find insn` searches the text of any");
         }
         int limit = r.limit(1000);
         JsonArray rows = new JsonArray();

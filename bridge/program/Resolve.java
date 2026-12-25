@@ -135,8 +135,8 @@ public final class Resolve {
     /** `a` is not in memory: the error, with what it may be written for. */
     public static Err notInMemory(Program p, Address a) {
         Set<Address> full = meant(p, a);
-        String hint = full.isEmpty() ? "gd mem map lists the memory blocks"
-            : "did you mean: " + String.join(", ", full.stream().limit(3).map(Address::toString).toList()) + "?";
+        String hint = full.isEmpty() ? "`gd mem map` lists the memory blocks"
+            : "did you mean " + String.join(", ", full.stream().limit(3).map(Address::toString).toList()) + "?";
         return Err.badArgs(a + " is not in memory").hint(hint);
     }
 
@@ -145,7 +145,7 @@ public final class Resolve {
         String t = s.trim();
         if (t.length() > 2 && t.startsWith("\"") && t.endsWith("\"")) {
             Address at = string(p, t.substring(1, t.length() - 1));
-            if (at == null) throw Err.notFound("no string has " + t).hint("gd find str " + t + " looks where none is defined");
+            if (at == null) throw Err.notFound("no string has " + t).hint("`gd find str " + t + "` looks where none is defined");
             return at;
         }
         // name+0x10: only when the whole token is not itself a symbol
@@ -383,7 +383,7 @@ public final class Resolve {
         if (isNumericAddr(t)) {
             Address a = addr(p, t);
             if (!p.getMemory().contains(a)) throw notInMemory(p, a);
-            throw Err.notFound("no function contains " + a).hint("gd fn create " + a + " makes one");
+            throw Err.notFound("no function contains " + a).hint("`gd fn create " + a + "` makes one");
         }
         throw Err.notFound("no function named '" + t + "'").hint(Suggest.functions(p, t)).hint(SendRows.close(p, t));
     }
@@ -531,7 +531,7 @@ public final class Resolve {
         String base = name == null ? "" : plainC(name).replaceAll("(?:\\s*(?:\\*|\\[\\d*\\]))+$", "");
         List<String> like = typesLike(p, base, Suggest.MAX);
         String hint = like.isEmpty() ? Suggest.types(p, base) : Suggest.hint(like);
-        return Err.notFound(what + " not found: " + name).hint(hint.isEmpty() ? "gd type create defines one" : hint);
+        return Err.notFound(what + " not found: " + name).hint(hint.isEmpty() ? "`gd type create` defines one" : hint);
     }
 
     /** Up to `max` program type paths whose name contains `part`. */
@@ -553,6 +553,6 @@ public final class Resolve {
         if (dt != null) throw Err.badArgs("not a structure: " + name);
         List<String> like = typesLike(p, plainC(name), Suggest.MAX);
         throw Err.notFound("type not found: " + name)
-            .hint(like.isEmpty() ? "gd type create 'struct " + plainC(name) + ";' makes an empty one" : Suggest.hint(like));
+            .hint(like.isEmpty() ? "`gd type create 'struct " + plainC(name) + ";'` makes an empty one" : Suggest.hint(like));
     }
 }

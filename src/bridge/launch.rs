@@ -77,7 +77,7 @@ pub fn spawn(
     // worse, we would delete its live lock. Fail fast instead.
     if let Some(pid) = project_lock_holder(project_path) {
         let tips = if process_is_bridge(pid) {
-            vec!["an orphaned gd bridge holds it: gd close stops it".into()]
+            vec!["an orphaned gd bridge holds it: `gd close` stops it".into()]
         } else {
             locked_tips(pid, ghidra)
         };

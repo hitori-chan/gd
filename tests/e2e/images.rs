@@ -36,7 +36,7 @@ fn fat() {
     assert!(
         err.contains(
             "fat.o is a fat Mach-O of x86_64, arm64e: opening x86_64, the first; \
-             gd open fat.o --arch arm64e opens arm64e (alias fat_arm64e)"
+             `gd open fat.o --arch arm64e` opens arm64e (alias fat_arm64e)"
         ),
         "{err}"
     );
@@ -118,12 +118,12 @@ fn kernel_addresses() {
     let (_, err) = gd_err(&["-d", "high", "cmt", "set", "0x7004000", "x"]);
     assert!(
         err.contains("error: 07004000 is not in memory")
-            && err.contains("tip: did you mean: fffffe0007004000?"),
+            && err.contains("tip: did you mean fffffe0007004000?"),
         "{err}"
     );
     let (_, err) = gd_err(&["-d", "iokit", "mem", "read", "0x7004000"]);
     assert!(
-        err.contains("tip: gd mem map lists the memory blocks"),
+        err.contains("tip: `gd mem map` lists the memory blocks"),
         "nothing to suggest: {err}"
     );
 }
@@ -190,7 +190,7 @@ fn kext() {
             "kc_new",
             "onee",
             "no kext onee among the 4 images",
-            "did you mean: com.test.one?",
+            "did you mean com.test.one?",
         ),
         (
             "kc_new",
@@ -285,7 +285,7 @@ fn sym_copy() {
     let note = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(
         note.contains(
-            "opening its 4 images as one program (gd open kc_new --kext BUNDLE opens one)"
+            "opening its 4 images as one program (`gd open kc_new --kext BUNDLE` opens one)"
         ),
         "{note}"
     );
@@ -470,7 +470,7 @@ fn shared_cache() {
     assert!(
         code == Some(2)
             && err.contains("error: dsc is a dyld shared cache of 3 images: which one?")
-            && err.contains("tip: gd open dsc --image QuartzCore opens one"),
+            && err.contains("tip: `gd open dsc --image QuartzCore` opens one"),
         "{err}"
     );
     let (_, err) = gd_err(&["open", "dsc.01", "--image", "libfoo"]);

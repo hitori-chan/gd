@@ -173,7 +173,7 @@ public final class PatchCmds {
         JsonArray rows = new JsonArray();
         for (Run run : patches(r.p, r.m)) {
             rows.add(Json.obj("address", run.start(), "size", run.patched().length, "loc", Names.locOf(r.p, run.start()),
-                "file_offset", Bytes.hex(run.offset()), "bytes", shortHex(run.patched()), "original", shortHex(run.original())));
+                "file_offset", Bytes.hex(run.offset()), "patched", shortHex(run.patched()), "original", shortHex(run.original())));
         }
         return Json.rows(rows);
     }
@@ -202,7 +202,7 @@ public final class PatchCmds {
                 : code(r.p, run.start()).getMinAddress().compareTo(at) <= 0 && at.compareTo(code(r.p, run.end()).getMaxAddress()) <= 0;
             if (here) back.put(run.start().add(from), Arrays.copyOfRange(run.original(), (int) from, (int) to));
         }
-        if (back.isEmpty()) throw Err.notFound("no patch at " + at).hint("gd patch ls lists them");
+        if (back.isEmpty()) throw Err.notFound("no patch at " + at).hint("`gd patch ls` lists them");
         r.tx("Revert patch at " + at, () -> {
             for (var e : back.entrySet()) writePatch(r, e.getKey(), e.getValue());
         });

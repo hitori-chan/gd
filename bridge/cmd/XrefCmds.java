@@ -175,7 +175,7 @@ public final class XrefCmds {
             r.checkCancelled();
             if (!Prog.ok(() -> { nodes.putIfAbsent(f.getEntryPoint(), Names.qn(f)); return true; })) continue;
             if (nodes.size() > limit) {
-                throw Err.badArgs("the call graph has more than " + limit + " functions").hint("gd cg dot --limit N takes more");
+                throw Err.badArgs("the call graph has more than " + limit + " functions").hint("`gd cg dot --limit N` takes more");
             }
         }
         record Edge(Address from, Address to) {}

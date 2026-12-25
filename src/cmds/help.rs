@@ -16,7 +16,7 @@ const TOPICS: &[(&str, &str)] = &[
         "targets",
         "\
 *Addresses and names,* anywhere a command takes ADDR or FUNC:
-  `00401000`, `0x401000`\thex; bare: 8 or more digits, as gd prints them
+  `00401000`, `0x401000`\thex; bare: digits alone, or 8 or more hex digits
   `ram:00401000`\tan address space and offset
   `main`, `Foo::bar`\ta name as gd prints it, exactly
   `_ZN3Foo3barEv`\ta mangled name
@@ -133,7 +133,7 @@ Paths are relative to the file. Settings go above `[db]`
 kernelcache's kext and a dyld shared cache's image are tables:
   `tool_arm64 = { file = \"tool\", arch = \"arm64\" }`
   `AGXG15C = { kernelcache = \"kc\", kext = \"com.apple.AGXG15C\" }`
-  `libobjc_A = { cache = \"dsc\", image = \"/usr/lib/libobjc.A.dylib\" }`
+  `libobjc_A = { dyld_cache = \"dsc\", image = \"/usr/lib/libobjc.A.dylib\" }`
 *Programs:*
   `gd open FILE`\timport it under its name (the first one: the default)
   `gd open ALIAS --analyze`\tanalysis again

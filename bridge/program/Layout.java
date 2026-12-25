@@ -80,7 +80,7 @@ public final class Layout implements AutoCloseable {
             DataType t = named(p, scratch, base);
             if (hollow(t)) {
                 throw Err.badArgs(t.getDisplayName() + " is empty: it has no field to read")
-                    .hint("gd type field " + t.getName() + " OFFSET NAME TYPE adds one");
+                    .hint("`gd type field " + t.getName() + " OFFSET NAME TYPE` adds one");
             }
             if (t.getLength() < 1 || Fields.plain(t) instanceof FunctionDefinition) {
                 throw Err.badArgs(t.getDisplayName() + " has no fixed size to read").hint("text is 'char[64]'");

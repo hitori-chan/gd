@@ -187,7 +187,7 @@ fn unknown(reg: &str) -> Error {
     let names: Vec<&str> = near.iter().take(5).map(|(_, n)| *n).collect();
     let mut tips = Vec::new();
     if !names.is_empty() {
-        tips.push(format!("did you mean: {}?", names.join(", ")));
+        tips.push(format!("did you mean {}?", names.join(", ")));
     }
     tips.push("a register's encoding finds it whatever its name: S3_5_C15_C6_2".to_string());
     Error::hinted(

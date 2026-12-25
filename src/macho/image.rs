@@ -52,7 +52,7 @@ pub(crate) fn named<'a>(images: &[&'a str], name: &str, kind: &Kind) -> Result<&
     let tip = if close.is_empty() {
         kind.tip.into()
     } else {
-        format!("did you mean: {}?", close.join(", "))
+        format!("did you mean {}?", close.join(", "))
     };
     Err(Error::hinted(Code::NotFound, msg, [tip]))
 }

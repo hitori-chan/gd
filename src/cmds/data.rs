@@ -99,9 +99,9 @@ pub fn class(app: &App, s: &mut Session, cmd: &ClassCmd, full: &Commands) -> Res
                     .take(5)
                     .collect();
                 let tip = if close.is_empty() {
-                    "gd class ls PATTERN lists them".to_string()
+                    "`gd class ls PATTERN` lists them".to_string()
                 } else {
-                    format!("did you mean: {}?", close.join(", "))
+                    format!("did you mean {}?", close.join(", "))
                 };
                 return Err(
                     Error::hinted(Code::NotFound, format!("no class {class}"), [tip]).into(),

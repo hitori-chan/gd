@@ -19,6 +19,10 @@ fn another_tools_word_for_a_read_runs_it() {
             "mem read 0x10 0x4 -d x --file-bytes",
         ),
         ("mem read --size 4 0x10 8", ""),
+        // `-n` counts values: bytes, where no `--as` says which
+        ("mem read 0x10 -n 0x80", "mem read 0x10 0x80"),
+        ("mem 0x10 -n 0x80", "mem read 0x10 0x80"),
+        ("mem read 0x10 8 -n 4", ""),
         ("sym get foo --fields kind", "addr foo --fields kind"),
         ("cfg show", "cfg ls"),
         // a write, or one of several: said, not run
@@ -127,6 +131,12 @@ fn parse_errors_say_what_was_meant() {
         ("func make 0x10", "gd fn create 0x10", Some("fn get")),
         ("fn make 0x10", "gd fn create 0x10", Some("fn get")),
         ("fn add 0x10", "gd fn create 0x10", None),
+        ("cmt main x", "gd cmt has: ls, set, rm", Some("cmt ls main")),
+        (
+            "dis main --size 5",
+            "-n N: N instructions",
+            Some("find const"),
+        ),
         ("fn noreturn die", "gd fn noret die", None),
         ("xrefs to 0x21", "gd xref to 0x21", Some("to to")),
         ("xrefs 0x21", "gd xref to 0x21", None),

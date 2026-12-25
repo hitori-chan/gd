@@ -38,15 +38,18 @@ pub(super) fn dis_count(e: &clap::Error, argv: &[std::ffi::OsString]) -> Option<
 }
 
 /// Where in `argv` a `--size` or `--len` before a number is, on `mem
-/// read`: SIZE is positional, and the number is it.
+/// read`: SIZE is positional, and the number is it. So is `-n`'s, which
+/// counts values, without the `--as TYPE` that says which.
 pub(super) fn size_flag(e: &clap::Error, argv: &[std::ffi::OsString]) -> Option<usize> {
-    if e.kind() != clap::error::ErrorKind::UnknownArgument
-        || command_at(&command(), argv).0 != ["mem", "read"]
+    use clap::error::ErrorKind::{MissingRequiredArgument, UnknownArgument};
+    let bytes = e.kind() == MissingRequiredArgument
+        && !argv.iter().any(|a| a.to_string_lossy().starts_with("--as"));
+    if !(bytes || e.kind() == UnknownArgument) || command_at(&command(), argv).0 != ["mem", "read"]
     {
         return None;
     }
     argv.windows(2).position(|w| {
-        (w[0] == "--size" || w[0] == "--len")
+        (w[0] == "--size" || w[0] == "--len" || bytes && w[0] == "-n")
             && w[1]
                 .to_string_lossy()
                 .starts_with(|c: char| c.is_ascii_digit())
@@ -132,6 +135,16 @@ pub(super) const FLAG_TIPS: &[(&str, &str, &str)] = &[
         "ADDR is where it starts: gd dis ADDR --end ADDR",
     ),
     ("dis", "--to", "--end ADDR: up to it, inclusive"),
+    (
+        "dis",
+        "--size",
+        "-n N: N instructions from ADDR; --end ADDR: up to it, inclusive",
+    ),
+    (
+        "dis",
+        "--len",
+        "-n N: N instructions from ADDR; --end ADDR: up to it, inclusive",
+    ),
     (
         "fn ls",
         "--grep",

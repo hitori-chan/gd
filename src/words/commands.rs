@@ -2,6 +2,7 @@
 
 use super::dash::{is_method, is_value};
 use super::flags::takes_next;
+use super::{as_given, words_of};
 use crate::cli::command;
 
 /// Words other tools use for a verb: a group's `get` (else `ls`) for
@@ -230,7 +231,9 @@ pub(super) fn name_subcommands(mut e: clap::Error, argv: &[std::ffi::OsString]) 
             let mut w: Vec<String> = path.iter().map(|s| (*s).to_string()).collect();
             w.extend(words[u..].iter().cloned());
             if !verbs(cmd).is_empty() {
-                tips.extend(meant(&root, &w).into_iter().map(Into::into));
+                // what the verb takes: `cmt ls` takes one word
+                let runs = |t: &String| as_given(words_of(t)).is_ok();
+                tips.extend(meant(&root, &w).into_iter().filter(runs).map(Into::into));
             }
         }
     }

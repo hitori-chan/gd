@@ -99,6 +99,12 @@ gd (Rust, per call)                    Ghidra JVM (resident, one per project)
   leaves no program without its analysis that looks like one, and of
   `open --fresh` the old one as it was; the next import of NAME removes
   what a dead one left.
+- **What a program is made of** is in a mark in its project (`used.rs`):
+  the file, its part, its size and time. A new program has one from before
+  its import, without the size and time: another workspace sees whose the
+  project is, and after a reply that never came the next `open` compares
+  hashes. So it does where there is no mark, or the file has another size
+  or time.
 - **Shutdown** takes no more jobs, gives the running one 15 s, then
   cancels it, saves every open program on the lane, and answers; then the
   bridge closes the project, releasing its lock, and exits. When a program
@@ -520,7 +526,7 @@ src/words/         parsing argv: other tools' words (commands.rs) and flags (fla
                    tips under an error
 src/app.rs         App (settings, targets, formats), Session (one bridge connection)
 src/workspace.rs   .gd.toml, .gd.local.toml: the project, aliases, the default
-src/used.rs        a program's file and when a command last used it, in its project
+src/used.rs        what a program is made of and when a command last used it, in its project
 src/fat.rs         a fat Mach-O's slices
 src/macho/         a cache's image: its load commands and symbols; image.rs, by its name, and
                    as a Mach-O of its own

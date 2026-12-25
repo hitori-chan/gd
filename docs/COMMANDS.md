@@ -62,6 +62,16 @@ Without FILE it opens the `-d` program, else the workspace's default.
 Opening a file an alias already names opens that program; an alias with
 `--name` imports its file once more, under the other name.
 
+A program is made of one file, or one part of it, as that was then:
+
+- When the file has changed since, a note says so, with the `--fresh` that
+  imports it again. gd looks at the file's size and time, and reads it only
+  when they are others: its hash tells.
+- A program of that name in the project that was made of another file, or
+  another part, is an error: `--name ALIAS` imports this one beside it. Of
+  one gd didn't import the hash tells here too; a note says so if it has
+  none.
+
 ```console
 $ gd open AGXG15C_1483.macho --name kext
 [gd] kext = AGXG15C_1483.macho in .gd.toml

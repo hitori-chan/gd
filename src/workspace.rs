@@ -57,6 +57,20 @@ pub enum Part {
     Image(String),
 }
 
+impl Part {
+    /// What `Entry::field` said.
+    #[must_use]
+    pub fn of(kind: &str, name: &str) -> Option<Self> {
+        let part = match kind {
+            k if k == ARCH.1 => Self::Arch,
+            k if k == KEXT.1 => Self::Kext,
+            k if k == IMAGE.1 => Self::Image,
+            _ => return None,
+        };
+        Some(part(name.to_string()))
+    }
+}
+
 /// Each part's keys in `[db]`: the file's, and the part's own.
 const ARCH: (&str, &str) = ("file", "arch");
 const KEXT: (&str, &str) = ("kernelcache", "kext");

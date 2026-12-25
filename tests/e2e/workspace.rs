@@ -7,7 +7,13 @@ fn workspace() {
     subject(
         "workspace",
         &["hello"],
-        phases![aliases_and_settings, dot_paths, fail_fast, prune],
+        phases![
+            aliases_and_settings,
+            a_file_changes,
+            dot_paths,
+            fail_fast,
+            prune
+        ],
     );
 }
 
@@ -171,6 +177,37 @@ fn aliases_and_settings() {
         p.len() == 1 && p[0]["name"] == project() && p[0]["programs"] == 1,
         "proj ls: {p:?}"
     );
+}
+
+/// A program is of its file as that was.
+fn a_file_changes() {
+    let file = ws().join("built");
+    std::fs::copy(ws().join("hello"), &file).unwrap();
+    gd_ok(&["open", "built", "--no-analyze"]);
+    let notes = || {
+        let out = gd(&["open", "built"]);
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        ok(&["open", "built"], out);
+        err
+    };
+    assert_eq!(notes(), "");
+    // written again, or without a mark, its hash tells
+    let bytes = std::fs::read(&file).unwrap();
+    std::fs::write(&file, &bytes).unwrap();
+    assert_eq!(notes(), "");
+    let mark = format!("projects/{}.rep/gd/used/built", project());
+    std::fs::remove_file(base().join(&mark)).unwrap();
+    assert_eq!(notes(), "");
+    std::fs::write(&file, [&bytes[..], b"more"].concat()).unwrap();
+    let said = notes();
+    assert!(
+        said.contains("built has changed since built was imported")
+            && said.contains("/built --fresh` imports it again"),
+        "{said}"
+    );
+    gd_ok(&["open", "built", "--fresh", "--no-analyze"]);
+    assert_eq!(notes(), "");
+    gd_ok(&["rm", "built"]);
 }
 
 fn dot_paths() {

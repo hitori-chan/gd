@@ -352,5 +352,6 @@ Under `$XDG_STATE_HOME/gd/` (`~/.local/state/gd/`), owner-only:
 
 The projects themselves are Ghidra's: `<projects_dir>/<name>.gpr` and
 `<name>.rep`, where `gd/` has what gd keeps of each program: the C it
-decompiled, and `used/`, its file and when a command last used it. Ghidra's
+decompiled, and `used/`, what it was made of (the file, the part of it, its
+size and time then) and when a command last used it. Ghidra's
 GUI opens them too, when no bridge holds them ([above](#ghidras-gui)).

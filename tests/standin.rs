@@ -2,6 +2,7 @@
 //! it. What a real one can't be made to do when asked: a reply that never
 //! comes, a failure in the middle, a process that won't end. No Ghidra.
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
@@ -14,10 +15,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value as Json, json};
+use sha2::{Digest, Sha256};
 
 /// A scratch directory: the workspace `ws` in it, of the project agx with
 /// the program kext, and all that gd keeps.
-struct Place(tempfile::TempDir);
+struct Place(Arc<tempfile::TempDir>);
 
 const WORKSPACE: &str = "project = \"agx\"\n[db]\ndefault = \"kext\"\nkext = \"kext.bin\"\n";
 
@@ -25,7 +27,7 @@ impl Place {
     fn new() -> Self {
         // Ghidra takes no project below a folder that starts with a dot
         let dir = tempfile::Builder::new().prefix("gd").tempdir().unwrap();
-        let place = Self(dir);
+        let place = Self(Arc::new(dir));
         place.file("ws/.gd.toml", WORKSPACE);
         place.file("ws/kext.bin", "just bytes");
         place
@@ -79,6 +81,8 @@ impl Place {
     /// `project`, with these programs, as Ghidra leaves its files.
     fn has(&self, project: &str, programs: &[&str]) {
         self.file(format!("projects/{project}.gpr"), "");
+        let rep = self.at(format!("projects/{project}.rep/idata"));
+        std::fs::create_dir_all(rep).unwrap();
         for (i, name) in programs.iter().enumerate() {
             let state: String = [
                 ("NAME", *name),
@@ -170,6 +174,60 @@ impl Place {
             }
         });
         (endpoint, asked)
+    }
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    gd::bridge::hex_of(Sha256::digest(bytes))
+}
+
+/// The programs of a stand-in that imports, each by the hash of its file.
+type Programs = Arc<Mutex<BTreeMap<String, Option<String>>>>;
+
+impl Place {
+    /// A bridge that imports, one file at a time. `instead`: what comes in
+    /// place of the reply; an error, in place of the import too.
+    fn importer(
+        &self,
+        project: &str,
+        has: &[(&str, Option<&str>)],
+        instead: impl Fn() -> Option<Say> + Send + Sync + 'static,
+    ) -> (Asked, Programs) {
+        let names: Vec<&str> = has.iter().map(|h| h.0).collect();
+        let of = |(name, bytes): &(&str, Option<&str>)| {
+            (name.to_string(), bytes.map(|b| sha256(b.as_bytes())))
+        };
+        let programs: Programs = Arc::new(Mutex::new(has.iter().map(of).collect()));
+        let (all, root) = (programs.clone(), Arc::downgrade(&self.0));
+        let its = project.to_string();
+        let asked = self.bridge_by(project, &names, move |cmd, r| {
+            let mut all = all.lock().unwrap();
+            let (args, of) = (&r["args"], r["prog"].as_str().unwrap_or_default());
+            match cmd {
+                "program_info" => Say::Data(json!({
+                    "language": "x86", "state": "1", "sha256": all.get(of).cloned().flatten(),
+                })),
+                "import" => {
+                    let name = args["program"].as_str().unwrap();
+                    if all.contains_key(name) && args["replace"] != true {
+                        return Say::No("bad_args", "program already exists");
+                    }
+                    let bytes = std::fs::read(args["path"].as_str().unwrap()).unwrap();
+                    let instead = instead();
+                    if let Some(Say::Fail(_)) = instead {
+                        return instead.unwrap();
+                    }
+                    // as long as an import takes
+                    std::thread::sleep(Duration::from_millis(300));
+                    all.insert(name.to_string(), Some(sha256(&bytes)));
+                    let names: Vec<&str> = all.keys().map(String::as_str).collect();
+                    Place(root.upgrade().unwrap()).has(&its, &names);
+                    instead.unwrap_or(Say::Data(json!({"language": "x86"})))
+                }
+                _ => Say::Data(json!({"rows": []})),
+            }
+        });
+        (asked, programs)
     }
 }
 
@@ -656,18 +714,17 @@ fn an_aliass_file_opens_under_another() {
 #[test]
 fn a_project_is_one_directorys() {
     let p = Place::new();
-    let info = |_: &str| Say::Data(json!({"language": "x86"}));
     for file in ["a/src/tool", "b/src/tool", "b/src/other", "c/src/tool"] {
         p.file(file, file);
     }
-    let first = p.bridge("src", &["tool"], info);
-    // not known to be another's: as a project Ghidra made
+    // as a project Ghidra made
+    let (first, _) = p.importer("src", &[("tool", Some("a/src/tool"))], || None);
     let r = p.gd_in("a/src", &["open", "tool"]);
     assert!(
         r.code == Some(0) && r.err.contains("[gd] tool = tool in .gd.toml"),
         "{r:?}"
     );
-    let second = p.bridge("src-2", &[], info);
+    let (second, _) = p.importer("src-2", &[], || None);
     let r = p.gd_in("b/src", &["open", "tool"]);
     assert!(
         r.out == "imported tool: x86\n"
@@ -684,7 +741,6 @@ fn a_project_is_one_directorys() {
     );
 
     // a directory whose .gd.toml is lost gets its project again
-    p.has("src-2", &["tool"]);
     std::fs::remove_file(p.at("b/src/.gd.toml")).unwrap();
     let r = p.gd_in("b/src", &["open", "other"]);
     assert!(of("b/src").contains("project = \"src-2\""), "{r:?}");
@@ -834,4 +890,206 @@ fn diff_data_has_another_side() {
             "{how:?}: {r:?}"
         );
     }
+}
+
+/// A file's time, with nothing else of it changed.
+fn touch(file: &Path, seconds: u64) {
+    let f = std::fs::File::options().append(true).open(file).unwrap();
+    let at = std::time::UNIX_EPOCH + Duration::from_secs(seconds);
+    f.set_modified(at).unwrap();
+}
+
+#[test]
+fn a_file_that_changed_is_told() {
+    let p = Place::new();
+    let (asked, _) = p.importer("agx", &[], || None);
+    let file = p.at("ws/kext.bin");
+    let open = |args: &[&str]| p.gd(&[&["open"], args].concat());
+    let opened = |r: &Said, notes: &[&str]| {
+        assert_eq!((r.code, &*r.out), (Some(0), "opened kext: x86\n"), "{r:?}");
+        let said = r.err.lines().filter(|l| l.starts_with("[gd]")).count();
+        let all = notes.iter().all(|n| r.err.contains(n));
+        assert!(said == notes.len() && all, "{notes:?}: {r:?}");
+    };
+    touch(&file, 1000);
+    assert_eq!(open(&["kext.bin"]).out, "imported kext: x86\n");
+    opened(&open(&["kext.bin"]), &[]);
+    // of the size and the time it had, it isn't read
+    p.file("ws/kext.bin", "JUST BYTES");
+    touch(&file, 1000);
+    opened(&open(&["kext.bin"]), &[]);
+    // with another time it is, once
+    p.file("ws/kext.bin", "just bytes");
+    touch(&file, 2000);
+    opened(&open(&["kext"]), &[]);
+    p.file("ws/kext.bin", "JUST BYTES");
+    touch(&file, 2000);
+    opened(&open(&["kext"]), &[]);
+
+    touch(&file, 3000);
+    let told = "kext.bin has changed since kext was imported: `gd open ";
+    for args in [&["kext.bin"][..], &["kext"], &[]] {
+        let r = open(args);
+        opened(&r, &[told]);
+        assert!(
+            r.err.contains("ws/kext.bin --fresh` imports it again"),
+            "{r:?}"
+        );
+    }
+    assert_eq!(asked.count("import"), 1);
+    assert_eq!(open(&["kext", "--fresh"]).out, "imported kext: x86\n");
+    opened(&open(&["kext"]), &[]);
+    // what the bridge says for gd alone
+    let r = open(&["-o", "jsonl"]);
+    assert_eq!(r.out, "{\"language\":\"x86\"}\n", "{r:?}");
+}
+
+/// Nothing says what it was made of but its hash.
+#[test]
+fn a_program_with_no_mark_is_of_the_file_with_its_hash() {
+    let p = Place::new();
+    p.file("ws/tool", "mine");
+    p.file("ws/bare", "bare");
+    let has = [
+        ("tool", Some("another's")),
+        ("bare", None),
+        ("kext", Some("old bytes")),
+    ];
+    let (asked, programs) = p.importer("agx", &has, || None);
+    for fresh in [None, Some("--fresh")] {
+        let args: Vec<&str> = ["open", "tool"].into_iter().chain(fresh).collect();
+        let r = p.gd(&args);
+        assert!(
+            r.code == Some(2)
+                && r.err
+                    .contains("error: project agx has a program tool made of another file")
+                && r.err.contains("ws/tool --name ALIAS` imports it"),
+            "{r:?}"
+        );
+    }
+    // this workspace says that it is of its file
+    let r = p.gd(&["open", "kext"]);
+    assert!(
+        r.out == "opened kext: x86\n"
+            && r.err
+                .contains("[gd] kext isn't made of kext.bin as it is now: `gd open "),
+        "{r:?}"
+    );
+    let r = p.gd(&["open", "bare", "--fresh"]);
+    let what = "error: project agx has a program bare made of a file gd doesn't know";
+    assert!(r.code == Some(2) && r.err.contains(what), "{r:?}");
+    let r = p.gd(&["open", "bare"]);
+    assert!(
+        r.out == "opened bare: x86\n"
+            && r.err
+                .contains("[gd] no telling whether bare is made of bare: it has no hash"),
+        "{r:?}"
+    );
+    assert_eq!(asked.count("import"), 0);
+    programs
+        .lock()
+        .unwrap()
+        .insert("tool".into(), Some(sha256(b"mine")));
+    let r = p.gd(&["open", "tool"]);
+    assert!(
+        r.out == "opened tool: x86\n" && r.err == "[gd] tool = tool in .gd.toml\n",
+        "{r:?}"
+    );
+}
+
+/// A program is of one part of its file.
+#[test]
+fn another_part_is_another_program() {
+    let p = Place::new();
+    let mut fat = Vec::new();
+    let arm64 = [0x0100_000c_u32, 0, 0x8000, 0x100, 14];
+    let x86_64 = [0x0100_0007_u32, 3, 0x4000, 0x100, 14];
+    for v in [0xcafe_babe_u32, 2].iter().chain(&x86_64).chain(&arm64) {
+        fat.extend(v.to_be_bytes());
+    }
+    fat.resize(0x8100, 0);
+    std::fs::write(p.at("ws/fat"), fat).unwrap();
+    p.importer("agx", &[], || None);
+    let arch = |arch: &str| p.gd(&["open", "fat", "--arch", arch, "--name", "tool"]);
+    assert_eq!(arch("arm64").out, "imported tool: x86\n");
+    // the project is shared, or .gd.toml is lost
+    p.file("ws/.gd.toml", "project = \"agx\"\n");
+    let r = arch("x86_64");
+    assert!(
+        r.code == Some(2)
+            && r.err
+                .contains("error: project agx has a program tool made of fat (arm64)")
+            && r.err
+                .contains("ws/fat --arch x86_64 --name ALIAS` imports it"),
+        "{r:?}"
+    );
+    assert_eq!(arch("arm64").out, "opened tool: x86\n");
+}
+
+/// The bridge goes on with an import whose gd is gone.
+#[test]
+fn an_import_under_way_has_its_project() {
+    let p = Place::new();
+    for dir in ["a", "b", "c"] {
+        p.file(format!("{dir}/src/tool"), dir);
+    }
+    let fails = Arc::new(Mutex::new(Some(Say::Fail("no loader"))));
+    let next = fails.clone();
+    let (first, _) = p.importer("src", &[], move || next.lock().unwrap().take());
+    // one that failed leaves the project free
+    let r = p.gd_in("a/src", &["open", "tool"]);
+    assert!(r.code == Some(1) && r.err.contains("no loader"), "{r:?}");
+    *fails.lock().unwrap() = Some(Say::Never);
+    let r = p.gd_in("b/src", &["open", "tool", "--timeout", "1"]);
+    assert!(
+        r.code == Some(1) && r.err.contains("no reply in 1s"),
+        "{r:?}"
+    );
+    assert_eq!(first.count("import"), 2, "both had it");
+    // it isn't there yet
+    std::fs::rename(p.at("projects/src.rep/idata/00"), p.at("aside")).unwrap();
+    let (second, _) = p.importer("src-2", &[], || None);
+    let r = p.gd_in("c/src", &["open", "tool"]);
+    assert!(
+        r.out == "imported tool: x86\n"
+            && r.err.contains("[gd] the project is src-2: src has ")
+            && r.err.contains("/b/src/tool\n"),
+        "{r:?}"
+    );
+    assert_eq!((first.count("import"), second.count("import")), (2, 1));
+    // now it is
+    std::fs::rename(p.at("aside"), p.at("projects/src.rep/idata/00")).unwrap();
+    let r = p.gd_in("b/src", &["open", "tool"]);
+    assert!(
+        r.out == "opened tool: x86\n"
+            && !r.err.contains("tool isn't")
+            && !r.err.contains("changed"),
+        "{r:?}"
+    );
+}
+
+/// Two directories of one name, each new: the second looks again once the
+/// bridge is there.
+#[test]
+fn a_new_project_is_taken_once() {
+    let p = Place::new();
+    p.file("a/src/tool", "a");
+    p.file("b/src/tool", "b");
+    let taken = AtomicUsize::new(0);
+    let mark = p.at("projects/src.rep/gd/used/tool");
+    let its = p.at("a/src/tool");
+    let first = p.bridge("src", &[], move |cmd| {
+        // the other one's gd was as fast
+        if cmd == "ping" && taken.fetch_add(1, Ordering::SeqCst) == 0 {
+            std::fs::create_dir_all(mark.parent().unwrap()).unwrap();
+            std::fs::write(&mark, [its.to_str().unwrap(), "/", ""].join("\0")).unwrap();
+        }
+        Say::Data(json!({"language": "x86"}))
+    });
+    let (second, _) = p.importer("src-2", &[], || None);
+    let r = p.gd_in("b/src", &["open", "tool"]);
+    assert_eq!(r.out, "imported tool: x86\n", "{r:?}");
+    assert_eq!((first.count("import"), second.count("import")), (0, 1));
+    let of = std::fs::read_to_string(p.at("b/src/.gd.toml")).unwrap();
+    assert!(of.contains("project = \"src-2\""), "{of}");
 }

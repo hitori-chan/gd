@@ -7,13 +7,14 @@ use serde_json::{Value as Json, json};
 use crate::app::{App, Session};
 use crate::bridge::{self, Start};
 use crate::cli::OpenArgs;
+use crate::cmds::images::{self, Input};
 use crate::cmds::program::rel_to_cwd;
-use crate::cmds::{images, message, object, shell_word};
+use crate::cmds::{message, object, shell_word};
 use crate::config::tilde;
 use crate::error::{Code, Error};
 use crate::used;
-use crate::workspace::{self, Entry};
-use anyhow::{Context, Result};
+use crate::workspace::{self, Entry, Part};
+use anyhow::{Context, Result, anyhow};
 
 pub fn open(app: &App, session: &mut Option<Session>, a: &OpenArgs) -> Result<String> {
     let given = a.file.as_ref().map(|f| app.config.cwd().join(f));
@@ -68,31 +69,43 @@ pub fn open(app: &App, session: &mut Option<Session>, a: &OpenArgs) -> Result<St
         })?;
         return import(app, session, a, entry, None);
     }
-    let missing = || {
-        known.is_some_and(|al| !bridge::project_programs(&t.project).contains(&format!("/{al}")))
-    };
-    if a.fresh || entry.is_some() && missing() {
-        let entry = entry.ok_or_else(|| {
-            Error::hinted(
-                Code::BadArgs,
-                format!("--fresh: no file for {}", t.label()),
-                ["`gd open FILE --fresh` imports a file again"],
-            )
-        })?;
+    if let Some(entry) = entry {
         return import(app, session, a, entry, known);
+    }
+    if a.fresh {
+        let why = format!("--fresh: no file for {}", t.label());
+        let tip = ["`gd open FILE --fresh` imports a file again"];
+        return Err(Error::hinted(Code::BadArgs, why, tip).into());
     }
     loaded_once(a, &t.label())?;
     let s = session.insert(Session::open(app, t.project.clone(), t.program.clone())?);
+    let (d, _) = info(s)?;
+    there(app, s, a, &t.label(), d)
+}
+
+/// What the bridge says of the program, and the hash of its file.
+fn info(s: &mut Session) -> Result<(Json, Option<String>)> {
     let mut d = s.client.call("program_info", json!({ "detail": "meta" }))?;
-    if a.analyze {
-        let r = s
-            .client
-            .call("analyze", json!({"save": true, "recover": !a.no_recover}))?;
-        merge_recovery(&mut d, &r);
-        d["functions"] = r.get("functions").cloned().unwrap_or(d["functions"].take());
+    let mut sha = None;
+    if let Some(d) = d.as_object_mut() {
+        d.remove("state");
+        sha = d.remove("sha256");
     }
-    let what = if a.analyze { "analyzed" } else { "opened" };
-    opened(app, &t.label(), what, &d)
+    let sha = sha.and_then(|s| s.as_str().map(str::to_string));
+    Ok((d, sha))
+}
+
+/// A program that is there, `d` of it known: opened, or analysed again.
+fn there(app: &App, s: &mut Session, a: &OpenArgs, label: &str, mut d: Json) -> Result<String> {
+    if !a.analyze {
+        return opened(app, label, "opened", &d);
+    }
+    let r = s
+        .client
+        .call("analyze", json!({"save": true, "recover": !a.no_recover}))?;
+    merge_recovery(&mut d, &r);
+    d["functions"] = r.get("functions").cloned().unwrap_or(d["functions"].take());
+    opened(app, label, "analyzed", &d)
 }
 
 /// `--language`, `--base` and `--btf` say how a file is loaded: an error for
@@ -120,13 +133,10 @@ fn import(
     entry: &Entry,
     known: Option<&str>,
 ) -> Result<String> {
-    let ws_file = app.ws.alias_file(app.config.cwd());
-    // one's own file, from now on beside the shared one
-    let own = ws_file.ends_with(workspace::LOCAL) && !ws_file.exists();
-    let known = known.or_else(|| app.ws.alias_of(entry)).map(str::to_string);
-    let alias = match (&a.name, &known) {
+    let known = known.or_else(|| app.ws.alias_of(entry));
+    let alias = match (&a.name, known) {
         (Some(n), _) => n.clone(),
-        (None, Some(k)) => k.clone(),
+        (None, Some(k)) => k.to_string(),
         (None, None) => {
             let short = workspace::alias_for(entry);
             let taken = app.ws.alias(&short).is_some_and(|e| !e.is(entry));
@@ -140,95 +150,241 @@ fn import(
         }
     };
     workspace::check_alias(&alias)?;
-    let another_alias = || {
-        let part = entry
-            .field()
-            .map_or(String::new(), |(k, v)| format!(" --{k} {}", shell_word(v)));
-        format!(
-            "`gd open {}{part} --name ALIAS` imports it under another alias",
-            shell_word(&entry.file.to_string_lossy())
-        )
+    let ws_file = app.ws.alias_file(app.config.cwd());
+    let opening = Opening {
+        app,
+        a,
+        entry,
+        known: known == Some(alias.as_str()),
+        alias,
+        own: ws_file.ends_with(workspace::LOCAL) && !ws_file.exists(),
+        ws_file,
     };
-    if let Some(other) = app.ws.alias(&alias).filter(|e| !e.is(entry)) {
-        let other = app.ws.show_entry(other);
+    if let Some(other) = app.ws.alias(&opening.alias).filter(|e| !e.is(entry)) {
+        let (alias, other) = (&opening.alias, app.ws.show_entry(other));
         let why = format!("{alias} already names {other} in this workspace");
-        return Err(Error::hinted(Code::BadArgs, why, [another_alias()]).into());
+        return Err(Error::hinted(Code::BadArgs, why, [opening.another_alias()]).into());
     }
-    // The project: the `project` setting, else one named after the
-    // workspace's directory, written to the workspace file.
-    let (name, new) = match app.config.project() {
-        Some(p) => (p, false),
-        None => {
-            let dir = ws_file.parent().unwrap_or(Path::new("/"));
-            (free_project(app, dir, &entry.file)?, true)
+    loop {
+        if let Some(said) = opening.run(session)? {
+            return Ok(said);
         }
-    };
-    let project = app.project_at(&name)?;
-    let btf = match &a.btf {
-        Some(f) => {
-            let f = app.config.cwd().join(f);
-            Some(
-                f.canonicalize()
-                    .with_context(|| format!("cannot resolve {}", f.display()))?,
-            )
+    }
+}
+
+/// `gd open` of a file, or a part of one, as the program `alias`.
+struct Opening<'a> {
+    app: &'a App,
+    a: &'a OpenArgs,
+    entry: &'a Entry,
+    alias: String,
+    /// The workspace has the alias, for this very entry.
+    known: bool,
+    ws_file: PathBuf,
+    /// That is one's own file, from now on beside the shared one.
+    own: bool,
+}
+
+impl Opening<'_> {
+    /// None: another gd has taken the project since. It is to be looked at
+    /// again.
+    fn run(&self, session: &mut Option<Session>) -> Result<Option<String>> {
+        let Self {
+            app,
+            a,
+            entry,
+            alias,
+            ..
+        } = self;
+        // The project: the `project` setting, else one named after the
+        // workspace's directory, written to the workspace file.
+        let (name, new) = match app.config.project() {
+            Some(p) => (p, false),
+            None => (free_project(app, self.dir(), &entry.file)?, true),
+        };
+        let project = app.project_at(&name)?;
+        let btf = match &a.btf {
+            Some(f) => {
+                let f = app.config.cwd().join(f);
+                Some(
+                    f.canonicalize()
+                        .with_context(|| format!("cannot resolve {}", f.display()))?,
+                )
+            }
+            None => None,
+        };
+        let exists = self.is_in(&project);
+        let (made, seen) = (used::of(&project, alias), used::seen(&entry.file));
+        let of = made.entry().filter(|_| exists);
+        // As its mark says. That the workspace has it may be of a program
+        // that is another's in the project, or that has moved with it.
+        let same = of.as_ref().is_some_and(|of| of.is(entry));
+        let is_anothers = || {
+            let of = of.as_ref().map(|of| app.ws.show_entry(of));
+            self.anothers(&name, of.as_deref().unwrap_or("another file"))
+        };
+        if !self.known && !same && of.is_some() && made.seen.is_some() {
+            return Err(is_anothers());
         }
-        None => None,
-    };
-    let exists = bridge::project_programs(&project).contains(&format!("/{alias}"));
-    // One this workspace has no alias for may be another's in the project,
-    // made of another file. (One it has may have moved with it.)
-    if exists
-        && known.as_deref() != Some(alias.as_str())
-        && let Some(file) = used::of(&project, &alias).file
-        && file != entry.file
-    {
-        let db = shell_word(&format!("{name}:{alias}"));
-        return Err(Error::hinted(
-            Code::BadArgs,
-            format!(
-                "project {name} has a program {alias} made of {}",
-                tilde(&file)
-            ),
-            [another_alias(), format!("`-d {db}` is that program")],
-        )
-        .into());
+        let import = !exists || a.fresh;
+        if !import {
+            loaded_once(a, alias)?;
+        }
+        let unsure = if import {
+            exists && !self.known && !same
+        } else {
+            !same || made.seen.is_none() || made.seen != seen
+        };
+        let input = (import || unsure).then(|| images::input(app, a, entry, &project));
+        // Of one that is there the file may be gone wrong since.
+        let input = match input {
+            Some(Err(e)) if import || !self.known && !same => return Err(e),
+            input => input,
+        };
+        let live = bridge::ensure(
+            &project,
+            || app.toolchain(),
+            Start {
+                program: exists.then(|| alias.clone()),
+                create: true,
+            },
+            &app.config,
+            app.cli.quiet,
+        )?;
+        let s = session.insert(Session::from_live(live, project.clone(), app));
+        s.client.set_program(Some(alias.clone()));
+        let mut d = Json::Null;
+        if !import || unsure {
+            let sha;
+            (d, sha) = info(s)?;
+            if unsure && let Some(input) = &input {
+                match self.is_of(input, sha.as_deref()) {
+                    Ok(true) => used::made(&project, alias, entry, seen.as_deref()),
+                    Ok(false) if self.known || same => self.changed(same),
+                    Ok(false) => return Err(is_anothers()),
+                    Err(_) if import => return Err(self.anothers(&name, "a file gd doesn't know")),
+                    Err(e) => self.no_telling(&e),
+                }
+            }
+        }
+        if !import {
+            if new {
+                workspace::set_project(&self.ws_file, &name)?;
+            }
+            self.record()?;
+            used::mark(&project, alias);
+            return there(app, s, a, alias, d).map(Some);
+        }
+        let Some(input) = input.transpose()? else {
+            unreachable!("an import has its input");
+        };
+        let mut under_way = None;
+        if new {
+            // Whose is the project by now? No gd is between that and the mark.
+            let free = bridge::with_startup_lock(&project, &app.config, || {
+                let free = exists || anothers(&project, self.dir(), &entry.file).is_none();
+                if free && !exists {
+                    under_way = used::UnderWay::begin(&project, alias, entry);
+                }
+                Ok(free)
+            })?;
+            if !free {
+                return Ok(None);
+            }
+            workspace::set_project(&self.ws_file, &name)?;
+        } else if !exists {
+            under_way = used::UnderWay::begin(&project, alias, entry);
+        }
+        let (aside, state) = if exists {
+            super::export::set_aside(s, alias)?
+        } else {
+            (None, Json::Null)
+        };
+        s.client.set_program(None);
+        let imported = s.client.call(
+            "import",
+            json!({
+                "path": input.path.to_string_lossy(),
+                "origin": entry.file.to_string_lossy(),
+                "program": alias,
+                "replace": exists,
+                "state": state,
+                "analyze": !a.no_analyze,
+                "recover": !a.no_recover,
+                "language": a.language,
+                "base": a.base,
+                "btf": btf,
+            }),
+        );
+        s.client.set_program(Some(alias.clone()));
+        let failed = matches!(&imported, Err(Error::Wire(e)) if e.from_bridge);
+        if failed && let Some(under_way) = under_way {
+            under_way.failed();
+        }
+        if let Some(aside) = aside {
+            aside.end(s, &imported);
+        }
+        let r = imported?;
+        used::made(&project, alias, entry, seen.as_deref());
+        self.record()?;
+        let mut d = json!({"program": alias});
+        for k in [
+            "language",
+            "imagebase",
+            "analyzed",
+            "functions",
+            "symbols",
+            "strings",
+        ] {
+            if let Some(v) = r.get(k) {
+                d[k] = v.clone();
+            }
+        }
+        merge_recovery(&mut d, &r);
+        opened(app, alias, "imported", &d).map(Some)
     }
-    let input = if exists && !a.fresh {
-        loaded_once(a, &alias)?;
-        None
-    } else {
-        Some(images::input(app, a, entry, &project)?)
-    };
-    let live = bridge::ensure(
-        &project,
-        || app.toolchain(),
-        Start {
-            program: exists.then(|| alias.clone()),
-            create: true,
-        },
-        &app.config,
-        app.cli.quiet,
-    )?;
-    let s = session.insert(Session::from_live(live, project.clone(), app));
-    s.client.set_program(Some(alias.clone()));
-    if new {
-        workspace::set_project(&ws_file, &name)?;
+
+    /// The workspace's directory.
+    fn dir(&self) -> &Path {
+        self.ws_file.parent().unwrap_or(Path::new("/"))
     }
-    let record = |app: &App| -> Result<()> {
-        workspace::add(&ws_file, &alias, entry)?;
-        used::mark(&project, &alias, Some(&entry.file));
-        if known.as_deref() != Some(alias.as_str()) {
+
+    fn is_in(&self, project: &Path) -> bool {
+        bridge::project_programs(project).contains(&format!("/{}", self.alias))
+    }
+
+    /// Whether what is there to import has the hash `sha`, the program's. An
+    /// error: there is no telling.
+    fn is_of(&self, input: &Result<Input>, sha: Option<&str>) -> Result<bool> {
+        let input = input.as_ref().map_err(|e| anyhow!("{e:#}"))?;
+        let sha = sha.context("it has no hash of its file")?;
+        let is = |file: &Path| -> Result<bool> {
+            let now = crate::files::sha256(file)
+                .with_context(|| format!("cannot read {}", file.display()))?;
+            Ok(now == sha)
+        };
+        // a fat file --language loaded is all of it
+        let whole = self.entry.part == Part::Whole && input.path != self.entry.file;
+        Ok(is(&input.path)? || whole && is(&self.entry.file)?)
+    }
+
+    /// The workspace has the alias now, and a note says so if it hadn't.
+    fn record(&self) -> Result<()> {
+        let (app, ws_file) = (self.app, &self.ws_file);
+        workspace::add(ws_file, &self.alias, self.entry)?;
+        if !self.known {
             let ws = workspace::Workspace::load(ws_file.parent())?;
             crate::cmds::note(
                 app,
                 &format!(
-                    "{alias} = {} in {}",
-                    ws.show_entry(entry),
-                    rel_to_cwd(app, &ws_file)
+                    "{} = {} in {}",
+                    self.alias,
+                    ws.show_entry(self.entry),
+                    rel_to_cwd(app, ws_file)
                 ),
             );
         }
-        if own && ws_file.exists() && !workspace::ignored(&ws_file) {
+        if self.own && ws_file.exists() && !workspace::ignored(ws_file) {
             let (shared, own) = (workspace::FILE, workspace::LOCAL);
             crate::cmds::note(
                 app,
@@ -236,63 +392,51 @@ fn import(
             );
         }
         Ok(())
-    };
-    let Some(input) = input else {
-        // Imported before: open it (analysis again only when asked).
-        record(app)?;
-        let mut d = s.client.call("program_info", json!({ "detail": "meta" }))?;
-        if a.analyze {
-            let r = s
-                .client
-                .call("analyze", json!({"save": true, "recover": !a.no_recover}))?;
-            merge_recovery(&mut d, &r);
-            d["functions"] = r.get("functions").cloned().unwrap_or(d["functions"].take());
-        }
-        let what = if a.analyze { "analyzed" } else { "opened" };
-        return opened(app, &alias, what, &d);
-    };
-    let (aside, state) = if exists {
-        super::export::set_aside(s, &alias)?
-    } else {
-        (None, Json::Null)
-    };
-    s.client.set_program(None);
-    let imported = s.client.call(
-        "import",
-        json!({
-            "path": input.path.to_string_lossy(),
-            "origin": entry.file.to_string_lossy(),
-            "program": alias,
-            "replace": exists,
-            "state": state,
-            "analyze": !a.no_analyze,
-            "recover": !a.no_recover,
-            "language": a.language,
-            "base": a.base,
-            "btf": btf,
-        }),
-    );
-    s.client.set_program(Some(alias.clone()));
-    if let Some(aside) = aside {
-        aside.end(s, &imported);
     }
-    let r = imported?;
-    record(app)?;
-    let mut d = json!({"program": alias});
-    for k in [
-        "language",
-        "imagebase",
-        "analyzed",
-        "functions",
-        "symbols",
-        "strings",
-    ] {
-        if let Some(v) = r.get(k) {
-            d[k] = v.clone();
-        }
+
+    /// The file, and the part of it, as `gd open` takes them.
+    fn command(&self) -> String {
+        let part = self.entry.field();
+        let part = part.map_or(String::new(), |(k, v)| format!(" --{k} {}", shell_word(v)));
+        let file = self.entry.file.to_string_lossy();
+        format!("gd open {}{part}", shell_word(&file))
     }
-    merge_recovery(&mut d, &r);
-    opened(app, &alias, "imported", &d)
+
+    fn another_alias(&self) -> String {
+        let open = self.command();
+        format!("`{open} --name ALIAS` imports it under another alias")
+    }
+
+    /// The program is of `what`, for all gd knows, and not this workspace's.
+    fn anothers(&self, project: &str, what: &str) -> anyhow::Error {
+        let alias = &self.alias;
+        let db = shell_word(&format!("{project}:{alias}"));
+        Error::hinted(
+            Code::BadArgs,
+            format!("project {project} has a program {alias} made of {what}"),
+            [self.another_alias(), format!("`-d {db}` is that program")],
+        )
+        .into()
+    }
+
+    /// The program opens, and isn't of the file as that is now.
+    fn changed(&self, same: bool) {
+        let (alias, shown) = (&self.alias, self.app.ws.show_entry(self.entry));
+        let (what, again) = if same {
+            let what = format!("{shown} has changed since {alias} was imported");
+            (what, " again")
+        } else {
+            (format!("{alias} isn't made of {shown} as it is now"), "")
+        };
+        let how = format!("`{} --fresh` imports it{again}", self.command());
+        crate::cmds::note(self.app, &format!("{what}: {how}"));
+    }
+
+    fn no_telling(&self, why: &anyhow::Error) {
+        let (alias, shown) = (&self.alias, self.app.ws.show_entry(self.entry));
+        let what = format!("no telling whether {alias} is made of {shown}: {why:#}");
+        crate::cmds::note(self.app, &what);
+    }
 }
 
 /// The recovery's counts in an import's or analysis's reply.
@@ -399,10 +543,7 @@ fn free_project(app: &App, dir: &Path, file: &Path) -> Result<String> {
 /// workspace in `dir`, whose own file may be lost: `file` is none of its
 /// files, and none is below `dir`. None, too, when no file is known.
 fn anothers(project: &Path, dir: &Path, file: &Path) -> Option<PathBuf> {
-    let files: Vec<PathBuf> = bridge::project_programs(project)
-        .iter()
-        .filter_map(|p| used::of(project, p).file)
-        .collect();
+    let files = used::files(project);
     let own = files.iter().any(|f| f == file || f.starts_with(dir));
     files.into_iter().next().filter(|_| !own)
 }

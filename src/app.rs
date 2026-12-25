@@ -339,7 +339,7 @@ impl Session {
         let named = t.program.is_some();
         let s = Self::open(app, t.project, t.program)?;
         if !named && let Some(p) = s.program_name() {
-            crate::used::mark(&s.project, &p, None);
+            crate::used::mark(&s.project, &p);
         }
         Ok(s)
     }
@@ -347,7 +347,7 @@ impl Session {
     /// Every request from here on is about `program`.
     pub fn turn_to(&mut self, program: Option<String>) {
         if let Some(p) = &program {
-            crate::used::mark(&self.project, p, None);
+            crate::used::mark(&self.project, p);
         }
         self.client.set_program(program);
     }
@@ -367,7 +367,7 @@ impl Session {
             app.cli.quiet,
         )?;
         if let Some(p) = &program {
-            crate::used::mark(&project, p, None);
+            crate::used::mark(&project, p);
         }
         let mut session = Self::from_live(live, project, app);
         session.client.set_program(program);

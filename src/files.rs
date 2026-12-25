@@ -1,7 +1,21 @@
-//! A file written whole or not at all.
+//! A file written whole or not at all, and a file's hash.
 
-use std::io;
+use std::io::{self, Read};
 use std::path::Path;
+
+use sha2::{Digest, Sha256};
+
+/// The file's sha256, in hex.
+pub fn sha256(file: &Path) -> io::Result<String> {
+    let (mut from, mut sum) = (std::fs::File::open(file)?, Sha256::new());
+    let mut buf = vec![0; 1 << 16];
+    loop {
+        match from.read(&mut buf)? {
+            0 => return Ok(crate::bridge::hex_of(sum.finalize())),
+            n => sum.update(&buf[..n]),
+        }
+    }
+}
 
 /// `text` is all of `file` now, or on an error what it held before. It keeps
 /// its permissions, and a link to it stays one. What is no regular file (a

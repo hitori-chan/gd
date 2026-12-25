@@ -12,7 +12,13 @@ fn bridge() {
     subject(
         "bridge",
         &["hello"],
-        phases![wire_contract, security, batch_and_formats, interrupts],
+        phases![
+            wire_contract,
+            security,
+            batch_and_formats,
+            interrupts,
+            a_start_goes_on
+        ],
     );
 }
 
@@ -329,4 +335,41 @@ fn interrupts() {
     wait_for_jobs(1);
     interrupt(ours);
     wait_for_jobs(0);
+}
+
+/// The gd that started a Ghidra is killed: the next one waits for that.
+fn a_start_goes_on() {
+    let dir = base().join("starts");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(ws().join("hello"), dir.join("hello")).unwrap();
+    let run = |args: &[&str]| ok(args, gd_in(&dir, args, &[]));
+    run(&["open", "hello", "--no-analyze"]);
+    run(&["close"]);
+    let mut killed = spawn(&dir, &["info"], &[], Stdio::null());
+    let bridges = base().join("state/gd/bridge");
+    let started = std::time::Instant::now();
+    let pid = loop {
+        let all = std::fs::read_dir(&bridges).unwrap().flatten();
+        let pid = all
+            .filter_map(|b| std::fs::read_to_string(b.path().join("starting")).ok())
+            .find(|pid| !pid.is_empty());
+        if let Some(pid) = pid {
+            break pid;
+        }
+        assert!(started.elapsed().as_secs() < 60, "no Ghidra starts");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    killed.kill().unwrap();
+    killed.wait().unwrap();
+    let out = gd_in(&dir, &["info"], &[]);
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    ok(&["info"], out);
+    assert!(
+        err.contains("waiting for the bridge of starts, which is starting"),
+        "{err}"
+    );
+    let all = rows(&run(&["status", "-o", "jsonl"]));
+    let its = all.iter().find(|r| r["project"] == "starts");
+    assert_eq!(its.unwrap()["pid"].to_string(), pid, "{all:?}");
+    run(&["proj", "rm", "starts", "--force"]);
 }

@@ -1,11 +1,10 @@
 //! gd's private state: dirs, scratch, endpoint paths, the bridge log.
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
 use sha2::{Digest, Sha256};
-
-use super::process::pid_alive;
 
 /// gd's state: `$XDG_STATE_HOME/gd` (default `~/.local/state/gd`).
 pub fn state_base() -> Result<PathBuf> {
@@ -35,29 +34,47 @@ pub fn private_dir(dir: &Path) -> Result<()> {
 }
 
 /// A private scratch dir inside the project's state dir (never `/tmp`:
-/// predictable names there are a symlink/race target): `TAG-PID-N`. Removed
-/// on drop, or by the next of its tag when its gd was killed.
-pub struct Scratch(PathBuf);
+/// predictable names there are a symlink/race target): `TAG-PID-N`, and a
+/// lock on it while its gd lives. Removed on drop, or by the next of its tag
+/// when its gd was killed.
+pub struct Scratch {
+    path: PathBuf,
+    _alive: File,
+}
 
 impl Scratch {
     pub fn new(state: &Path, tag: &str) -> Result<Self> {
         private_dir(state)?;
+        let locked = |dir: &Path| -> std::io::Result<File> {
+            let dir = File::open(dir)?;
+            dir.lock()?;
+            Ok(dir)
+        };
+        // One at a time: a dir just made isn't locked yet.
+        let _turn = locked(state).with_context(|| format!("lock {}", state.display()))?;
         for old in std::fs::read_dir(state).into_iter().flatten().flatten() {
-            if made_by(&old.file_name().to_string_lossy(), tag).is_some_and(|gd| !pid_alive(gd)) {
+            if is_of(&old.file_name().to_string_lossy(), tag)
+                && File::open(old.path()).is_ok_and(|dir| dir.try_lock().is_ok())
+            {
                 let _ = std::fs::remove_dir_all(old.path());
             }
         }
         // The first name free, taken by making it: never one in use.
         let pid = std::process::id();
         for n in 0u32.. {
-            let p = state.join(format!("{tag}-{pid}-{n}"));
-            match std::fs::create_dir(&p) {
+            let path = state.join(format!("{tag}-{pid}-{n}"));
+            match std::fs::create_dir(&path) {
                 Ok(()) => {
-                    private_dir(&p)?;
-                    return Ok(Self(p));
+                    private_dir(&path)?;
+                    let alive =
+                        locked(&path).with_context(|| format!("lock {}", path.display()))?;
+                    return Ok(Self {
+                        path,
+                        _alive: alive,
+                    });
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(e) => return Err(e).with_context(|| format!("create {}", p.display())),
+                Err(e) => return Err(e).with_context(|| format!("create {}", path.display())),
             }
         }
         unreachable!("a name is free")
@@ -65,20 +82,22 @@ impl Scratch {
 
     #[must_use]
     pub fn path(&self) -> &Path {
-        &self.0
+        &self.path
     }
 }
 
-/// The pid of the gd that made the scratch dir `name`, one of `tag`'s.
-fn made_by(name: &str, tag: &str) -> Option<u32> {
-    let (pid, n) = name.strip_prefix(tag)?.strip_prefix('-')?.split_once('-')?;
-    n.parse::<u32>().ok()?;
-    pid.parse().ok()
+/// `name` is `TAG-PID-N`.
+fn is_of(name: &str, tag: &str) -> bool {
+    let numbers = name.strip_prefix(tag).and_then(|n| n.strip_prefix('-'));
+    let number = |n: &str| n.parse::<u32>().is_ok();
+    numbers
+        .and_then(|n| n.split_once('-'))
+        .is_some_and(|(pid, n)| number(pid) && number(n))
 }
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = std::fs::remove_dir_all(&self.path);
     }
 }
 
@@ -175,16 +194,39 @@ mod tests {
     #[test]
     fn scratch_of_a_gd_that_was_killed_goes() {
         let d = tempfile::tempdir().unwrap();
-        // no process has that pid
-        let (gone, other) = (format!("x-{}-0", u32::MAX), format!("y-{}-0", u32::MAX));
-        for dir in [&*gone, &*other, "x-1-0", "x-old"] {
+        // a container's processes have numbers of their own
+        let (far, near) = (
+            format!("x-{}-0", u32::MAX),
+            format!("x-{}-0", std::process::id()),
+        );
+        for dir in [&*far, &*near, "y-1-0", "x-old"] {
             std::fs::create_dir_all(d.path().join(dir).join("in")).unwrap();
         }
-        let _ours = Scratch::new(d.path(), "x").unwrap();
-        assert!(!d.path().join(gone).exists());
-        for stays in [&*other, "x-1-0", "x-old"] {
-            assert!(d.path().join(stays).is_dir(), "{stays}");
+        let alive = std::fs::File::open(d.path().join(&far)).unwrap();
+        alive.lock().unwrap();
+        let ours = Scratch::new(d.path(), "x").unwrap();
+        assert!(!d.path().join(&near).join("in").exists(), "nobody has it");
+        for stays in [&*far, "y-1-0", "x-old"] {
+            assert!(d.path().join(stays).join("in").is_dir(), "{stays}");
         }
+        drop(alive);
+        let _next = Scratch::new(d.path(), "x").unwrap();
+        assert!(!d.path().join(far).exists() && ours.path().is_dir());
+    }
+
+    #[test]
+    fn scratch_is_ones_own_from_the_start() {
+        let d = tempfile::tempdir().unwrap();
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    for _ in 0..50 {
+                        let ours = Scratch::new(d.path(), "x").unwrap();
+                        std::fs::write(ours.path().join("f"), "").unwrap();
+                    }
+                });
+            }
+        });
     }
 
     #[test]

@@ -24,7 +24,7 @@ import ghidra.program.model.listing.FlowOverride;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.Program;
-import ghidra.program.model.symbol.RefType;
+import ghidra.program.model.symbol.FlowType;
 import ghidra.util.classfinder.ClassSearcher;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
@@ -80,7 +80,8 @@ public final class Followed {
         if (!on(p, of(p, SharedReturnAnalyzer.class))) return;
         for (Instruction in : p.getListing().getInstructions(code, true)) {
             m.checkCancelled();
-            if (in.getFlowType() != RefType.UNCONDITIONAL_JUMP || in.getFlowOverride() != FlowOverride.NONE || in.getFlows().length != 1) continue;
+            FlowType flow = in.getFlowType();
+            if (!flow.isJump() || flow.isConditional() || in.getFlowOverride() != FlowOverride.NONE || in.getFlows().length != 1) continue;
             Function to = p.getFunctionManager().getFunctionAt(in.getFlows()[0]), by = p.getFunctionManager().getFunctionContaining(in.getMinAddress());
             if (to == null || to.equals(by) || by != null && by.getEntryPoint().equals(in.getMinAddress())) continue;
             in.setFlowOverride(FlowOverride.CALL_RETURN);

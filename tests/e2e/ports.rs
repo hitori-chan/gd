@@ -28,6 +28,7 @@ fn ports() {
             unwound_parts,
             read_again,
             kept_behind,
+            patched_ways,
             unwound_cold,
             unwound_pads,
             threaded,
@@ -830,6 +831,16 @@ fn windows() {
         let r = rows(&on(file, &["fn", "gaps", "-f", "not padding"]));
         assert_eq!(r.len(), gaps, "{file}: {r:?}");
     }
+    // A function right behind the call that alone leads to it is one again,
+    // when the code of that call was cut off and is back.
+    let arm = |args: &[&str]| on("win_aarch64.dll", args);
+    let functions = || arm(&["fn", "ls", "--fields", "address,size,noret"]);
+    let caller = || arm(&["dec", "0x180001250", "-o", "c"]);
+    let were = (functions(), caller());
+    arm(&["fn", "noret", "two"]);
+    assert!(!functions().contains("18000126c"), "{}", functions());
+    arm(&["fn", "noret", "two", "--off"]);
+    assert_eq!((functions(), caller()), were);
     // A tag on an import, which has no address in memory.
     let tag = |args: &[&str]| on("win_x86_64.dll", &[&["tag"], args].concat());
     tag(&["add", "note", "todo"]);
@@ -964,6 +975,14 @@ fn read_again() {
         assert_eq!(all(), were, "{file}");
     }
     assert!(on("again", &["dis", "f"]).contains("local_"));
+
+    // RISC-V's call at a function's end, by a register (last.c)
+    gd_ok(&["open", "last_riscv64.o", "--name", "last"]);
+    let c = on("last", &["dec", "ends"]);
+    assert!(c.contains("last(p") || c.contains("last(param_1"), "{c}");
+    on("last", &["fn", "noret", "may"]);
+    on("last", &["fn", "noret", "may", "--off"]);
+    assert_eq!(on("last", &["dec", "ends"]), c);
 }
 
 /// What someone set in the code behind a call stays when that goes, and
@@ -1081,6 +1100,152 @@ fn kept_behind() {
     assert!(!kept(&["dec", "f"]).contains("FUN_00101122("));
     kept(&["fn", "noret", "note", "--off"]);
     assert!(kept(&["dec", "f"]).contains("FUN_00101122("));
+}
+
+/// A function is the code it runs, whatever a patch makes of that, and is
+/// what it was with the file's bytes back: patches, `fn noret`, and functions
+/// removed, in any order (tests/fixtures/kept.c).
+fn patched_ways() {
+    gd_ok(&["open", "kept.so", "--name", "ways"]);
+    let ways = |args: &[&str]| on("ways", args);
+    let run = |line: &str| -> String {
+        let out = gd(&["-d", "ways"]
+            .into_iter()
+            .chain(line.split(' '))
+            .collect::<Vec<_>>());
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{line}: {err}");
+        err
+    };
+    let get = |f: &str| json_obj("fn get", &ways(&["fn", "get", f]));
+    let all = || {
+        [
+            ways(&["dis", "f"]),
+            ways(&["xref", "from", "f"]),
+            ways(&["lvar", "ls", "f"]),
+            ways(&["fn", "ls", "--fields", "address,size,name,noret,thunk"]),
+            ways(&["export"]),
+        ]
+        .join("\n")
+    };
+    let were = all();
+    let (ends, goes) = ("fn noret note", "fn noret note --off");
+    for order in [
+        // in the code behind the call
+        &["patch nop 0x10117d", ends, "patch rm 0x10117d", goes][..],
+        &["patch bytes 0x10117d c3", ends, "patch rm 0x10117d", goes],
+        &[ends, "patch bytes 0x1011a6 9090", goes, "patch rm 0x1011a6"],
+        // past some of it, and where the switch's table is
+        &["patch bytes 0x10117d eb06", ends, goes, "patch rm 0x10117d"],
+        &["patch nop 0x1011c9", ends, goes, "patch rm 0x1011c9"],
+        // one that so runs on into the next function; and one that so goes
+        // into the middle of an instruction behind the call
+        &[
+            "patch bytes 0x10112b f7b8e80f1256b043",
+            ends,
+            goes,
+            "patch rm 0x10112b",
+        ],
+        &[
+            "fn noret 0x101122",
+            "patch bytes 0x101122 0ccb796a",
+            "fn noret 0x101122 --off",
+            "patch rm 0x101122",
+        ],
+        // what refers to the stack, in no function meanwhile
+        &[
+            "patch nop 0x10117d",
+            "fn rm f",
+            "patch rm 0x10117d",
+            "fn create 0x101168",
+        ],
+        &["fn rm f", ends, goes, "fn create 0x101168"],
+        &["fn rm note", "fn create 0x10115e"],
+        &["fn create 0x1011e7", "fn rm 0x1011e7"],
+    ] {
+        for line in order {
+            run(line);
+        }
+        assert_eq!(all(), were, "{order:?}");
+    }
+    run("fn rm f");
+    run(ends);
+    assert!(!starts("ways").contains(&"00101168".to_string()));
+    assert!(ways(&["export"]).contains("fn rm 0x00101168"));
+    run(goes);
+    run("fn create 0x101168");
+    assert_eq!(all(), were);
+
+    // What nothing leads to any more is no code either after a patch in it,
+    // of NOPs or of bytes that are none, is gone.
+    let code = || {
+        let n = ways(&["java", "return p.getListing().getNumInstructions();"]);
+        n + &ways(&["fn", "ls", "--fields", "address,size"])
+    };
+    run(ends);
+    let cut = code();
+    run(goes);
+    for (patch, at) in [("nop", "0x10117d"), ("bytes", "0x10119b 0606")] {
+        run(&format!("patch {patch} {at}"));
+        run(ends);
+        run(&format!("patch rm {}", &at[..8]));
+        assert_eq!(code(), cut, "{patch} {at}");
+        run(goes);
+        assert_eq!(all(), were, "{patch} {at}");
+    }
+
+    // The call that never returned, gone: `f` returns, and has the rest.
+    run(ends);
+    let short = all();
+    assert_eq!(get("f")["noret"], true);
+    let said = run("patch nop 0x101178");
+    assert!(said.contains("f returns now"), "{said}");
+    let f = get("f");
+    assert!(
+        f["noret"].is_null() && f["size"].as_u64() > Some(200),
+        "{f}"
+    );
+    assert!(ways(&["dec", "f"]).contains("switch"));
+    assert!(!ways(&["export"]).contains("0x00101168"), "nobody said so");
+    let said = run("patch rm 0x101178");
+    assert!(said.contains("f never returns now"), "{said}");
+    assert_eq!(all(), short);
+    run(goes);
+    assert_eq!(all(), were);
+
+    // One that goes round, and so never returns.
+    let said = run("patch bytes note ebfe");
+    assert!(said.contains("note, f never return now"), "{said}");
+    assert_eq!(get("f")["size"], 21);
+    let said = run("patch rm note");
+    assert!(said.contains("note, f return now"), "{said}");
+    assert_eq!(all(), were);
+
+    // Code in what was fill, before and after the jump there.
+    let cave = "patch bytes 0x101061 b82a000000c3";
+    for first in [true, false] {
+        if first {
+            run(cave);
+        }
+        ways(&["patch", "asm", "note", "JMP 0x101061"]);
+        if !first {
+            run(cave);
+        }
+        assert!(ways(&["dec", "note"]).contains("return 0x2a;"));
+        assert_eq!(get("note")["size"], 11);
+        run(if first {
+            "patch rm note"
+        } else {
+            "patch rm 0x101061"
+        });
+        run(if first {
+            "patch rm 0x101061"
+        } else {
+            "patch rm note"
+        });
+        assert_eq!(all(), were);
+        assert_eq!(ways(&["patch", "ls"]), "");
+    }
 }
 
 /// A function goes as far as its entry says: past what looks like another's
@@ -1235,6 +1400,20 @@ fn tails_mips() {
     assert!(c.contains("shown(\"twice\","), "{c}");
     let never = names("tails_mips", &["fn", "ls", "-f", "noret"]);
     assert_eq!(never, ["loops", "gives_up"]);
+
+    // A call goes where t9 says: without the load, back to `start` itself.
+    let all = || {
+        let c = on("tails_mips", &["dec", "start"]);
+        let code = on("tails_mips", &["dis", "start"]);
+        c + &code + &on("tails_mips", &["fn", "ls", "--fields", "name,size,noret"])
+    };
+    let were = all();
+    on("tails_mips", &["fn", "noret", "twice"]);
+    on("tails_mips", &["patch", "nop", "0x20964"]);
+    on("tails_mips", &["fn", "noret", "twice", "--off"]);
+    assert_ne!(all(), were);
+    on("tails_mips", &["patch", "rm", "0x20964"]);
+    assert_eq!(all(), were);
 }
 
 /// 64-bit PowerPC: a function with two entries is one, r2 is what its code

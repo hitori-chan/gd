@@ -393,7 +393,7 @@ Constants print in hex (`this + 0x2710`), 0 to 9 as digits.
 | `gd fn gaps` | code no function holds: what analysis may have missed |
 | `gd fn mem FUNC… [--depth N] [--via ACCESSOR]…` | a function's [loads and stores](#memory-accesses); `--depth`: what the functions it calls read and write too, N calls deep; `--via`: each call of ACCESSOR as a row, with its arguments; `-` reads the functions from stdin |
 | `gd fn create ADDR… [--end ADDR]` | make a function at each ADDR (Ghidra finds the end, or END is its last byte); `-` reads them from stdin |
-| `gd fn rm FUNC` | delete a function (its code stays) |
+| `gd fn rm FUNC` | delete a function (its code stays, and is the function's that runs on into it) |
 | `gd fn noret FUNC [--off]` | say that a function, or an import, never returns; `--off`: that it does |
 
 `fn ls` rows: `name`, `address`, `size`, `mangled`, `import` (a PLT stub),
@@ -1085,9 +1085,14 @@ an ADDR inside an instruction the comment goes on that, and a note says so.
   and disassembles them again, so `dis` and `dec` see the new code: also
   what comes after, as far as a longer or shorter instruction moves the
   next one's start. A note says where bytes are left that are no code.
+- A function is the code it runs: what a patch leads to becomes code of it,
+  and what nothing leads to any more is none of it. One that has a way out
+  by the patch returns from then on, and one that lost its last doesn't,
+  unless you said so of it (`fn noret`); a note names them.
 - `patch rm` restores the instructions with what analysis and you had said
   of them: references, where a computed call or a switch goes, a call that
   never returns (unless `fn noret --off` has been said of what it calls since).
+  Patches and `fn noret` can be taken back in any order.
 - Patched instructions next to each other are one range.
 - A patch over data keeps the data's type.
 - `patch nop` assembles a NOP for the address's own mode (ARM or Thumb,

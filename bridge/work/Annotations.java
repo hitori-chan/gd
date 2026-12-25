@@ -12,10 +12,10 @@ import bridge.Registry;
 import bridge.Req;
 import bridge.cmd.LvarCmds;
 import bridge.cmd.NoteCmds;
-import bridge.cmd.PatchCmds;
 import bridge.code.Declared;
 import bridge.program.Bytes;
 import bridge.program.Names;
+import bridge.program.Patches;
 import bridge.program.Prog;
 
 import ghidra.program.model.address.Address;
@@ -106,7 +106,7 @@ public final class Annotations {
     }
 
     private void patches() throws Exception {
-        for (PatchCmds.Run run : PatchCmds.runs(p, r.m)) add("patch", "bytes", at(run.start()), Bytes.toHex(run.patched()));
+        for (Patches.Run run : Patches.runs(p, r.m)) add("patch", "bytes", at(run.start()), Bytes.toHex(run.patched()));
     }
 
     private void functions() throws CancelledException {

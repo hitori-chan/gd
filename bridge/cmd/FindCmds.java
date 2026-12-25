@@ -12,7 +12,6 @@ import bridge.Registry;
 import bridge.Req;
 import bridge.program.Names;
 import bridge.program.Prog;
-import bridge.program.Resolve;
 import bridge.program.Scan;
 
 import ghidra.program.model.address.Address;

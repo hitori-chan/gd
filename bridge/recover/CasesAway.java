@@ -191,6 +191,8 @@ public final class CasesAway {
             for (Address a : List.copyOf(left)) {
                 m.checkCancelled();
                 if (!jumps(code, a)) continue;
+                // Ghidra takes the cases of a jump in the function's body only
+                if (!f.getBody().contains(a)) CreateFunctionCmd.fixupFunctionBody(p, f, m);
                 List<Address> to = new ArrayList<>();
                 for (JsonElement key : said(away, a).getAsJsonArray("cases")) to.add(map.decodeAddress(key.getAsLong()));
                 away.remove(a);
@@ -198,7 +200,8 @@ public final class CasesAway {
                 more = true;
                 read.add(cases.set(f, p.getListing().getInstructionAt(a), to));
             }
-            if (more && !read.isEmpty()) CreateFunctionCmd.fixupFunctionBody(p, f, m);
+            // the cases may be code still, and no function's
+            if (more && !f.getBody().contains(code(f))) CreateFunctionCmd.fixupFunctionBody(p, f, m);
         }
         return read;
     }

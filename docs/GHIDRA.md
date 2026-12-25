@@ -18,6 +18,9 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
 - **Language**: an `.opinion` may leave several of a processor's variants,
   each "preferred", and the loader takes the first of a set. gd [asks for the
   ordinary one](PASSES.md#the-processor).
+- **A relocation of status `PARTIAL`** (MIPS's `HI16`, or its `GOT16` of a
+  local, waiting for their `LO16`) has no bytes and a length of 0, though the
+  loader writes there: it is four bytes long.
 - **Save** works on the open program, and is refused while a transaction
   is open.
 - A save empties the undo history (`setChanged(false)`), in the GUI too.
@@ -82,8 +85,8 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
   and runs it on that function with a set of addresses that has the jump
   once. `xref` says `computed_jump` of both.
   It runs on several threads, and what it makes of a register nothing sets
-  depends on which is first: of 12 imports of one PowerPC library 2 lacked a
-  wrong reference the others had. Compare within one import.
+  depends on which is first: of 25 imports of one PowerPC library 12 lacked
+  one to three wrong references the others had. Compare within one import.
 - **Shared returns**: `SharedReturnAnalysisCmd` makes a function of where
   a jump goes past another function's start. Of a jump with several
   targets it means to take none, but takes the first (its `break` leaves

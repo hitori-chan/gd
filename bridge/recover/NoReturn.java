@@ -16,6 +16,7 @@ import bridge.program.Gaps;
 import bridge.program.Handlers;
 import bridge.program.Prog;
 import bridge.program.Registers;
+import bridge.program.Rewritten;
 import bridge.program.Unread;
 import bridge.work.ByHand;
 
@@ -194,16 +195,19 @@ public final class NoReturn {
      *  code of it. */
     void end(List<Instruction> calls, TaskMonitor m) throws CancelledException {
         Set<Function> callers = new LinkedHashSet<>();
-        AddressSet dead = new AddressSet();
+        AddressSet dead = new AddressSet(), stays = new AddressSet();
         for (Instruction call : calls) {
             Address after = call.getFallThrough();
             if (after == null || call.getFlowType().isConditional()) continue; // it goes on where that is false
             call.setFlowOverride(FlowOverride.CALL_RETURN);
             Function f = p.getFunctionManager().getFunctionContaining(call.getMinAddress());
             if (f != null) callers.add(f);
-            if (go && Handlers.recovered(call)) continue;
+            if (go && Handlers.recovered(call)) {
+                stays.add(after);
+                continue;
+            }
             Address nops = null; // Ghidra reads again what these lead to
-            for (Instruction next = p.getListing().getInstructionAt(after); next != null; next = p.getListing().getInstructionAt(next.getMaxAddress().next())) {
+            for (Instruction next = p.getListing().getInstructionAt(Rewritten.past(p, after)); next != null; next = p.getListing().getInstructionAt(next.getMaxAddress().next())) {
                 Address a = next.getMinAddress();
                 if (another(next) || pads.contains(a) || used(a)) break;
                 if (Gaps.nop(next)) {
@@ -216,11 +220,39 @@ public final class NoReturn {
                 }
             }
         }
-        if (!dead.isEmpty()) new ClearFlowAndRepairCmd(dead, known(m), data, false, true).applyTo(p, m);
+        AddressSet lost = new AddressSet();
+        for (Function f : callers) lost.add(f.getBody());
+        if (!dead.isEmpty()) clear(dead, m);
         for (Function f : callers) {
             m.checkCancelled();
-            if (!f.isDeleted()) CreateFunctionCmd.fixupFunctionBody(p, f, m);
+            if (f.isDeleted()) continue;
+            CreateFunctionCmd.fixupFunctionBody(p, f, m);
+            lost.delete(f.getBody());
         }
+        AddressSetView left = left(lost, stays, m);
+        if (!left.isEmpty()) clear(left, m);
+    }
+
+    /** Of `lost`, what is code still, though nothing leads there: behind
+     *  another call that ends so, in what was cleared before it, or behind
+     *  bytes that a patch made none. */
+    AddressSetView left(AddressSetView lost, AddressSetView stays, TaskMonitor m) throws CancelledException {
+        AddressSet loose = new AddressSet(), out = new AddressSet();
+        for (Instruction in : p.getListing().getInstructions(lost, true)) {
+            m.checkCancelled();
+            Address a = in.getMinAddress(), from = in.getFallFrom();
+            if (from != null && !loose.contains(from) || stays.contains(a) || pads.contains(a) || another(in) || used(a)) continue;
+            if (p.getFunctionManager().getFunctionContaining(a) != null) continue;
+            loose.add(a);
+            if (!Gaps.nop(in) && !Gaps.padding(in)) out.add(a);
+        }
+        return out;
+    }
+
+    /** Nothing leads to `dead` any more: it is no code, nor what only that
+     *  led to. */
+    void clear(AddressSetView dead, TaskMonitor m) throws CancelledException {
+        new ClearFlowAndRepairCmd(dead, known(m).subtract(dead), data, false, true).applyTo(p, m);
     }
 
     /** Where code that ends there leaves alone what it leads to: the tables'

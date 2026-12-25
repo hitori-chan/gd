@@ -18,14 +18,16 @@ import bridge.Req;
 import bridge.program.Bytes;
 import bridge.program.Encoding;
 import bridge.program.Names;
+import bridge.program.Patches;
 import bridge.program.Rewritten;
 import bridge.recover.CasesAway;
+import bridge.recover.Rerouted;
+import bridge.work.Baseline;
 
+import ghidra.app.cmd.function.CreateThunkFunctionCmd;
 import ghidra.app.util.PseudoDisassembler;
 import ghidra.app.util.PseudoInstruction;
 import ghidra.program.model.address.Address;
-import ghidra.program.model.address.AddressRange;
-import ghidra.program.model.address.AddressRangeImpl;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.listing.Function;
@@ -33,11 +35,6 @@ import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.Program;
 import ghidra.program.database.mem.FileBytes;
 import ghidra.program.model.mem.MemoryBlock;
-import ghidra.program.model.mem.MemoryBlockSourceInfo;
-import ghidra.program.model.reloc.Relocation;
-import ghidra.program.model.util.IntPropertyMap;
-import ghidra.program.model.util.PropertyMapManager;
-import ghidra.util.task.TaskMonitor;
 
 /** Byte patches and architecture-aware NOPs. */
 public final class PatchCmds {
@@ -52,130 +49,9 @@ public final class PatchCmds {
         r.prog("patch_export", "Write the imported file with the patches applied", PatchCmds::export);
     }
 
-    // ── patched ranges ─────────────────────────────────────────────────────
-
-    /** A run of patched bytes: where it is in memory and in the file, the
-     *  bytes before and the program's. */
-    public record Run(Address start, FileBytes file, long offset, byte[] original, byte[] patched) {
-        Address end() {
-            return start.add(patched.length - 1);
-        }
-    }
-
-    /** The bytes a loader's relocations wrote, by address, that a patch has
-     *  written over: the file has others, so nothing else tells the two. */
-    private static final String LOADED = "gd patched relocations";
-
-    /** Where relocations wrote. */
-    private static AddressSet relocated(Iterator<Relocation> relocations) {
-        AddressSet out = new AddressSet();
-        while (relocations.hasNext()) {
-            Relocation rel = relocations.next();
-            int len = Math.max(rel.getLength(), rel.getBytes() == null ? 0 : rel.getBytes().length);
-            if (len > 0) {
-                try {
-                    out.add(rel.getAddress(), rel.getAddress().add(len - 1));
-                } catch (Exception ignored) {}
-            }
-        }
-        return out;
-    }
-
-    /** Every patched run in address order: bytes that differ from the
-     *  file's or, where a relocation is, from what the loader wrote. */
-    public static List<Run> runs(Program p, TaskMonitor m) throws Exception {
-        AddressSet relocated = relocated(p.getRelocationTable().getRelocations());
-        IntPropertyMap loaded = p.getUsrPropertyManager().getIntPropertyMap(LOADED);
-        List<Run> out = new ArrayList<>();
-        byte[] o = new byte[1 << 16], mod = new byte[1 << 16];
-        for (MemoryBlock b : p.getMemory().getBlocks()) {
-            for (MemoryBlockSourceInfo si : b.getSourceInfos()) {
-                FileBytes fb = si.getFileBytes().orElse(null);
-                if (fb == null) continue;
-                long base = si.getFileBytesOffset(), len = si.getLength();
-                Address a0 = si.getMinAddress();
-                Address start = null;
-                long startOff = 0;
-                ByteArrayOutputStream was = new ByteArrayOutputStream(), now = new ByteArrayOutputStream();
-                for (long i = 0; i < len; i += o.length) {
-                    m.checkCancelled();
-                    int c = (int) Math.min(o.length, len - i);
-                    fb.getOriginalBytes(base + i, o, 0, c);
-                    fb.getModifiedBytes(base + i, mod, 0, c);
-                    for (int k = 0; k < c; k++) {
-                        Address a = a0.add(i + k);
-                        if (relocated.contains(a)) o[k] = loaded != null && loaded.hasProperty(a) ? (byte) loaded.getInt(a) : mod[k];
-                        boolean differs = o[k] != mod[k];
-                        if (differs && start == null) {
-                            start = a;
-                            startOff = base + i + k;
-                        }
-                        if (differs) {
-                            was.write(o[k]);
-                            now.write(mod[k]);
-                        } else if (start != null) {
-                            out.add(new Run(start, fb, startOff, was.toByteArray(), now.toByteArray()));
-                            start = null;
-                            was.reset();
-                            now.reset();
-                        }
-                    }
-                }
-                if (start != null) out.add(new Run(start, fb, startOff, was.toByteArray(), now.toByteArray()));
-            }
-        }
-        out.sort(Comparator.comparing(Run::start));
-        return out;
-    }
-
-    /** The patches as they were made: of code, runs in the same instruction
-     *  or in one and the next, by the listing or by what was there before,
-     *  are one, though a byte between them is the file's. */
-    private static List<Run> patches(Program p, TaskMonitor m) throws Exception {
-        List<Run> out = new ArrayList<>();
-        Address reach = null; // the end of the last one's code
-        for (Run run : runs(p, m)) {
-            AddressRange code = code(p, run.start());
-            Address end = code(p, run.end()).getMaxAddress();
-            Run last = out.isEmpty() ? null : out.getLast();
-            long gap = last == null || !last.start().hasSameAddressSpace(run.start()) ? -1 : run.start().subtract(last.end()) - 1;
-            if (gap >= 0 && run.file().equals(last.file()) && run.offset() - last.offset() == run.start().subtract(last.start())
-                && code.getMinAddress().subtract(reach) <= 1) {
-                byte[] same = new byte[(int) gap];
-                p.getMemory().getBytes(last.end().next(), same);
-                out.set(out.size() - 1, new Run(last.start(), last.file(), last.offset(),
-                    join(last.original(), same, run.original()), join(last.patched(), same, run.patched())));
-            } else {
-                out.add(run);
-            }
-            reach = end;
-        }
-        return out;
-    }
-
-    /** The instruction at `a`, and the one that was there; else `a` alone. */
-    private static AddressRange code(Program p, Address a) {
-        Instruction in = p.getListing().getInstructionContaining(a);
-        AddressRange was = Rewritten.before(p, a);
-        Address lo = a, hi = a;
-        if (in != null) {
-            lo = in.getMinAddress();
-            hi = in.getMaxAddress();
-        }
-        if (was != null && was.getMinAddress().compareTo(lo) < 0) lo = was.getMinAddress();
-        if (was != null && was.getMaxAddress().compareTo(hi) > 0) hi = was.getMaxAddress();
-        return new AddressRangeImpl(lo, hi);
-    }
-
-    private static byte[] join(byte[]... parts) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        for (byte[] b : parts) out.writeBytes(b);
-        return out.toByteArray();
-    }
-
     private static JsonObject list(Req r) throws Exception {
         JsonArray rows = new JsonArray();
-        for (Run run : patches(r.p, r.m)) {
+        for (Patches.Run run : Patches.made(r.p, r.m)) {
             rows.add(Json.obj("address", run.start(), "size", run.patched().length, "loc", Names.locOf(r.p, run.start()),
                 "file_offset", Bytes.hex(run.offset()), "patched", shortHex(run.patched()), "original", shortHex(run.original())));
         }
@@ -198,17 +74,15 @@ public final class PatchCmds {
         // The bytes that go back: the whole patch holding `at`, or in the
         // instruction there, or what of each lies in [at, at+len).
         Map<Address, byte[]> back = new LinkedHashMap<>();
-        for (Run run : patches(r.p, r.m)) {
+        for (Patches.Run run : Patches.made(r.p, r.m)) {
             if (!run.start().hasSameAddressSpace(at)) continue;
             long off = at.subtract(run.start()), size = run.original().length;
             long from = len == null ? 0 : Math.max(0, off), to = len == null ? size : Math.min(size, off + len);
-            boolean here = len != null ? from < to
-                : code(r.p, run.start()).getMinAddress().compareTo(at) <= 0 && at.compareTo(code(r.p, run.end()).getMaxAddress()) <= 0;
-            if (here) back.put(run.start().add(from), Arrays.copyOfRange(run.original(), (int) from, (int) to));
+            if (len != null ? from < to : Patches.at(r.p, run, at)) back.put(run.start().add(from), Arrays.copyOfRange(run.original(), (int) from, (int) to));
         }
         if (back.isEmpty()) throw Err.notFound("no patch at " + at).hint("`gd patch ls` lists them");
         r.tx("Revert patch at " + at, () -> {
-            for (var e : back.entrySet()) writePatch(r, e.getKey(), e.getValue());
+            for (var e : back.entrySet()) writePatch(r, e.getKey(), e.getValue(), true);
         });
         return Json.obj("address", at, "reverted", back.values().stream().mapToInt(b -> b.length).sum());
     }
@@ -233,13 +107,13 @@ public final class PatchCmds {
         if (fb.getSize() > Integer.MAX_VALUE) throw Err.badState("the imported file is too large to write");
         byte[] img = new byte[(int) fb.getSize()];
         fb.getOriginalBytes(0, img);
-        AddressSet relocated = relocated(r.p.getRelocationTable().getRelocations());
-        for (Run run : runs(r.p, r.m)) {
+        AddressSet relocated = Patches.relocated(r.p.getRelocationTable().getRelocations());
+        for (Patches.Run run : Patches.runs(r.p, r.m)) {
             if (run.file().equals(fb)) System.arraycopy(run.patched(), 0, img, (int) run.offset(), run.patched().length);
         }
         int n = 0;
         List<String> over = new ArrayList<>();
-        for (Run patch : patches(r.p, r.m)) {
+        for (Patches.Run patch : Patches.made(r.p, r.m)) {
             if (!patch.file().equals(fb)) continue;
             n++;
             if (relocated.intersects(patch.start(), patch.end())) over.add(Names.locOf(r.p, patch.start()));
@@ -272,7 +146,7 @@ public final class PatchCmds {
         byte[] bytes = Bytes.fromHex(r.str("bytes"));
         Address addr = r.memAddr("address");
         if (bytes.length == 0) throw Err.badArgs("no bytes to write");
-        r.tx("Patch bytes at " + addr, () -> writePatch(r, addr, bytes));
+        r.tx("Patch bytes at " + addr, () -> writePatch(r, addr, bytes, false));
         return Json.obj("written", bytes.length, "address", addr);
     }
 
@@ -294,7 +168,7 @@ public final class PatchCmds {
             for (int j = 0; j < len; j++) plan.write(nop[j % nop.length]);
             cur = cur.add(len);
         }
-        r.tx("NOP at " + addr, () -> writePatch(r, addr, plan.toByteArray()));
+        r.tx("NOP at " + addr, () -> writePatch(r, addr, plan.toByteArray(), false));
         return Json.obj("nopped", count, "address", addr, "bytes", plan.size());
     }
 
@@ -334,7 +208,7 @@ public final class PatchCmds {
             for (int i = 0; i < pad; i++) out.write(nop[i % nop.length]);
         }
         byte[] code = out.toByteArray();
-        r.tx("Assemble at " + addr, () -> writePatch(r, addr, code));
+        r.tx("Assemble at " + addr, () -> writePatch(r, addr, code, false));
         JsonObject d = Json.obj("assembled", n, "address", addr, "bytes", Bytes.toHex(code));
         if (pad > 0) d.addProperty("nop_fill", pad);
         return d;
@@ -342,17 +216,28 @@ public final class PatchCmds {
 
     /** Write bytes into program memory (caller holds a transaction): over
      *  code it is read again, over data the type stays. */
-    private static void writePatch(Req r, Address addr, byte[] bytes) throws Exception {
+    private static void writePatch(Req r, Address addr, byte[] bytes, boolean restores) throws Exception {
         MemoryBlock b = r.p.getMemory().getBlock(addr);
         if (!b.isInitialized()) throw Err.badArgs("no bytes to patch at " + addr + ": " + b.getName() + " is uninitialized");
         if (b.getEnd().subtract(addr) < bytes.length - 1) {
             throw Err.badArgs(bytes.length + " bytes at " + addr + " run past the end of " + b.getName() + " (" + b.getEnd() + ")");
         }
-        keep(r.p, new AddressSet(addr, addr.add(bytes.length - 1)));
-        AddressSetView none = Rewritten.write(r.p, addr, bytes, r.m);
+        AddressSet range = new AddressSet(addr, addr.add(bytes.length - 1));
+        AddressSet functions = Baseline.entries(r.p);
+        Patches.keep(r.p, range);
+        Rerouted flow = Rerouted.before(r.p, range, restores, r.m);
+        Rewritten.Read read = Rewritten.write(r.p, addr, bytes, r.m);
+        Patches.wrote(r.p, range.getFirstRange());
         List<Function> in = new ArrayList<>();
-        r.p.getFunctionManager().getFunctionsOverlapping(new AddressSet(addr, addr.add(bytes.length - 1))).forEachRemaining(in::add);
+        r.p.getFunctionManager().getFunctionsOverlapping(range).forEachRemaining(in::add);
         CasesAway.settle(r.p, in, r.m);
+        returns(r, flow.after(read, Baseline.saidNever(r.p), Baseline.saidReturn(r.p)));
+        Baseline.follow(r.p, functions);
+        if (!restores) for (Function f : in) {
+            if (!f.isThunk() || CreateThunkFunctionCmd.getThunkedAddr(r.p, f.getEntryPoint(), false) != null) continue;
+            r.notes.add("the stub at " + f.getEntryPoint() + " goes elsewhere now: its callers still show " + Names.qn(f));
+        }
+        AddressSetView none = r.p.getListing().getUndefinedRanges(read.code(), false, r.m);
         if (!none.isEmpty()) {
             long n = none.getNumAddresses();
             r.notes.add(n + (n == 1 ? " byte" : " bytes") + " of what was code there " + (n == 1 ? "is" : "are") + " no instruction now, from "
@@ -360,20 +245,14 @@ public final class PatchCmds {
         }
     }
 
-    /** Keep what relocations wrote in `range`, before a patch's first write. */
-    private static void keep(Program p, AddressSet range) throws Exception {
-        Address from = range.getMinAddress(), low = from.getAddressSpace().getMinAddress();
-        AddressSet near = new AddressSet(from.subtract(low) < WIDEST ? low : from.subtract(WIDEST), range.getMaxAddress());
-        AddressSet at = relocated(p.getRelocationTable().getRelocations(near)).intersect(range);
-        if (at.isEmpty()) return;
-        PropertyMapManager maps = p.getUsrPropertyManager();
-        IntPropertyMap loaded = maps.getIntPropertyMap(LOADED);
-        if (loaded == null) loaded = maps.createIntPropertyMap(LOADED);
-        for (Address a : at.getAddresses(true)) if (!loaded.hasProperty(a)) loaded.add(a, p.getMemory().getByte(a));
+    /** Functions return now, or never do, by a patch: the analysis would have
+     *  found so, and nobody said it. */
+    private static void returns(Req r, Rerouted.Now now) {
+        Baseline.follow(r.p, now.back(), false);
+        Baseline.follow(r.p, now.never(), true);
+        if (!now.back().isEmpty()) r.notes.add(Req.few(now.back().stream().map(Names::qn).toList()) + (now.back().size() == 1 ? " returns now" : " return now"));
+        if (!now.never().isEmpty()) r.notes.add(Req.few(now.never().stream().map(Names::qn).toList()) + (now.never().size() == 1 ? " never returns now" : " never return now"));
     }
-
-    /** No relocation writes more bytes. */
-    private static final int WIDEST = 64;
 
     /** NOPs of the architectures patched most, in either byte order: A64,
      *  A32, T32 (`nop`, `nop.w`), MIPS, RISC-V (`nop`, `c.nop`), PowerPC,

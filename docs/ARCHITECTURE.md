@@ -605,6 +605,7 @@ bridge/program/    what is in a program, and names for it
   Layout Fields    a type made for one read; bytes as its fields
   InputFile        the input file's bytes, and where they are loaded
   Rewritten        code a patch wrote over: read again, and what was known of it kept
+  Patches          what was patched: the bytes, and the patches as they were made
   Encoding         which of an instruction's encodings the assembler takes, and an end to its
                    search; OpenBits, the bits of ARM's that Ghidra leaves open;
                    Operands, the places its names stand for
@@ -645,6 +646,8 @@ bridge/recover/    what Ghidra's analysis gets wrong or leaves out
   Tails            functions that are only jumped to, on ARM
   NoReturn         calls that don't return, by where the next function starts
   Returns          what someone says of one: `fn noret`, and `--off`
+  Rerouted         where code goes after a patch: what is code of a function, and whether it
+                   returns
   Followed         what Ghidra finds by following code, for code read when no analysis runs
   Needs            the registers code needs from what came before it
   Switches         code that goes on with another stack, and so returns after all

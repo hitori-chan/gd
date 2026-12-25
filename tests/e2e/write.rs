@@ -552,6 +552,13 @@ fn patched_code() {
         "1 byte of what was code there is no instruction now, from 004011e3 on",
     );
     undo("0x4011e3", 1, &were);
+    // An import's stub that goes nowhere keeps the import's name.
+    unread(
+        "0x401030",
+        "31 c0 c3",
+        "the stub at 00401030 goes elsewhere now: its callers still show printf",
+    );
+    undo("0x401030", 3, &were);
     // The fill behind a function, which a patch has an instruction take, or
     // is written over with it, is none again.
     let fill = || {
@@ -607,6 +614,13 @@ fn patched_code() {
     let set = pc(&["export"]);
     assert!(!set.contains("fn rm"), "{set}");
 
+    // Over data, a patch is what was written, though some of it is as it was.
+    pc(&["patch", "bytes", "0x402004", "67 00 2d 01 32"]);
+    assert_eq!(rows(&pc(&["patch", "ls"])).len(), 1);
+    let d = json_obj("patch rm", &pc(&["patch", "rm", "0x402004"]));
+    assert_eq!(d["reverted"], 3, "{d}");
+    assert_eq!(pc(&["patch", "ls"]), "");
+
     // A function's name goes, not the function; one Ghidra makes up stays.
     pc(&["sym", "rm", "compute"]);
     let f = json_obj("fn get", &pc(&["fn", "get", "0x40116a"]));
@@ -638,7 +652,6 @@ fn patched_arm() {
     let pool = json_obj("addr", &arm(&["addr", "0x10040"]));
     assert!(pool["value"] == "0x11111111", "still data: {pool}");
     arm(&["patch", "rm", "0x10034"]);
-    arm(&["patch", "rm", "0x10040"]);
     assert_eq!(arm(&["patch", "ls"]), "");
     assert_eq!(arm(&["dis", "hello"]), were);
 }
@@ -773,6 +786,7 @@ fn assembled() {
 fn patched_back() {
     for (file, name) in [("again_mips.o", "slots"), ("unwind_arm.so", "thumb")] {
         gd_ok(&["open", file, "--name", name]);
+        assert_eq!(on(name, &["patch", "ls"]), "", "{file}: no patch yet");
     }
     for (name, f, at, bytes) in [
         ("slots", "f", "0x10070", "ffffffff"),
@@ -781,6 +795,7 @@ fn patched_back() {
         ("slots", "f", "0x10070", "00000000"),
         ("slots", "f", "0x1006c", "ffffffff"),
         ("slots", "f", "0x1006e", "ffffffff"),
+        ("slots", "f", "0x10118", "00000000"),
         ("thumb", "kind", "0x2049a", "00000000"),
         ("thumb", "kind", "0x20498", "ffffffff"),
         ("thumb", "kind", "0x20498", "7047"),
@@ -791,7 +806,7 @@ fn patched_back() {
         let were = all();
         run(&["patch", "bytes", at, bytes]);
         assert_ne!(all()[0], were[0], "{name}: {at} {bytes}");
-        run(&["patch", "rm", at, &(bytes.len() / 2).to_string()]);
+        run(&["patch", "rm", at]);
         assert_eq!(all(), were, "{name}: {at} {bytes}");
     }
 }

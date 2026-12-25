@@ -298,14 +298,15 @@ public final class Baseline {
     }
 
     /** Functions went, or came, since `before` by what someone said of
-     *  another: no work of theirs (in the write's transaction). */
+     *  another: no work of theirs (in the write's transaction). Nor did they
+     *  say that one that went returns, where analysis found it doesn't. */
     public static void follow(Program p, AddressSet before) {
         if (!recorded(p)) return;
         AddressSet now = entries(p);
         keep(p, FUNCTIONS, false, before, now);
         AddressSet came = now.subtract(before), never = never(p).intersect(came);
         AddressSetPropertyMap map = map(p, NEVER, true);
-        map.remove(came.subtract(never));
+        map.remove(came.subtract(never).union(before.subtract(now)));
         map.add(never);
     }
 

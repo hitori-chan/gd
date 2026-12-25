@@ -10,12 +10,15 @@ import java.util.Map;
 import java.util.TreeSet;
 import java.util.function.LongPredicate;
 
+import ghidra.program.disassemble.Disassembler;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressRange;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.lang.Register;
 import ghidra.program.model.lang.RegisterValue;
 import ghidra.program.model.listing.Bookmark;
+import ghidra.program.model.listing.BookmarkManager;
+import ghidra.program.model.listing.BookmarkType;
 import ghidra.program.model.listing.CodeUnitComments;
 import ghidra.program.model.listing.CommentType;
 import ghidra.program.model.listing.ContextChangeException;
@@ -28,12 +31,16 @@ import ghidra.util.task.TaskMonitor;
 
 /** What people set at addresses, kept while Ghidra clears code, which takes
  *  along all that is there: comments, tags, and what gd noted of their work.
+ *  And the relocations its loader noted that it couldn't apply.
  *  Also how the code is to be read again: as Thumb, say, which the context
  *  register has. */
 public final class Kept {
     private final Program p;
     private final Map<Address, CodeUnitComments> comments = new LinkedHashMap<>();
     private final Map<Address, TreeSet<String>> tags = new HashMap<>();
+    private record Failed(Address at, String category, String why) {}
+
+    private final List<Failed> failed = new ArrayList<>();
     private final Map<String, Map<Address, Object>> notes = new HashMap<>();
     private final Register context;
     private final Map<AddressRange, RegisterValue> modes = new LinkedHashMap<>();
@@ -48,6 +55,11 @@ public final class Kept {
         for (Iterator<Bookmark> it = p.getBookmarkManager().getBookmarksIterator(Tags.TYPE); it.hasNext(); ) {
             Bookmark b = it.next();
             tags.computeIfAbsent(b.getAddress(), k -> new TreeSet<>()).add(b.getCategory());
+        }
+        for (Iterator<Bookmark> it = p.getBookmarkManager().getBookmarksIterator(BookmarkType.ERROR); it.hasNext(); ) {
+            m.checkCancelled();
+            Bookmark b = it.next();
+            if (!b.getCategory().equals(Disassembler.ERROR_BOOKMARK_CATEGORY)) failed.add(new Failed(b.getAddress(), b.getCategory(), b.getComment()));
         }
         PropertyMapManager maps = p.getUsrPropertyManager();
         for (Iterator<String> it = maps.propertyManagers(); it.hasNext(); ) {
@@ -99,6 +111,10 @@ public final class Kept {
         });
         if (!found.isEmpty()) Baseline.again(p, () -> found.forEach(Runnable::run));
         theirs.forEach(Runnable::run);
+        BookmarkManager marks = p.getBookmarkManager();
+        for (Failed f : failed) {
+            if (marks.getBookmark(f.at, BookmarkType.ERROR, f.category) == null) marks.setBookmark(f.at, BookmarkType.ERROR, f.category, f.why);
+        }
         tags.forEach((a, all) -> all.forEach(tag -> Tags.add(p, a, null, tag)));
         notes.forEach((name, all) -> {
             PropertyMap<?> map = p.getUsrPropertyManager().getPropertyMap(name);

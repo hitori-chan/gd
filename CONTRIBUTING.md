@@ -204,6 +204,7 @@ These hold gd together; a change that breaks one needs a reason in
   | Page | Holds |
   |---|---|
   | `README.md` | what gd is and how to start |
+  | `SECURITY.md` | what to report privately, and what runs with the user's rights |
   | `docs/INSTALL.md` | requirements, building, the GUI plugin, upgrading |
   | `docs/GUIDE.md` | reverse engineering by task |
   | `docs/USAGE.md` | programs, bridges, failures, settings |

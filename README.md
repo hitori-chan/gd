@@ -4,6 +4,7 @@
 
 **Ghidra from the command line**
 
+[![check](https://img.shields.io/github/actions/workflow/status/hitori-chan/gd/check.yml?branch=main&style=flat-square&label=check)](https://github.com/hitori-chan/gd/actions/workflows/check.yml)
 [![Ghidra
 12.2](https://img.shields.io/badge/Ghidra-12.2-2a78d6?style=flat-square)](docs/INSTALL.md#requirements)
 [![Platform:

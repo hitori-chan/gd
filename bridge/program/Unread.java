@@ -67,9 +67,14 @@ public final class Unread {
         return ppc && !p.getLanguageID().getIdAsString().contains("VLE") ? 4 : p.getLanguage().getInstructionAlignment();
     }
 
-    /** The same for code at `a`: ARM's own is on words, Thumb on halves. */
+    /** The modes of a processor in which its instructions are on halves:
+     *  Thumb's, MIPS16's; its own are on words. */
+    private static final List<String> HALVES = List.of("TMode", "ISA_MODE");
+
+    /** The same for code at `a`, in the mode of the code around it. */
     static int alignment(Program p, Address a) {
-        return p.getRegister("TMode") != null && !inThumb(p, a) ? 4 : alignment(p);
+        for (String mode : HALVES) if (p.getRegister(mode) != null && !on(p, mode, a)) return 4;
+        return alignment(p);
     }
 
     /** Those in `code`, its undefined bytes alone, in address order. */
@@ -312,13 +317,16 @@ public final class Unread {
         return false;
     }
 
-    /** ARM code around here is Thumb: what the instruction before says. */
+    /** ARM code around here is Thumb. */
     public static boolean inThumb(Program p, Address a) {
-        Register thumb = p.getRegister("TMode");
-        if (thumb == null) return false;
+        return p.getRegister("TMode") != null && on(p, "TMode", a);
+    }
+
+    /** The code around `a` is in `mode`: what the instruction before says. */
+    private static boolean on(Program p, String mode, Address a) {
         Instruction by = p.getListing().getInstructionBefore(a);
         if (by == null) by = p.getListing().getInstructionAfter(a);
-        RegisterValue v = by == null ? null : by.getRegisterValue(thumb);
+        RegisterValue v = by == null ? null : by.getRegisterValue(p.getRegister(mode));
         return v != null && v.hasValue() && v.getUnsignedValue().signum() != 0;
     }
 

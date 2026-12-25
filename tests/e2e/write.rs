@@ -18,6 +18,7 @@ fn write() {
             binary_export,
             patched_code,
             patched_arm,
+            patched_back,
             export
         ],
     );
@@ -456,6 +457,21 @@ fn patched_code() {
         "1 byte of what was code there is no instruction now, from 004011e3 on",
     );
     undo("0x4011e3", 1, &were);
+    // The fill behind a function, which a patch has an instruction take, or
+    // is written over with it, is none again.
+    let fill = || {
+        [
+            pc(&["dis", "0x401080", "-n", "8"]),
+            pc(&["addr", "0x401085"]),
+        ]
+    };
+    let filled = fill();
+    for bytes in ["b8", "00 00 00 00"] {
+        pc(&["patch", "bytes", "0x401084", bytes]);
+        assert_ne!(fill(), filled, "{bytes}");
+        pc(&["patch", "rm", "0x401084", "4"]);
+        assert_eq!(fill(), filled, "{bytes}");
+    }
     // Data beside the code keeps its type.
     pc(&["type", "apply", "0x401085", "uint"]);
     let data = || {
@@ -530,6 +546,38 @@ fn patched_arm() {
     arm(&["patch", "rm", "0x10040"]);
     assert_eq!(arm(&["patch", "ls"]), "");
     assert_eq!(arm(&["dis", "hello"]), were);
+}
+
+/// What `patch rm` has to know of the code around: on MIPS, that a branch's
+/// delay slot is its own, and code on words; on Thumb, a switch's table
+/// between the code, and that a stub jumps to what never returns.
+/// What `patch rm` has to know of the code around: on MIPS, that a branch's
+/// delay slot is its own, and code on words; on Thumb, a switch's table
+/// between the code, and that a stub jumps to what never returns. The C of
+/// a function comes though nothing leads to its switch any more.
+fn patched_back() {
+    for (file, name) in [("again_mips.o", "slots"), ("unwind_arm.so", "thumb")] {
+        gd_ok(&["open", file, "--name", name]);
+    }
+    for (name, f, at, bytes) in [
+        ("slots", "f", "0x10070", "ffffffff"),
+        ("slots", "f", "0x10072", "ffff"),
+        ("slots", "f", "0x10072", "a727"),
+        ("slots", "f", "0x10070", "00000000"),
+        ("slots", "f", "0x1006c", "ffffffff"),
+        ("slots", "f", "0x1006e", "ffffffff"),
+        ("thumb", "kind", "0x2049a", "00000000"),
+        ("thumb", "kind", "0x20498", "ffffffff"),
+        ("thumb", "0x20558", "0x20558", "00000000"),
+    ] {
+        let run = |args: &[&str]| on(name, args);
+        let all = || [run(&["dis", f]), run(&["dec", f]), run(&["mem", "data"])];
+        let were = all();
+        run(&["patch", "bytes", at, bytes]);
+        assert_ne!(all()[0], were[0], "{name}: {at} {bytes}");
+        run(&["patch", "rm", at, &(bytes.len() / 2).to_string()]);
+        assert_eq!(all(), were, "{name}: {at} {bytes}");
+    }
 }
 
 /// `export`: what was set, as commands that set it again.

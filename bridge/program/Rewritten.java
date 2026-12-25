@@ -47,17 +47,23 @@ import ghidra.util.task.TaskMonitor;
  *  the instruction's bytes, for when they come back (`patch rm`). */
 public final class Rewritten {
     /** What an instruction was before it was first written over, by its
-     *  address. */
+     *  address; also what was none, and became part of one. */
     private static final String WAS = "gd patched code";
 
     private final Program p;
     private final Listing l;
     private final TaskMonitor m;
     private final StringPropertyMap was;
+    /** Where the write is, and the bytes there before it. */
+    private final Address at;
+    private final byte[] old;
 
-    private Rewritten(Program p, TaskMonitor m) throws Exception {
+    private Rewritten(Program p, Address at, int length, TaskMonitor m) throws Exception {
         this.p = p;
         this.m = m;
+        this.at = at;
+        old = new byte[length];
+        p.getMemory().getBytes(at, old);
         l = p.getListing();
         StringPropertyMap map = p.getUsrPropertyManager().getStringPropertyMap(WAS);
         was = map != null ? map : p.getUsrPropertyManager().createStringPropertyMap(WAS);
@@ -67,7 +73,7 @@ public final class Rewritten {
      *  there again, up to where the old and the new have an instruction's
      *  start in common. Data keeps its type. What was code and is none now. */
     public static AddressSetView write(Program p, Address at, byte[] bytes, TaskMonitor m) throws Exception {
-        Rewritten w = new Rewritten(p, m);
+        Rewritten w = new Rewritten(p, at, bytes.length, m);
         AddressSet code = w.code(new AddressSet(at, at.add(bytes.length - 1)));
         for (AddressRange r : code) w.clear(r);
         p.getMemory().setBytes(at, bytes);
@@ -81,12 +87,16 @@ public final class Rewritten {
         AddressSet out = new AddressSet();
         for (Address a : new Address[] {range.getMinAddress(), range.getMaxAddress()}) {
             Instruction in = l.getInstructionContaining(a);
-            if (in != null) out.add(head(in), tail(in));
-            if (before(was, a) instanceof AddressRange r) out.add(l.getUndefinedRanges(new AddressSet(r), false, m));
+            AddressRange had = before(was, a);
+            if (in != null) out.add(in.getMinAddress(), tail(in));
+            if (had != null) out.add(l.getUndefinedRanges(new AddressSet(had), false, m));
+            Address start = in != null ? in.getMinAddress() : a;
+            Instruction slotted = branch(had != null && had.getMinAddress().compareTo(start) < 0 ? had.getMinAddress() : start);
+            if (slotted != null) out.add(slotted.getMinAddress(), slotted.getMaxAddress());
         }
         for (Instruction in : l.getInstructions(range, true)) {
             m.checkCancelled();
-            out.add(head(in), tail(in));
+            out.add(in.getMinAddress(), tail(in));
         }
         for (AddressIterator it = was.getPropertyIterator(range); it.hasNext(); ) {
             m.checkCancelled();
@@ -111,10 +121,17 @@ public final class Rewritten {
         for (AddressRange r : code) {
             for (Address a = r.getMinAddress(); a != null && a.compareTo(r.getMaxAddress()) <= 0; ) {
                 m.checkCancelled();
-                if (l.getInstructionAt(a) == null) new DisassembleCommand(a, code, true).applyTo(p, m);
+                boolean none = none(a);
+                if (!none && l.getInstructionAt(a) == null) new DisassembleCommand(a, code, true).applyTo(p, m);
                 Instruction in = l.getInstructionAt(a);
-                a = in == null ? past(a) : in.getMaxAddress().next();
+                if (none && in != null) l.clearCodeUnits(a, in.getMaxAddress(), false); // the code before runs on
+                a = none || in == null ? past(a) : in.getMaxAddress().next();
             }
+        }
+        for (Address a : l.getUndefinedRanges(code, true, m).getAddresses(true)) {
+            if (!none(a)) continue;
+            was.remove(a);
+            code.delete(a, a);
         }
         for (Instruction in : l.getInstructions(code, true)) back(in);
     }
@@ -155,20 +172,37 @@ public final class Rewritten {
         }
     }
 
+    /** No code was at `a`, which has the byte it had then. */
+    private boolean none(Address a) throws MemoryAccessException {
+        String said = was.getString(a);
+        JsonObject o = said == null ? null : JsonParser.parseString(said).getAsJsonObject();
+        return o != null && o.has("none") && o.get("bytes").getAsString().equals(Bytes.toHex(new byte[] {p.getMemory().getByte(a)}));
+    }
+
     /** Clear the instructions in `range`. */
-    private void clear(AddressRange range) throws CancelledException {
+    private void clear(AddressRange range) throws Exception {
         for (Instruction in : l.getInstructions(new AddressSet(range), true)) {
             m.checkCancelled();
             if (before(was, in.getMinAddress()) == null) was.add(in.getMinAddress(), said(in).toString());
         }
+        for (Address a : l.getUndefinedRanges(new AddressSet(range), true, m).getAddresses(true)) {
+            if (before(was, a) != null) continue;
+            long i = a.subtract(at);
+            byte had = i >= 0 && i < old.length ? old[(int) i] : p.getMemory().getByte(a);
+            was.add(a, Json.obj("bytes", Bytes.toHex(new byte[] {had}), "none", true).toString());
+        }
         l.clearCodeUnits(range.getMinAddress(), range.getMaxAddress(), false);
     }
 
-    /** `in`, or the branch whose delay slot it is in, which Ghidra clears
-     *  with it. */
-    private static Address head(Instruction in) {
-        for (Instruction b; in.isInDelaySlot() && (b = in.getPrevious()) != null; ) in = b;
-        return in.getMinAddress();
+    /** The branch in whose delay slot what starts at `a` is, or was before
+     *  it was written over; null for none. The two are read as one. */
+    private Instruction branch(Address a) {
+        Instruction b = a.previous() == null ? null : l.getInstructionContaining(a.previous());
+        for (int n = 1; b != null; n++, b = b.getPrevious()) {
+            if (b.getDelaySlotDepth() >= n) return b;
+            if (!b.isInDelaySlot()) return null;
+        }
+        return null;
     }
 
     /** The end of `in`, or of its delay slots. */
@@ -235,14 +269,14 @@ public final class Rewritten {
         JsonObject o = said == null ? null : JsonParser.parseString(said).getAsJsonObject();
         if (o == null || !Bytes.toHex(bytes(in)).equals(o.get("bytes").getAsString())) return;
         was.remove(at);
-        // what it calls may be said to return since
-        if (o.has("flow") && (!o.has("never") || never(in))) in.setFlowOverride(FlowOverride.valueOf(o.get("flow").getAsString()));
         AddressMap map = ((ProgramDB) p).getAddressMap();
         if (o.has("falls")) {
             String to = o.get("falls").getAsString();
             in.setFallThrough(to.isEmpty() ? null : map.decodeAddress(Long.parseLong(to)));
         }
         if (o.has("refs")) for (JsonElement e : o.getAsJsonArray("refs")) refer(at, e.getAsJsonObject(), map);
+        // what it calls, by the references too, may be said to return since
+        if (o.has("flow") && (!o.has("never") || never(in))) in.setFlowOverride(FlowOverride.valueOf(o.get("flow").getAsString()));
         if (o.has("equates")) for (JsonElement e : o.getAsJsonArray("equates")) name(at, e.getAsJsonObject());
     }
 

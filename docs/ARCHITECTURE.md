@@ -339,8 +339,8 @@ writes one says so (`Req.note`), and the state stays the same.
 (`PROJECT.rep/gd/FILEID.c`), so it moves and goes with the project. The
 file is of one save (Ghidra counts them) and one build of the bridge, and
 of any other isn't read. It is written as the program closes with nothing
-unsaved, and while C is decompiled once 20 seconds have passed since the
-last time, cancelled or not.
+unsaved, and after decompiling, cancelled or not, when the last time is
+more than 20 seconds ago.
 The index listens from the moment the program opens, so what is written
 before the C is first read, and saved, drops only what it touches. The
 next bridge's first `find c` on that kext took 0.5 s where decompiling

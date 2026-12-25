@@ -24,9 +24,10 @@ is no other decompiler:
   than `diff prog`'s (`src/matching`): on a stripped kernel half of them
   find no match. The matcher could take its functions from the file.
 - Before a call is known not to return, Ghidra runs on from it into the
-  function behind, whose reads then have references made of the call's
-  arguments (`MOV EDI, [RDI]  ; s_too_many`). They stay: `NoReturn` could
-  take them away as it ends the call, and have that function's found again.
+  function behind, whose reads then have references made of what was in the
+  registers there: `MOV EDI, [RDI]  ; s_too_many`, or on MIPS another
+  function's `gp`. They stay: `NoReturn` could take them away as it ends the
+  call, and have that function's found again.
 - In the cases of a switch gd found, `dis` has `[RBP + -0xc]` where the rest
   of the function has `local_14`: Ghidra looks for what is on the stack
   before those are read, and not again in a function that has variables.

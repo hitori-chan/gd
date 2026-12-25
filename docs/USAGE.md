@@ -53,9 +53,9 @@ records it in the workspace under an alias.
   passes.
 - `gd open ALIAS --analyze` runs the analysis and the passes again, and keeps
   what you set: names, types and comments, and functions you made, gave an end
-  or removed. `gd open FILE --fresh` imports the file again, and the
-  annotations go with the old program: `gd export --out FILE` before, `gd
-  batch FILE` after, and they are back.
+  or removed. `gd open FILE --fresh` imports the file again: what you set in
+  the old program goes into a file first, and a note has the `gd batch` that
+  sets it again.
 
 ```console
 $ gd open kexts/AGXG15C_1483.macho --name kext

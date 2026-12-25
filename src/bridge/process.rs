@@ -35,7 +35,7 @@ pub fn process_is_bridge(pid: u32) -> bool {
     matches!(Bridge::open(pid), Ok(Some(_)))
 }
 
-struct Process {
+pub(super) struct Process {
     pid: u32,
     fd: OwnedFd,
 }
@@ -68,8 +68,12 @@ impl Process {
         }
     }
 
+    pub(super) fn pid(&self) -> u32 {
+        self.pid
+    }
+
     /// Whether it exits before the deadline. A zombie nobody has reaped has.
-    fn gone_by(&self, until: Deadline) -> bool {
+    pub(super) fn gone_by(&self, until: Deadline) -> bool {
         // What can't be waited for isn't known to be gone.
         wait::ready(self.fd.as_fd(), libc::POLLIN, until).unwrap_or(false)
     }
@@ -147,6 +151,10 @@ impl Bridge {
             .is_some_and(|d| Path::new(OsStr::from_bytes(d)).file_name() == dir.file_name())
     }
 
+    pub(super) fn process(&self) -> &Process {
+        &self.0
+    }
+
     /// The project it serves.
     #[must_use]
     pub fn project(&self) -> Option<PathBuf> {
@@ -201,16 +209,8 @@ impl Started {
         Err(e)
     }
 
-    #[must_use]
-    pub fn pid(&self) -> u32 {
-        self.process.pid
-    }
-
-    /// Wait for it to exit until the deadline: whether it has. It stays to be
-    /// reaped.
-    #[must_use]
-    pub fn gone_by(&self, until: Deadline) -> bool {
-        self.process.gone_by(until)
+    pub(super) fn process(&self) -> &Process {
+        &self.process
     }
 
     /// End it, if it hasn't, and all it started: asked first, killed when
@@ -222,7 +222,7 @@ impl Started {
     fn end_within(mut self, asked: Duration) -> Option<ExitStatus> {
         let until = Deadline::after(Some(asked));
         self.process.signal_group(libc::SIGTERM);
-        if self.gone_by(until) {
+        if self.process.gone_by(until) {
             // Reaped it is no more in the group: who is, is what it left.
             let _ = self.child.wait();
             while self.process.signal(0, To::Group) && !until.passed() {

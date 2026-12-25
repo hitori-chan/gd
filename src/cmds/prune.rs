@@ -167,6 +167,7 @@ fn is_open(project: &Path) -> bool {
     bridge::gui_of(project).is_some()
         || matches!(bridge::probe(project), bridge::Probe::Live(_))
         || bridge::project_lock_holder(project).is_some()
+        || bridge::is_starting(project)
 }
 
 /// Why it would go, if it would.

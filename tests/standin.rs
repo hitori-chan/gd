@@ -51,6 +51,8 @@ impl Place {
             .env("XDG_STATE_HOME", self.at("state"))
             .env("XDG_CONFIG_HOME", self.at("config"))
             .env("GD_PROJECTS_DIR", self.at("projects"))
+            // the machine's own is never started
+            .env("GD_INSTALL_DIR", self.at("no-ghidra"))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -114,13 +116,23 @@ impl Place {
         answer: impl Fn(&str, &Json) -> Say + Send + Sync + 'static,
     ) -> Asked {
         self.has(project, programs);
+        let (mut endpoint, asked) = self.listen(project, answer);
+        // a GUI's: any process can be one
+        endpoint["gui"] = json!(true);
+        self.publish(project, &endpoint);
+        asked
+    }
+
+    /// The stand-in alone: its endpoint, for whoever is to find it.
+    fn listen(
+        &self,
+        project: &str,
+        answer: impl Fn(&str, &Json) -> Say + Send + Sync + 'static,
+    ) -> (Json, Asked) {
         let socket = self.at(format!("{project}.s"));
         let listener = UnixListener::bind(&socket).unwrap();
         let api = gd::proto::API_V;
-        // a GUI's: any process can be one
-        let endpoint =
-            json!({"pid": std::process::id(), "api": api, "socket": socket, "gui": true});
-        self.publish(project, &endpoint);
+        let endpoint = json!({"pid": std::process::id(), "api": api, "socket": socket});
         let (answer, asked) = (Arc::new(answer), Asked::default());
         let log = asked.clone();
         std::thread::spawn(move || {
@@ -157,7 +169,7 @@ impl Place {
                 });
             }
         });
-        asked
+        (endpoint, asked)
     }
 }
 
@@ -351,6 +363,17 @@ fn what_cant_be_read_isnt_replaced() {
 /// does `on_term` when it is terminated.
 fn hung(p: &Place, project: &str, on_term: &str) -> Child {
     let lock = std::fs::File::create(p.at(format!("projects/{project}.lock~"))).unwrap();
+    let child = jvm(p, project, on_term, Some(lock));
+    p.publish(
+        project,
+        &json!({"pid": child.id(), "api": 0, "socket": "/nothing"}),
+    );
+    child
+}
+
+/// The process of a bridge: a shell with its arguments, that has `lock`.
+fn jvm(p: &Place, project: &str, on_term: &str, lock: Option<std::fs::File>) -> Child {
+    std::fs::create_dir_all(p.state(project)).unwrap();
     let mut sh = Command::new("sh");
     sh.args(["-c", &format!("trap '{on_term}' TERM; echo; read x")])
         .arg("bridge.Main")
@@ -359,19 +382,21 @@ fn hung(p: &Place, project: &str, on_term: &str) -> Child {
         .current_dir(p.state(project))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped());
-    // SAFETY: system calls, on a descriptor that is open there too.
-    unsafe {
-        let mut whole: libc::flock = std::mem::zeroed();
-        whole.l_type = libc::F_WRLCK as _;
-        sh.pre_exec(move || {
-            let fd = lock.as_raw_fd();
-            if libc::fcntl(fd, libc::F_SETLK, &raw const whole) != 0
-                || libc::fcntl(fd, libc::F_SETFD, 0) != 0
-            {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
+    if let Some(lock) = lock {
+        // SAFETY: system calls, on a descriptor that is open there too.
+        unsafe {
+            let mut whole: libc::flock = std::mem::zeroed();
+            whole.l_type = libc::F_WRLCK as _;
+            sh.pre_exec(move || {
+                let fd = lock.as_raw_fd();
+                if libc::fcntl(fd, libc::F_SETLK, &raw const whole) != 0
+                    || libc::fcntl(fd, libc::F_SETFD, 0) != 0
+                {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
     }
     let mut child = sh.spawn().unwrap();
     // its trap is set
@@ -379,11 +404,76 @@ fn hung(p: &Place, project: &str, on_term: &str) -> Child {
     BufReader::new(child.stdout.as_mut().unwrap())
         .read_line(&mut line)
         .unwrap();
-    p.publish(
-        project,
-        &json!({"pid": child.id(), "api": 0, "socket": "/nothing"}),
-    );
     child
+}
+
+/// The gd that started it was killed: the next one waits for it, and
+/// starts none, which is an error here.
+#[test]
+fn a_bridge_that_starts_is_waited_for() {
+    for locks in [false, true] {
+        let p = Place::new();
+        p.has("agx", &["kext"]);
+        let lock = locks.then(|| std::fs::File::create(p.at("projects/agx.lock~")).unwrap());
+        let mut starts = jvm(&p, "agx", "exit", lock);
+        p.file(p.state("agx").join("starting"), &starts.id().to_string());
+        p.file(p.state("agx").join("bridge.log"), "it writes this");
+        let (mut endpoint, _) = p.listen("agx", |_, _| Say::Data(json!({"language": "x86"})));
+        endpoint["pid"] = json!(starts.id());
+        let r = std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(Duration::from_millis(500));
+                p.publish("agx", &endpoint);
+            });
+            p.gd(&["info", "--fields", "language"])
+        });
+        assert_eq!((r.code, &*r.out), (Some(0), "language  x86\n"), "{r:?}");
+        assert!(
+            r.err
+                .contains("[gd] waiting for the bridge of agx, which is starting"),
+            "{r:?}"
+        );
+        assert!(!p.state("agx").join("bridge.log.1").exists());
+        let _ = starts.kill();
+        let _ = starts.wait();
+    }
+}
+
+#[test]
+fn a_bridge_that_starts_no_more_is_not_waited_for() {
+    let p = Place::new();
+    p.has("agx", &["kext"]);
+    let mut starts = jvm(&p, "agx", "exit", None);
+    let starting = p.state("agx").join("starting");
+    p.file(&starting, &starts.id().to_string());
+    // it can be closed as any other
+    let r = p.gd(&["close"]);
+    assert_eq!(r.out, "closed agx (saved)\n", "{r:?}");
+    assert!(starts.try_wait().unwrap().is_some());
+    // gone, another process by now, or never there
+    for pid in [starts.id(), std::process::id(), 0] {
+        p.file(&starting, &pid.to_string());
+        let r = p.gd(&["info"]);
+        assert!(
+            r.err.contains("is not a Ghidra install") && !r.err.contains("waiting"),
+            "{r:?}"
+        );
+    }
+    // it ends without having been ready
+    let mut starts = jvm(&p, "agx", "exit", None);
+    p.file(&starting, &starts.id().to_string());
+    let r = std::thread::scope(|s| {
+        s.spawn(|| {
+            std::thread::sleep(Duration::from_millis(300));
+            starts.kill().unwrap();
+        });
+        p.gd(&["info"])
+    });
+    let _ = starts.wait();
+    assert!(
+        r.err.contains("is not a Ghidra install") && r.err.contains("waiting"),
+        "{r:?}"
+    );
 }
 
 #[test]

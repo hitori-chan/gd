@@ -178,7 +178,7 @@ fn a_process_in_gds_group_is_killed_alone() {
 #[test]
 fn a_child_ends_with_all_it_started() {
     let mut jvm = Started::spawn(&mut shell(STUBBORN, &[])).unwrap();
-    let (pid, decompiler) = (jvm.pid(), said(&says(&mut jvm.child)));
+    let (pid, decompiler) = (jvm.process.pid, said(&says(&mut jvm.child)));
     let t = Instant::now();
     let status = jvm.end_within(MOMENT).unwrap();
     assert!(t.elapsed() >= MOMENT && !status.success());
@@ -195,7 +195,7 @@ fn what_a_dead_child_started_ends_too() {
     // both speak, in either order
     let pid = says(&mut jvm.child) + &says(&mut jvm.child);
     let decompiler = said(&pid);
-    assert!(jvm.gone_by(within(LONG)) && !decompiler.exited());
+    assert!(jvm.process.gone_by(within(LONG)) && !decompiler.exited());
     let t = Instant::now();
     assert_eq!(jvm.end_within(LONG).unwrap().code(), Some(7));
     assert!(decompiler.exited() && t.elapsed() < LONG);

@@ -157,17 +157,29 @@ pub fn ensure(
         )
         .into());
     }
-    let (ghidra, jdk) = resolve()?;
     // Re-probe under the lock: a sibling gd may have started (or replaced)
     // the bridge meanwhile, and only the lock holder may stop a stale one.
     with_startup_lock(project_path, config, || {
+        let dir = state_dir(project_path)?;
+        if live_endpoint(&dir).is_none()
+            && let Some(bridge) = locks::starting(&dir)?
+        {
+            let what = format!("waiting for the bridge of {name}, which is starting…");
+            note(quiet, &what);
+            launch::await_started(&bridge, &dir, config)?;
+        }
+        let now = probe(project_path);
+        if let Probe::Live(l) = now {
+            return Ok(*l);
+        }
+        let (ghidra, jdk) = resolve()?;
         // One line per start: it explains the wait, nothing more.
         let compile = if compile::is_compiled(&ghidra, &jdk) {
             ""
         } else {
             "compiling and "
         };
-        match probe(project_path) {
+        match now {
             Probe::Live(l) => return Ok(*l),
             Probe::Refused(e) => return Err(e.into()),
             Probe::Stale { reason, .. } => {
@@ -374,18 +386,25 @@ pub fn project_name(project_path: &Path) -> String {
     split_project_path(project_path).1
 }
 
+/// Someone has started a bridge for the project that isn't ready yet.
+#[must_use]
+pub fn is_starting(project_path: &Path) -> bool {
+    state_dir(project_path).is_ok_and(|dir| matches!(locks::starting(&dir), Ok(Some(_))))
+}
+
 /// The bridge that serves the project, and its endpoint. One whose endpoint is
-/// lost is told by the project's lock.
+/// lost is told by the project's lock, and one that starts by its gd.
 fn running(project_path: &Path, dir: &Path) -> Result<Option<(Bridge, Option<EndpointFile>)>> {
     if let Some(ef) = EndpointFile::read(&endpoint_path(dir))
         && let Some(bridge) = Bridge::of(dir, ef.pid)?
     {
         return Ok(Some((bridge, Some(ef))));
     }
-    let Some(pid) = project_lock_holder(project_path) else {
-        return Ok(None);
+    let bridge = match project_lock_holder(project_path) {
+        Some(pid) => Bridge::open(pid)?,
+        None => locks::starting(dir)?,
     };
-    Ok(Bridge::open(pid)?.map(|b| (b, None)))
+    Ok(bridge.map(|b| (b, None)))
 }
 
 /// Graceful stop, the programs saved: see `stop_with`.

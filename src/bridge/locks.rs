@@ -69,6 +69,20 @@ fn startup_lock(dir: &Path, patience: Duration) -> Result<Option<File>> {
     }
 }
 
+/// The process that is to be the bridge, in the file its gd holds the lock
+/// on (None: there is no such any more), for the next one to hold it when
+/// that gd is killed.
+pub(super) fn set_starting(dir: &Path, pid: Option<u32>) -> io::Result<()> {
+    let text = pid.map_or(String::new(), |pid| pid.to_string());
+    std::fs::write(starting_path(dir), text)
+}
+
+/// The bridge a gd has started there, which was never seen ready.
+pub fn starting(dir: &Path) -> io::Result<Option<Bridge>> {
+    let text = std::fs::read_to_string(starting_path(dir)).unwrap_or_default();
+    text.parse().map_or(Ok(None), |pid| Bridge::of(dir, pid))
+}
+
 /// The file open is the one at `path` still. Else others lock another one,
 /// and the lock on this one is worth nothing.
 fn is_at(file: &File, path: &Path) -> io::Result<bool> {

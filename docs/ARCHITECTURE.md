@@ -108,7 +108,9 @@ gd (Rust, per call)                    Ghidra JVM (resident, one per project)
   told it is locked, and doesn't lock a file that is gone. The startup lock
   is an `flock` on the endpoint directory's `starting`, which ends with its
   holder. `proj rm` and `prune` take it too: a Ghidra that starts holds no
-  lock on the project for its first seconds.
+  lock on the project for its first seconds. The file has the pid of the
+  Ghidra its holder starts: when that gd is killed, the next waits for this
+  one, and `close` ends it.
 - **Signals.** A pid may be another process's by the time it is used. So gd
   opens a pidfd, checks that the process is a bridge (`bridge.Main` among
   its arguments, and for a pid from an endpoint file that project's

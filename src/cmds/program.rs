@@ -266,7 +266,7 @@ pub fn close(app: &App, session: &mut Option<Session>, no_save: bool) -> Result<
     let live = bridge::gui_of(&t.project).is_some()
         || matches!(bridge::probe(&t.project), bridge::Probe::Live(_));
     let orphan = || bridge::project_lock_holder(&t.project).is_some_and(bridge::process_is_bridge);
-    if !live && !orphan() {
+    if !live && !orphan() && !bridge::is_starting(&t.project) {
         return Ok(message(
             app,
             &format!("{}: no bridge running", project_name(&t.project)),

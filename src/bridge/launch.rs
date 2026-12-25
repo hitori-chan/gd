@@ -8,8 +8,8 @@ use anyhow::{Context, Result, anyhow};
 
 use super::compile::{ensure_compiled, source_build_id};
 use super::gui::locked_tips;
-use super::locks::{cleanup_endpoint_files, holder_name, project_lock_holder};
-use super::process::{Started, process_is_bridge};
+use super::locks::{cleanup_endpoint_files, holder_name, project_lock_holder, set_starting};
+use super::process::{Bridge, Process, Started, process_is_bridge};
 use super::state::{
     bridge_log_path, endpoint_path, indent, log_tail, open_private_append, private_dir, state_dir,
 };
@@ -23,6 +23,8 @@ use crate::wait::Deadline;
 
 /// How often a new bridge's endpoint file is looked for.
 const LOOK: Duration = Duration::from_millis(20);
+/// How long a bridge that takes too long gets to end by itself.
+const ASKED: Duration = Duration::from_secs(2);
 
 /// Why a new bridge isn't ready.
 #[derive(Debug, PartialEq, Eq)]
@@ -33,7 +35,7 @@ enum NotReady {
 
 /// Wait until the bridge that `jvm` is to be is ready: it listens, which its
 /// endpoint file says, and answers a ping. That connection is the one to use.
-fn wait_ready(jvm: &Started, endpoint: &Path, until: Deadline) -> Result<Live, NotReady> {
+fn wait_ready(jvm: &Process, endpoint: &Path, until: Deadline) -> Result<Live, NotReady> {
     loop {
         if let Some(live) = ask(jvm, endpoint, until) {
             return Ok(live);
@@ -50,12 +52,48 @@ fn wait_ready(jvm: &Started, endpoint: &Path, until: Deadline) -> Result<Live, N
 
 /// One attempt. An endpoint of another process, a Ghidra GUI that has just
 /// opened the project, is not the new bridge's.
-fn ask(jvm: &Started, endpoint: &Path, until: Deadline) -> Option<Live> {
+fn ask(jvm: &Process, endpoint: &Path, until: Deadline) -> Option<Live> {
     let ef = EndpointFile::read(endpoint).filter(|ef| ef.pid == jvm.pid())?;
     let mut client = BridgeClient::connect(&ef, Duration::ZERO).ok()?;
     let time = until.or_after(PING).left().unwrap_or(PING);
     let ping = client.ping(time).ok()?;
     Some(Live { ef, client, ping })
+}
+
+/// Wait for the bridge a gd started that was killed before it was ready, as
+/// long as that gd would have: ready it is found as any other. One that
+/// exits is none, one that takes longer is ended, which is an error.
+pub fn await_started(bridge: &Bridge, dir: &Path, config: &Config) -> Result<()> {
+    let limit = config.launch_timeout();
+    let ready = wait_ready(
+        bridge.process(),
+        &endpoint_path(dir),
+        Deadline::after(limit),
+    );
+    if matches!(ready, Err(NotReady::TimeUp)) {
+        let _ = bridge.terminate(Some(ASKED)) || bridge.kill();
+        return Err(not_ready(&time_up(limit), &bridge_log_path(dir), ""));
+    }
+    Ok(())
+}
+
+fn time_up(limit: Option<Duration>) -> String {
+    format!("bridge not ready within {:?}", limit.unwrap_or_default())
+}
+
+/// The error of a launch that failed: how, and what the log says of it.
+fn not_ready(how: &str, log: &Path, more: &str) -> anyhow::Error {
+    let tail = log_tail(log, 15);
+    let err = anyhow!(
+        "{how}\n  bridge log: {}\n  last lines:\n{}{more}",
+        log.display(),
+        indent(&tail, 4),
+    );
+    let hint = failure_hint(&tail);
+    if hint.is_empty() {
+        return err;
+    }
+    err.context(hint)
 }
 
 /// Spawn the bridge. Blocks until ready or failure (failure includes the
@@ -124,11 +162,15 @@ pub fn spawn(
     let until = Deadline::after(limit);
     let jvm = Started::spawn(&mut cmd)
         .with_context(|| format!("failed to spawn {}", jdk.home.join("bin/java").display()))?;
-    let why = match wait_ready(&jvm, &endpoint_path(&dir), until) {
+    // Unwritten, only this gd waits for it.
+    let _ = set_starting(&dir, Some(jvm.process().pid()));
+    let ready = wait_ready(jvm.process(), &endpoint_path(&dir), until);
+    let status = if ready.is_err() { jvm.end() } else { None };
+    let _ = set_starting(&dir, None);
+    let why = match ready {
         Ok(live) => return Ok(live),
         Err(why) => why,
     };
-    let status = jvm.end();
     // The launch failed: that is what to report, whatever else does.
     let _ = cleanup_endpoint_files(&dir, project_path);
     let msg = match why {
@@ -136,30 +178,19 @@ pub fn spawn(
             let how = status.map_or(String::new(), |s| format!(" ({s})"));
             format!("the bridge JVM exited before it became ready{how}")
         }
-        NotReady::TimeUp => format!("bridge not ready within {:?}", limit.unwrap_or_default()),
+        NotReady::TimeUp => time_up(limit),
     };
-    let tail = log_tail(&log_path, 15);
-    let hint = failure_hint(&tail);
 
     // When the bridge log is sparse (JVM died before Ghidra logging
     // initialized), append the Ghidra application log tail — that is where
     // the real error line is.
     let mut extra = String::new();
-    if tail.lines().count() < 8
+    if log_tail(&log_path, 8).lines().count() < 8
         && let Some(app_log) = app_log_since(app_log.as_ref())
     {
         extra = format!("\n  ghidra application log (this launch):\n{app_log}");
     }
-    let mut err = anyhow!(
-        "{msg}\n  bridge log: {}\n  last lines:\n{}{}",
-        log_path.display(),
-        indent(&tail, 4),
-        extra,
-    );
-    if !hint.is_empty() {
-        err = err.context(hint);
-    }
-    Err(err)
+    Err(not_ready(&msg, &log_path, &extra))
 }
 
 fn failure_hint(log_tail: &str) -> String {
@@ -345,13 +376,14 @@ mod tests {
     }
 
     fn wait(jvm: &Started, dir: &Path, limit: Option<Duration>) -> Result<Live, NotReady> {
-        wait_ready(jvm, &dir.join("endpoint"), Deadline::after(limit))
+        let until = Deadline::after(limit);
+        wait_ready(jvm.process(), &dir.join("endpoint"), until)
     }
 
     #[test]
     fn a_bridge_is_ready_when_it_answers() {
         let (jvm, d) = starts("");
-        let (dir, pid) = (d.path().to_path_buf(), jvm.pid());
+        let (dir, pid) = (d.path().to_path_buf(), jvm.process().pid());
         let bridge = std::thread::spawn(move || {
             std::thread::sleep(MOMENT);
             let l = UnixListener::bind(dir.join("s")).unwrap();
@@ -393,7 +425,7 @@ mod tests {
         assert!(t.elapsed() >= MOMENT);
         // also one that listens and says nothing
         let _silent = UnixListener::bind(d.path().join("s")).unwrap();
-        publish(d.path(), jvm.pid());
+        publish(d.path(), jvm.process().pid());
         let e = wait(&jvm, d.path(), Some(MOMENT)).err();
         assert_eq!(e, Some(NotReady::TimeUp));
         assert!(t.elapsed() < PING);

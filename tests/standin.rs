@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::{Value as Json, json};
 
@@ -386,4 +387,32 @@ fn a_batch_runs_whole_with_no_reader() {
     );
     assert_eq!(r.code, Some(0), "{r:?}");
     assert_eq!(asked.count("function_noret"), 5, "{:?}", asked.0);
+}
+
+#[test]
+fn a_lines_options_are_its_own() {
+    let p = Place::new();
+    p.bridge("agx", &["kext"], |cmd| match cmd {
+        "save" => {
+            std::thread::sleep(Duration::from_millis(1500));
+            Say::Data(json!({}))
+        }
+        _ => Say::Data(json!({"language": "x86", "notes": ["one"]})),
+    });
+    for (lines, notes) in [
+        ("info -q\ninfo", 1),
+        ("info\ninfo -q", 1),
+        ("info\ninfo", 2),
+    ] {
+        p.file("ws/lines", lines);
+        let r = p.gd(&["batch", "lines"]);
+        assert_eq!(r.err, "[gd] one\n".repeat(notes), "{lines}: {r:?}");
+    }
+    // the save takes longer than the line before it may
+    p.file("ws/lines", "info --timeout 1\nsave");
+    let r = p.gd(&["batch", "lines"]);
+    assert_eq!(r.code, Some(0), "{r:?}");
+    p.file("ws/lines", "info\nsave --timeout 1");
+    let r = p.gd(&["batch", "lines"]);
+    assert!(r.err.contains("line 2: no reply in 1s"), "{r:?}");
 }

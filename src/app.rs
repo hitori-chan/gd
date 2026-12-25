@@ -374,10 +374,22 @@ impl Session {
         Ok(session)
     }
 
-    /// Wrap a connected bridge: `-v` timing and the configured timeouts.
+    /// Wrap a connected bridge.
     #[must_use]
     pub fn from_live(live: bridge::Live, project: PathBuf, app: &App) -> Self {
-        let mut client = live.client;
+        let mut s = Self {
+            client: live.client,
+            project,
+            ping: live.ping,
+        };
+        s.serve(app);
+        s
+    }
+
+    /// Requests from here on are of `app`'s command line: its `-v`, `-q` and
+    /// `--timeout`.
+    pub fn serve(&mut self, app: &App) {
+        let client = &mut self.client;
         client.set_verbose(app.cli.verbose > 0);
         client.set_quiet(app.cli.quiet);
         client.set_timeouts(&app.config);
@@ -386,11 +398,6 @@ impl Session {
             client.set_timeout((t > 0).then(|| std::time::Duration::from_secs(t.into())));
         }
         client.set_watch(!app.cli.quiet && std::io::stderr().is_terminal());
-        Self {
-            client,
-            project,
-            ping: live.ping,
-        }
     }
 
     /// The program this session's requests act on: the `-d` scope, else

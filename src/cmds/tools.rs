@@ -314,7 +314,10 @@ fn batch_line_app(outer: &App, mut cli: Cli) -> Result<App> {
 fn line_session(app: &App, session: &mut Option<Session>) -> Result<()> {
     let t = app.db()?;
     match session {
-        Some(s) if s.project == t.project => s.turn_to(t.program),
+        Some(s) if s.project == t.project => {
+            s.serve(app);
+            s.turn_to(t.program);
+        }
         _ => *session = Some(Session::open(app, t.project, t.program)?),
     }
     Ok(())

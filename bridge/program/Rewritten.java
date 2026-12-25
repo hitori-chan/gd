@@ -1,5 +1,7 @@
 package bridge.program;
 
+import java.io.IOException;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -12,6 +14,7 @@ import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.util.PseudoDisassembler;
 import ghidra.program.database.ProgramDB;
 import ghidra.program.database.map.AddressMap;
+import ghidra.program.database.mem.FileBytes;
 import ghidra.program.disassemble.Disassembler;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressIterator;
@@ -27,6 +30,7 @@ import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.Listing;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.mem.MemoryAccessException;
+import ghidra.program.model.mem.MemoryBlockSourceInfo;
 import ghidra.program.model.symbol.Equate;
 import ghidra.program.model.symbol.EquateReference;
 import ghidra.program.model.symbol.ExternalLocation;
@@ -54,16 +58,10 @@ public final class Rewritten {
     private final Listing l;
     private final TaskMonitor m;
     private final StringPropertyMap was;
-    /** Where the write is, and the bytes there before it. */
-    private final Address at;
-    private final byte[] old;
 
-    private Rewritten(Program p, Address at, int length, TaskMonitor m) throws Exception {
+    private Rewritten(Program p, TaskMonitor m) throws Exception {
         this.p = p;
         this.m = m;
-        this.at = at;
-        old = new byte[length];
-        p.getMemory().getBytes(at, old);
         l = p.getListing();
         StringPropertyMap map = p.getUsrPropertyManager().getStringPropertyMap(WAS);
         was = map != null ? map : p.getUsrPropertyManager().createStringPropertyMap(WAS);
@@ -73,7 +71,7 @@ public final class Rewritten {
      *  there again, up to where the old and the new have an instruction's
      *  start in common. Data keeps its type. What was code and is none now. */
     public static AddressSetView write(Program p, Address at, byte[] bytes, TaskMonitor m) throws Exception {
-        Rewritten w = new Rewritten(p, at, bytes.length, m);
+        Rewritten w = new Rewritten(p, m);
         AddressSet code = w.code(new AddressSet(at, at.add(bytes.length - 1)));
         for (AddressRange r : code) w.clear(r);
         p.getMemory().setBytes(at, bytes);
@@ -147,7 +145,7 @@ public final class Rewritten {
             m.checkCancelled();
             Instruction in = null;
             try {
-                in = dis.disassemble(a);
+                if (!none(a)) in = dis.disassemble(a);
             } catch (Exception e) {
                 // no instruction there
             }
@@ -176,7 +174,19 @@ public final class Rewritten {
     private boolean none(Address a) throws MemoryAccessException {
         String said = was.getString(a);
         JsonObject o = said == null ? null : JsonParser.parseString(said).getAsJsonObject();
-        return o != null && o.has("none") && o.get("bytes").getAsString().equals(Bytes.toHex(new byte[] {p.getMemory().getByte(a)}));
+        return o != null && o.has("none") && o.get("bytes").getAsString().equals(hex(p.getMemory().getByte(a)));
+    }
+
+    /** The byte the file has at `a`, patched or not. */
+    private byte original(Address a) throws IOException, MemoryAccessException {
+        for (MemoryBlockSourceInfo from : p.getMemory().getBlock(a).getSourceInfos()) {
+            if (from.contains(a) && from.getFileBytes().orElse(null) instanceof FileBytes file) return file.getOriginalByte(from.getFileBytesOffset(a));
+        }
+        return p.getMemory().getByte(a);
+    }
+
+    private static String hex(byte b) {
+        return Bytes.toHex(new byte[] {b});
     }
 
     /** Clear the instructions in `range`. */
@@ -186,10 +196,7 @@ public final class Rewritten {
             if (before(was, in.getMinAddress()) == null) was.add(in.getMinAddress(), said(in).toString());
         }
         for (Address a : l.getUndefinedRanges(new AddressSet(range), true, m).getAddresses(true)) {
-            if (before(was, a) != null) continue;
-            long i = a.subtract(at);
-            byte had = i >= 0 && i < old.length ? old[(int) i] : p.getMemory().getByte(a);
-            was.add(a, Json.obj("bytes", Bytes.toHex(new byte[] {had}), "none", true).toString());
+            if (before(was, a) == null) was.add(a, Json.obj("bytes", hex(original(a)), "none", true).toString());
         }
         l.clearCodeUnits(range.getMinAddress(), range.getMaxAddress(), false);
     }

@@ -52,7 +52,7 @@ Anywhere a command takes ADDR or FUNC:
 | Form | Example |
 |---|---|
 | hex | `0x401000`, `00401000`, `401000` (bare: digits alone, or 8 or more hex digits, as gd prints addresses) |
-| an address space and offset | `ram:00401000`, `EXTERNAL:00000001`; of a section that isn't loaded, `.symtab::00000000` |
+| an address space and offset | `ram:00401000`, `EXTERNAL:00000001`; of an overlay, `ov1::00401000`; of a section that isn't loaded, `.symtab::00000000` |
 | a name as gd prints it | `main`, `AGXFirmware::bootFirmware`, `geo::Rect::vtable` |
 | a mangled name | `__ZN11AGXFirmware12bootFirmwareEv` |
 | a C name, in a Mach-O | `main` for `_main` |

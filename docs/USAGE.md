@@ -220,6 +220,8 @@ script ls [PATTERN]` lists both, with each one's description.
   paths (`./x`, `../x`, an existing file) are made absolute, as are
   `--expect PATH[:MIN_ROWS]` files (the command fails unless the script
   writes them).
+- What a script changed before it failed or was stopped stays: `gd undo`
+  takes it back.
 - Ctrl-C stops a script in any loop of its own, whether it looks at its
   `monitor` or not (a `Foo.class` you compiled: only if it does).
 - A script that calls `runScript()` can't run: gd runs one script at a

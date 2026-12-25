@@ -692,7 +692,9 @@ several bases has a table for each: the rows of those after its first
 have the table's `base` and `offset`; no `base` where nothing says which
 of two it is, or that it isn't a virtual one's. For a class without a vtable (an
 abstract one), the rows are its part of the nearest `class` deriving
-from it. An Objective-C class's `slot` is a selector, `address` its method's,
+from it; it is an error where nothing says which part that is. Of several
+classes with the name (`(anonymous namespace)::Impl` of two files), the rows
+are of each, one after the other, and a note says so. An Objective-C class's `slot` is a selector, `address` its method's,
 and `type` the method's declaration; its categories' methods are among them, its
 superclass's aren't.
 
@@ -1080,8 +1082,8 @@ says so.
 ### gd undo
 
 `gd undo [-n N]` undoes the last N writes, `--redo` brings back what an
-undo took back, and `--list` lists the writes since the program opened,
-newest first (`n`, `write`).
+undo took back, and `--list` lists the writes since the program opened or
+was last saved, newest first (`n`, `write`).
 
 ### gd export
 
@@ -1106,7 +1108,8 @@ cmt set 0xfffffe0008e852a0 --kind func 'loads the firmware, then waits for it'
   import and its analysis made is left out, so an untouched program has
   none.
 - What you deleted (a comment of the loader's, a type) isn't in it, but
-  for functions. Nor is the new name of an import.
+  for functions. Nor is the new name of an import, or a comment on a
+  structure's member, which Ghidra's GUI sets.
 - The order is always the same, so the file goes well in git.
 - `--out` won't write over a FILE that is another binary's export, or that
   holds a setting this program lacks: replay it first, or `--force`.

@@ -357,6 +357,7 @@ function run on into another. A trap after the call is code of the function
 trap after a call that never returns: there the call ends the function once
 that is known of what it calls. Of an import, a trap with more code right
 behind it (`trace(); __debugbreak(); n = x;`) says that it may come back.
+A conditional call (ARM's `blne`) ends nothing.
 
 **What such a call calls** is said never to return only if none of its calls
 may come back: `error(1, …)` ends one function, `error(0, …)` doesn't another.

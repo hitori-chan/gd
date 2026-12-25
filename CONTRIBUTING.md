@@ -106,6 +106,9 @@ python processors.py             # AArch64, ARM, Thumb, MIPS, RISC-V, COFF; bash
 python snapshot.py ../../target/qa/snap-NAME   # read-only outputs: take them before and after a refactor, then diff -r
 ```
 
+- `snapshot.py` asks the bridge itself: `gd raw CMD 'JSON'` sends one
+  command of the [wire protocol](docs/ARCHITECTURE.md#wire-protocol) and
+  prints the reply; `gd raw` lists them. `gd --help` leaves it out.
 - The corpus needs gcc, clang with cross targets (objects only, no cross
   linker), `/usr/bin/bash` and `libz.so.1`.
 - `corpus.c` has known functions, a jump table, structures, recursion,

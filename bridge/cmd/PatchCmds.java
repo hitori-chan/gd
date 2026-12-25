@@ -233,7 +233,8 @@ public final class PatchCmds {
         CasesAway.settle(r.p, in, r.m);
         returns(r, flow.after(read, Baseline.saidNever(r.p), Baseline.saidReturn(r.p)));
         Baseline.follow(r.p, functions);
-        if (!restores) for (Function f : in) {
+        if (restores) return;
+        for (Function f : in) {
             if (!f.isThunk() || CreateThunkFunctionCmd.getThunkedAddr(r.p, f.getEntryPoint(), false) != null) continue;
             r.notes.add("the stub at " + f.getEntryPoint() + " goes elsewhere now: its callers still show " + Names.qn(f));
         }

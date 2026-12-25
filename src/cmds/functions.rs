@@ -288,10 +288,10 @@ fn is_dir(p: &Path) -> bool {
     p.is_dir() || p.to_string_lossy().ends_with('/')
 }
 
-/// A function's name as a file name: `/`, spaces and what a shell reads
-/// specially become `_`.
+/// A function's name as a file name, which has 255 bytes at most: `/`,
+/// spaces and what a shell reads specially become `_`.
 fn file_name(name: &str) -> String {
-    let f: String = name
+    let mut f: String = name
         .chars()
         .map(|c| {
             if c.is_alphanumeric() || "_.:~+-".contains(c) {
@@ -300,8 +300,8 @@ fn file_name(name: &str) -> String {
                 '_'
             }
         })
-        .take(200)
         .collect();
+    f.truncate(f.floor_char_boundary(200));
     if f.starts_with('.') || f.starts_with('-') {
         format!("_{f}")
     } else {
@@ -556,5 +556,6 @@ mod tests {
         assert_eq!(file_name("Foo::bar"), "Foo::bar");
         assert_eq!(file_name("operator<<"), "operator__");
         assert_eq!(file_name(".init"), "_.init");
+        assert_eq!(file_name(&"猫".repeat(100)), "猫".repeat(66));
     }
 }

@@ -1,7 +1,8 @@
 /* Calls and jumps with a delay slot, and a switch by a table: patches in the
  * slots and before the table, while gd is told of `jump` or `stop` that it
  * never returns. (rda's noret_switch.c, one of its four.)
- * clang --target=mips-linux-gnu -O1 -ffreestanding -fno-pic -c slots.c -o slots_mips.o */
+ * clang --target=mips-linux-gnu -O1 -ffreestanding -fno-pic -c slots.c -o slots_mips.o
+ * clang --target=riscv64-linux-gnu -mno-relax -O1 -ffreestanding -fno-pic -c slots.c -o slots_riscv64.o */
 #define N __attribute__((noinline))
 volatile int sink;
 

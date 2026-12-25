@@ -1465,9 +1465,10 @@ fn tails() {
     assert!(all.contains(&"00020260".to_string()), "`ends`: {all:?}");
 }
 
-/// MIPS: the same with patches in delay slots, one a branch, which none can
+/// The same on MIPS with patches in delay slots, one a branch, which none can
 /// have there, and before a switch, where they are no instruction: what is
-/// behind stays then, as nobody can say where that goes (slots.c).
+/// behind stays then, as nobody can say where that goes; and on RISC-V
+/// (slots.c).
 fn patched_slots() {
     gd_ok(&["open", "slots_mips.o"]);
     let count = "return p.getListing().getNumInstructions();";
@@ -1520,6 +1521,32 @@ fn patched_slots() {
     run("patch rm 0x10148");
     assert_eq!(all(), cut);
     run("fn noret jump --off");
+    assert_eq!(all(), were);
+
+    // RISC-V, whose calls are by a register: one that is back ends its
+    // function, and before one at a function's end nothing refers to more.
+    gd_ok(&["open", "slots_riscv64.o"]);
+    let run = |line: &str| on("slots_riscv64", &line.split(' ').collect::<Vec<_>>());
+    let all = || {
+        run("dis twice")
+            + &run("xref from twice")
+            + &run("xref from tail")
+            + &run("fn ls --fields address,size,name,noret")
+            + &on("slots_riscv64", &["java", count])
+    };
+    let were = all();
+    run("patch bytes 0x10004c f5a17561");
+    run("patch rm 0x10004c");
+    assert_eq!(all(), were);
+    run("fn noret stop");
+    let cut = all();
+    assert!(cut.lines().count() < were.lines().count(), "{cut}");
+    run("fn noret stop --off");
+    run("patch bytes 0x100022 24dffbe8");
+    run("fn noret stop");
+    run("patch rm 0x100022");
+    assert_eq!(all(), cut);
+    run("fn noret stop --off");
     assert_eq!(all(), were);
 }
 

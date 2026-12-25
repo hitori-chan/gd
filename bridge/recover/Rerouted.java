@@ -168,7 +168,7 @@ public final class Rerouted {
                 AddressSet known = all();
                 r.n.end(r.ended(ended, m), m);
                 if (!since.isEmpty()) r.end(since, m);
-                if (!anew.isEmpty()) r.found(anew, m);
+                if (!anew.isEmpty()) found(r, anew);
                 bodies();
                 if (restores) unused(); // by the references of its code
                 // the cases of a switch, read by that
@@ -194,6 +194,17 @@ public final class Rerouted {
             for (Was w : were) keep(p, RETURNS, w.f.getEntryPoint(), null);
         }
         return now;
+    }
+
+    /** What the analysis finds in `code`, read again. The rest of the
+     *  functions, with no patch left, refers to what it did all along: from a
+     *  function's start on Ghidra would find more, as it knows by now where
+     *  jumps by a register go. */
+    private void found(Returns r, AddressSetView code) throws Exception {
+        AddressSet stays = restores && !any(all()) ? all().subtract(code) : new AddressSet();
+        Set<Reference> had = r.refers(stays, m);
+        r.found(code, m);
+        for (Reference x : r.refers(stays, m)) if (!had.contains(x) && !x.getReferenceType().isFlow()) p.getReferenceManager().delete(x);
     }
 
     /** Without the variables that Ghidra made for the patch: it makes one

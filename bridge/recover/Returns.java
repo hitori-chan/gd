@@ -360,7 +360,7 @@ public final class Returns {
         RefType.CONDITIONAL_COMPUTED_CALL};
 
     /** What the analysis says the code of `in` refers to. */
-    private Set<Reference> refers(AddressSetView in, TaskMonitor m) throws CancelledException {
+    Set<Reference> refers(AddressSetView in, TaskMonitor m) throws CancelledException {
         Set<Reference> out = new HashSet<>();
         for (Address from : p.getReferenceManager().getReferenceSourceIterator(in, true)) {
             m.checkCancelled();

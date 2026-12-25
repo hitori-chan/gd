@@ -71,7 +71,7 @@ reported and the rest still run. The source of each fixture in
 | | `read_again` | `again_aarch64.o`, `again_thumb.o`, `again_mips.o`, `last_riscv64.o` | `fn noret` and `--off`: the code behind the call as the import had it, and the data; a call at a function's end |
 | | `kept_behind` | `kept.so` (stripped) | the same with work of someone's in that code: comments, a tag, a type, a function removed; and said of a caller that never returned already |
 | | `patched_ways` | `kept.so` | patches, `fn noret`, functions removed and made, in any order and taken back: code, references, variables and `export` are what they were; a call that never returned, gone; a loop without a way out; code in fill |
-| | `patched_slots` | `slots_mips.o` | the same on MIPS: a patch in the delay slot of a call and of a jump, and one before a switch that is no instruction |
+| | `patched_slots` | `slots_mips.o`, `slots_riscv64.o` | the same on MIPS: a patch in the delay slot of a call and of a jump, and one before a switch that is no instruction; on RISC-V, where calls are by a register |
 | | `unwound_cold` | `cold.so` | functions gcc cut in two: a switch whose first case is far away, jumps into the middle of a part and back, one a condition leads to; the options of an analysis are the user's again after it |
 | | `unwound_pads` | `pads.so`, `pads_sym.so`, `pads.debug` | a part that starts where the unwinder goes, stripped and with the symbols of a debug file |
 | | `threaded` | `threaded_x64`, `threaded_masked`, `threaded_looped` | an interpreter whose 70 instructions each end with a jump by the one table; one of 64, which Ghidra reads itself; one whose 64 go back to one jump |

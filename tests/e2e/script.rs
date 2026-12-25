@@ -102,12 +102,20 @@ fn java() {
     assert_eq!(gd_ok(&["java", say]), "\"main+0x4\"\n");
     assert_eq!(gd_ok(&["java", say, "-o", "compact"]), "main+0x4\n");
     assert_eq!(gd_ok(&["java", "println(hx(255))"]), "0xff\n");
-    // Its threads' output is the code's, and an earlier run's is not.
+    // Its threads' output is the code's, those of Ghidra's and Java's pools
+    // too, whoever started them; an earlier run's is not.
+    let pools = "var done = ghidra.app.decompiler.parallel.ParallelDecompiler.decompileFunctions(\n\
+         new ghidra.app.decompiler.parallel.DecompilerCallback<Void>(p, c -> {}) {\n\
+         @Override public Void process(ghidra.app.decompiler.DecompileResults r, TaskMonitor m) {\n\
+         println(\"pool\"); return null; } }, List.of(func(\"main\"), func(\"add\")), monitor);";
+    for _ in 0..3 {
+        assert_eq!(gd_ok(&["java", pools]), "pool\npool\n");
+    }
     let wait =
         |key: &str| format!("while (System.getProperty(\"{key}\") == null) Thread.onSpinWait(); ");
     let earlier = format!(
-        "new Thread(() -> {{ {} System.out.println(\"earlier\"); \
-         System.setProperty(\"gd.said\", \"\"); }}).start();",
+        "var done = java.util.concurrent.CompletableFuture.runAsync(() -> {{ {} System.out.println(\"earlier\"); \
+         println(\"earlier\"); System.setProperty(\"gd.said\", \"\"); }});",
         wait("gd.say")
     );
     assert_eq!(gd_ok(&["java", &earlier]), "");

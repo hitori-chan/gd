@@ -11,8 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.Callable;
-import java.util.concurrent.ForkJoinPool;
-import java.util.concurrent.ForkJoinWorkerThread;
 import java.util.stream.BaseStream;
 
 import javax.tools.Diagnostic;
@@ -71,13 +69,13 @@ public final class JavaCmds {
         Code code = CACHE.get(text);
         if (code == null) CACHE.put(text, code = compile(text));
         Output printed = new Output();
-        PrintStream stdout = System.out, out = new PrintStream(new Own(printed, stdout), true, StandardCharsets.UTF_8);
+        ClassLoader loader = JavaCompile.loader(code.classes);
+        PrintStream stdout = System.out, out = new PrintStream(new Own(printed, stdout, Thread.currentThread(), loader), true, StandardCharsets.UTF_8);
         JavaScope.enter(r, out);
-        RUN.set(printed);
         CancelChecks.monitor = r.m;
         System.setOut(out);
         try {
-            Callable<?> c = (Callable<?>) JavaCompile.loader(code.classes).loadClass(JavaSource.CLASS)
+            Callable<?> c = (Callable<?>) loader.loadClass(JavaSource.CLASS)
                 .getDeclaredConstructor().newInstance();
             TransactionInfo[] tx = new TransactionInfo[1];
             JsonObject d = r.tx("Run Java" + (title == null ? "" : ": " + title), () -> {
@@ -102,7 +100,6 @@ public final class JavaCmds {
             throw e;
         } finally {
             System.setOut(stdout);
-            RUN.remove();
             JavaScope.leave();
         }
     }
@@ -119,25 +116,29 @@ public final class JavaCmds {
         }
     }
 
-    /** The run a thread is of: the lane's, and those the code starts. */
-    private static final InheritableThreadLocal<Output> RUN = new InheritableThreadLocal<>();
-
-    /** The standard output while code runs, which is the process's: what
-     *  other threads print, Ghidra's or an earlier run's, goes on to where
-     *  it did. Those of a parallel stream are nobody's, and so the code's. */
+    /** The standard output while code runs, which is the process's. What its
+     *  own thread prints is the code's, and what a class of this run's does
+     *  in another, be it a pool's of Ghidra's or Java's. The rest, Ghidra's
+     *  or an earlier run's, goes on to where it did. */
     private static final class Own extends OutputStream {
+        private static final StackWalker STACK =
+            StackWalker.getInstance(Set.of(StackWalker.Option.RETAIN_CLASS_REFERENCE, StackWalker.Option.SHOW_HIDDEN_FRAMES));
         private final Output printed;
         private final PrintStream stdout;
+        private final Thread lane;
+        private final ClassLoader loader;
 
-        Own(Output printed, PrintStream stdout) {
+        Own(Output printed, PrintStream stdout, Thread lane, ClassLoader loader) {
             this.printed = printed;
             this.stdout = stdout;
+            this.lane = lane;
+            this.loader = loader;
         }
 
         private OutputStream of() {
-            Thread t = Thread.currentThread();
-            boolean stream = t instanceof ForkJoinWorkerThread w && w.getPool() == ForkJoinPool.commonPool();
-            return stream || RUN.get() == printed ? printed : stdout;
+            boolean own = Thread.currentThread() == lane
+                || STACK.walk(all -> all.anyMatch(f -> f.getDeclaringClass().getClassLoader() == loader));
+            return own ? printed : stdout;
         }
 
         @Override public void write(int b) throws IOException { of().write(b); }

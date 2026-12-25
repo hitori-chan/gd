@@ -88,7 +88,9 @@ public final class Rerouted {
         Rerouted r = new Rerouted(p, range, restores, m);
         Set<Function> of = new LinkedHashSet<>();
         p.getFunctionManager().getFunctionsOverlapping(range).forEachRemaining(of::add);
-        for (Address a : p.getListing().getUndefinedRanges(range, true, m).getAddresses(true)) {
+        AddressSet all = new AddressSet(range);
+        if (Rewritten.unread(p, range.getMinAddress()) instanceof AddressRange had) all.add(had);
+        for (Address a : p.getListing().getUndefinedRanges(all, true, m).getAddresses(true)) {
             m.checkCancelled();
             for (Address from : leading(p, a)) if (p.getFunctionManager().getFunctionContaining(from) instanceof Function f) of.add(f);
         }
@@ -107,14 +109,24 @@ public final class Rerouted {
             AddressSet open = open(p, f, m);
             Integer left = kept(p, UNSURE, f.getEntryPoint());
             // not where that patch is gone, or a call before it ends `f` now
-            if (left != null && !written(open)) left = null;
+            if (left != null && !written(p, open)) left = null;
             out.add(new Was(f, code(p, f, m), open, left == null ? n.leaves(f, m) : left == 1));
         }
         return out;
     }
 
+    /** `f` comes to what a patch made no instruction. */
+    static boolean unsure(Program p, Function f, TaskMonitor m) throws CancelledException {
+        return written(p, open(p, f, m));
+    }
+
+    /** `f` is what it was, without what is no code any more. */
+    static void keep(Program p, Function f, TaskMonitor m) throws CancelledException {
+        set(f, f.getBody().subtract(p.getListing().getUndefinedRanges(f.getBody(), true, m)));
+    }
+
     /** An instruction was written over at one of `starts`. */
-    private boolean written(AddressSetView starts) {
+    private static boolean written(Program p, AddressSetView starts) {
         for (Address a : starts.getAddresses(true)) if (Rewritten.before(p, a) != null) return true;
         return false;
     }

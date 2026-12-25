@@ -29,6 +29,7 @@ fn ports() {
             read_again,
             kept_behind,
             patched_ways,
+            patched_slots,
             unwound_cold,
             unwound_pads,
             threaded,
@@ -1462,6 +1463,63 @@ fn tails() {
         "{all:?}"
     );
     assert!(all.contains(&"00020260".to_string()), "`ends`: {all:?}");
+}
+
+/// MIPS: the same with patches in delay slots, one a branch, which none can
+/// have there, and before a switch, where they are no instruction: what is
+/// behind stays then, as nobody can say where that goes (slots.c).
+fn patched_slots() {
+    gd_ok(&["open", "slots_mips.o"]);
+    let run = |line: &str| on("slots_mips", &line.split(' ').collect::<Vec<_>>());
+    let all = || {
+        run("dis pick")
+            + &run("dec pick")
+            + &run("fn ls --fields address,size,name,noret")
+            + &run("java return p.getListing().getNumInstructions();")
+            + &run("export")
+    };
+    let were = all();
+    assert!(were.contains("case 5"), "{were}");
+    for order in [
+        &[
+            "fn noret jump",
+            "patch nop 0x100e4",
+            "patch bytes 0x10100 6cbc3605",
+            "fn noret jump --off",
+            "patch rm 0x100e4",
+            "patch rm 0x10100",
+        ][..],
+        &[
+            "patch bytes 0x1012c 519a867f",
+            "fn noret twice",
+            "patch rm 0x1012c",
+            "fn noret twice --off",
+        ],
+        &[
+            "fn noret twice",
+            "patch bytes 0x1012c 519a867f",
+            "fn noret twice --off",
+            "patch rm 0x1012c",
+        ],
+    ] {
+        for line in order {
+            run(line);
+        }
+        assert_eq!(all(), were, "{order:?}");
+    }
+    run("fn noret jump");
+    let cut = all();
+    run("fn noret jump --off");
+    run("patch bytes 0x100ac fd53d671");
+    run("patch nop 0x10148");
+    run("fn noret jump");
+    let size = json_obj("fn get", &run("fn get pick"))["size"].clone();
+    assert_eq!(size, 160, "but what is behind the call");
+    run("patch rm 0x100ac");
+    run("patch rm 0x10148");
+    assert_eq!(all(), cut);
+    run("fn noret jump --off");
+    assert_eq!(all(), were);
 }
 
 /// MIPS: the first page of a library is where its GOT says, and a call has

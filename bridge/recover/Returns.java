@@ -130,6 +130,11 @@ public final class Returns {
 
     /** `body` clears code, and with it what is there. */
     private void clearing(TaskMonitor m, Clears body) throws CancelledException {
+        clearing(m, body, new AddressSet());
+    }
+
+    /** `tried`: what was cleared so before, and Ghidra may read again. */
+    private void clearing(TaskMonitor m, Clears body, AddressSet tried) throws CancelledException {
         Kept kept = new Kept(p, m);
         AddressSet written = Rewritten.code(p, m), read = Rewritten.read(p), gone = starts(m);
         body.run();
@@ -142,8 +147,9 @@ public final class Returns {
         for (Address a : removed.getAddresses(true)) Prog.remove(p, a);
         gone.delete(starts(m));
         Rewritten.Mark.GONE.add(p, gone);
-        AddressSetView left = n.left(behind, new AddressSet(), m);
-        if (!left.isEmpty()) clear(left, m);
+        AddressSetView left = n.left(behind, new AddressSet(), m).subtract(tried);
+        tried.add(left);
+        if (!left.isEmpty()) clearing(m, () -> n.clear(left, m), tried);
     }
 
     /** Code elsewhere goes to `f`. ClearFlowAndRepairCmd makes a function of

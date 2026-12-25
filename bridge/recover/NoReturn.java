@@ -226,7 +226,9 @@ public final class NoReturn {
         for (Function f : callers) {
             m.checkCancelled();
             if (f.isDeleted()) continue;
-            CreateFunctionCmd.fixupFunctionBody(p, f, m);
+            // where a patch is no code nobody can say what is behind
+            if (Rerouted.unsure(p, f, m)) Rerouted.keep(p, f, m);
+            else CreateFunctionCmd.fixupFunctionBody(p, f, m);
             lost.delete(f.getBody());
         }
         AddressSetView left = left(lost, stays, m);

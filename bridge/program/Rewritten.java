@@ -2,6 +2,7 @@ package bridge.program;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
@@ -317,8 +318,10 @@ public final class Rewritten {
             if (in != null) out.add(in.getMinAddress(), tail(in));
             if (had != null) out.add(left(had));
             Address start = in != null ? in.getMinAddress() : a;
-            Instruction slotted = branch(had != null && had.getMinAddress().compareTo(start) < 0 ? had.getMinAddress() : start);
+            if (had != null && had.getMinAddress().compareTo(start) < 0) start = had.getMinAddress();
+            Instruction slotted = branch(start);
             if (slotted != null) out.add(slotted.getMinAddress(), slotted.getMaxAddress());
+            else if (unread(p, start) instanceof AddressRange before) out.add(left(before));
         }
         for (Instruction in : l.getInstructions(range, true)) {
             m.checkCancelled();
@@ -448,6 +451,23 @@ public final class Rewritten {
             if (!b.isInDelaySlot()) return null;
         }
         return null;
+    }
+
+    /** The branch that was before `a`, its delay slot, and is no code since
+     *  that has what can't be in one; null for none. */
+    public static AddressRange unread(Program p, Address a) {
+        AddressRange had = a.previous() == null || p.getListing().getInstructionContaining(a.previous()) != null ? null : before(p, a.previous());
+        if (had == null) return null;
+        JsonObject o = JsonParser.parseString(p.getUsrPropertyManager().getStringPropertyMap(WAS).getString(had.getMinAddress())).getAsJsonObject();
+        if (o.has("none")) return null;
+        try {
+            byte[] own = Bytes.fromHex(o.get("bytes").getAsString()), all = Arrays.copyOf(own, own.length * 2);
+            for (int i = own.length; i < all.length; i++) all[i] = Patches.original(p, a.add(i - own.length)); // it is read with its slot
+            Instruction in = new PseudoDisassembler(p).disassemble(had.getMinAddress(), all);
+            return in != null && in.getDelaySlotDepth() > 0 ? had : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** The end of `in`, or of its delay slots. */

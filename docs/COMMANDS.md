@@ -76,7 +76,7 @@ module that comes compressed (`.ko.zst`, `.ko.xz`) is to be unpacked first.
 ```console
 $ gd open dm-mod.ko --btf /sys/kernel/btf/vmlinux
 [gd] dm-mod = dm-mod.ko in .gd.toml
-imported dm-mod: x86:LE:64:default, 354 functions; recovery: 431 pointers, 1 never return, 24 relocations applied, 62 flows by Linux's tables, 5266 types by BTF, 583 prototypes by BTF, 434 strings
+imported dm-mod: x86:LE:64:default, 354 functions; recovery: 431 pointers, 1 never return, 24 relocations applied, 62 flows by Linux's tables, 5266 types by BTF, 583 prototypes by BTF
 ```
 
 **A fat Mach-O** (a universal binary) holds a slice per architecture.
@@ -158,7 +158,7 @@ references (slower).
 | `recovered` | what the recovery passes found, by count (`strings_added`: those Ghidra's search leaves out), and in a Go program the functions gd named by Go's table of them where Ghidra has no reader for it (`go_functions`), the parameters (`go_prototypes`) and field tags (`go_tags`) it set, in a Rust one its literals (`rust_literals`) |
 
 ```console
-$ gd info --fields program,imagebase,memory_bytes,functions,language,global_symbols,imports,exports,strings,blocks
+$ gd info --fields program,imagebase,memory_bytes,functions,language,global_symbols,imports,strings,blocks
 program         kext
 imagebase       fffffe0007108c20
 memory_bytes    1486143
@@ -166,7 +166,6 @@ functions       2713
 language        AARCH64:LE:64:AppleSilicon
 global_symbols  5200
 imports         929
-exports         5176
 strings         6715
 blocks          19
 ```

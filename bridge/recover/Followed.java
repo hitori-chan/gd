@@ -4,6 +4,7 @@ import java.util.Iterator;
 import java.util.List;
 
 import bridge.code.Declared;
+import bridge.program.Prog;
 
 import ghidra.app.cmd.function.NewFunctionStackAnalysisCmd;
 import ghidra.app.plugin.core.analysis.ConstantPropagationAnalyzer;
@@ -38,11 +39,20 @@ public final class Followed {
      *  analyzer that is off for the program stays so. */
     public static void follow(Program p, AddressSetView code, TaskMonitor m) throws CancelledException {
         if (code.isEmpty()) return;
+        try {
+            followed(p, code, m);
+        } finally {
+            Prog.plainAddresses(p);
+        }
+    }
+
+    private static void followed(Program p, AddressSetView code, TaskMonitor m) throws CancelledException {
         tails(p, code, m);
         for (Class<? extends AbstractAnalyzer> c : List.of(DecompilerSwitchAnalyzer.class, ConstantPropagationAnalyzer.class)) {
             AbstractAnalyzer a = of(p, c);
             if (on(p, a)) a.added(p, code, m, new MessageLog());
         }
+        tails(p, code, m); // by the addresses found
         if (!on(p, of(p, StackVariableAnalyzer.class))) return;
         // The analyzer itself passes over a function that has variables there.
         AddressSet at = new AddressSet();
@@ -61,6 +71,7 @@ public final class Followed {
             AbstractAnalyzer a = of(p, c);
             if (on(p, a)) a.added(p, made, m, new MessageLog());
         }
+        Prog.plainAddresses(p);
     }
 
     /** The jumps of `code` to other functions are calls at the end of theirs.

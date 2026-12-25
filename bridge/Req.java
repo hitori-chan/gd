@@ -339,6 +339,7 @@ public final class Req {
         T r;
         try {
             r = body.call();
+            Prog.plainAddresses(p);
         } catch (Throwable t) {
             try {
                 p.endTransaction(id, false);

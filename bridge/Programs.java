@@ -8,6 +8,7 @@ import bridge.code.KeptC;
 import bridge.golang.GoConventions;
 import bridge.program.Conventions;
 import bridge.program.Encoding;
+import bridge.program.Prog;
 
 import ghidra.app.decompiler.DecompInterface;
 import ghidra.app.decompiler.DecompileOptions;
@@ -20,8 +21,6 @@ import ghidra.framework.model.DomainObject;
 import ghidra.framework.model.Project;
 import ghidra.program.database.ProgramContentHandler;
 import ghidra.program.database.data.DataTypeManagerDB;
-import ghidra.program.model.address.AddressSpace;
-import ghidra.program.model.address.GenericAddressSpace;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Program;
 import ghidra.util.task.TaskMonitor;
@@ -155,7 +154,7 @@ public final class Programs {
 
     private Open open(DomainFile df) {
         Open o = opened(df);
-        if (!gui) plainAddresses(o.p);
+        Prog.plainAddresses(o.p);
         conventions(o.p);
         return o;
     }
@@ -167,17 +166,6 @@ public final class Programs {
      *  request's threads ask. */
     private static void conventions(Program p) {
         if (p.getDataTypeManager() instanceof DataTypeManagerDB d) d.getCallingConventionName(Byte.MAX_VALUE);
-    }
-
-    /** An address without its space's name is in the default one, where a
-     *  language has several (RISC-V's `ram` beside `csreg`) as where it has
-     *  one. Ghidra keeps this per language and turns it on again with each
-     *  program it loads: so for every request. A GUI's display isn't gd's to
-     *  change. */
-    private static void plainAddresses(Program p) {
-        for (AddressSpace s : new AddressSpace[] {p.getAddressFactory().getDefaultAddressSpace(), p.getLanguage().getDefaultSpace()}) {
-            if (s instanceof GenericAddressSpace named) named.setShowSpaceName(false);
-        }
     }
 
     private Open opened(DomainFile df) {

@@ -396,6 +396,15 @@ fn stubs() {
     // One of several address spaces, the default one, goes without saying.
     let r = rows(&on("rv64", &["fn", "ls", "-f", "name = pick"]));
     assert_eq!(r[0]["address"], "00101664", "{r:?}");
+    // Nor when Ghidra followed constants meanwhile, for the code behind.
+    on("rv64", &["sym", "rm", "nine"]);
+    on("rv64", &["fn", "noret", "0x1016a0"]);
+    let said = json_obj(
+        "fn noret",
+        &on("rv64", &["fn", "noret", "0x1016a0", "--off"]),
+    );
+    assert_eq!(said["function"], "FUN_001016a0", "{said}");
+    on("rv64", &["undo", "-n", "3"]);
 }
 
 /// Code nothing refers to: a function where all around it says so. What

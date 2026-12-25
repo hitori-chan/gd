@@ -6,6 +6,7 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.address.AddressSpace;
+import ghidra.program.model.address.GenericAddressSpace;
 import ghidra.program.model.data.Category;
 import ghidra.program.model.listing.Data;
 import ghidra.program.model.listing.Function;
@@ -14,6 +15,7 @@ import ghidra.program.model.mem.MemoryBlock;
 import ghidra.program.model.symbol.Reference;
 import ghidra.program.model.symbol.ReferenceManager;
 import ghidra.program.model.symbol.SourceType;
+import ghidra.util.SystemUtilities;
 import ghidra.util.task.TaskMonitor;
 
 /** Helpers over a program's memory, functions and data. */
@@ -31,6 +33,19 @@ public final class Prog {
             return c.test();
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    /** An address without its space's name is in the default one, where a
+     *  language has several (RISC-V's `ram` beside `csreg`) as where it has
+     *  one. Ghidra keeps this per language and turns it on again with each
+     *  program it loads and each time it follows constants: so for every
+     *  request, and after what may do that, as a name without one of its own
+     *  is made of its address. A GUI's display isn't gd's to change. */
+    public static void plainAddresses(Program p) {
+        if (!SystemUtilities.isInHeadlessMode()) return;
+        for (AddressSpace s : new AddressSpace[] {p.getAddressFactory().getDefaultAddressSpace(), p.getLanguage().getDefaultSpace()}) {
+            if (s instanceof GenericAddressSpace named) named.setShowSpaceName(false);
         }
     }
 

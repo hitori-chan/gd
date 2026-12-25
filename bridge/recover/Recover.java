@@ -4,6 +4,8 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.NavigableSet;
 
+import bridge.program.Prog;
+
 import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.Program;
 import ghidra.util.exception.CancelledException;
@@ -96,6 +98,7 @@ public final class Recover {
     }
 
     private void add(String k, int n) {
+        Prog.plainAddresses(p);
         if (n > 0) counts.merge(k, n, Integer::sum);
     }
 }

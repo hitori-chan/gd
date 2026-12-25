@@ -84,11 +84,11 @@ Xwayland in it) runs it away from your session.
 
 ### retruth
 
-A suite gd shares with [rda](https://github.com/hitori-chan/rda), its
-sister tool for IDA Pro: small C, C++ and Rust programs for several
-processors, and questions about them whose answers come from the compiler,
-not from either tool. It isn't published yet: its maintainer runs it before
-a release.
+[A suite](https://github.com/hitori-chan/retruth) gd shares with
+[rda](https://github.com/hitori-chan/rda), its sister tool for IDA Pro:
+small C, C++ and Rust programs for several processors, and questions about
+them whose answers come from the compiler, not from either tool. Its
+README has how to run it; do so before a release.
 
 ### QA on real binaries
 

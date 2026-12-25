@@ -287,11 +287,11 @@ of an import, gd's in 5 s. That import takes 333 s.
 Two checks whose answers come from the compiler and the linker, never from
 a disassembler (2026-12-23):
 
-- `retruth`, a suite gd shares with rda and not published yet, builds
-  small programs for twelve targets and asks about each: its functions and
-  their sizes, which never return, who calls whom, a call's arguments,
-  constants, a switch's cases, members read and written, classes and
-  vtables. [Below](#ghidra-alone-and-gd) is what gd answers.
+- [retruth](https://github.com/hitori-chan/retruth), a suite gd shares
+  with rda, builds small programs for twelve targets and asks about each:
+  its functions and their sizes, which never return, who calls whom, a
+  call's arguments, constants, a switch's cases, members read and written,
+  classes and vtables. [Below](#ghidra-alone-and-gd) is what gd answers.
 - Real programs, stripped, against the symbols of their debug files: a
   function is right when gd has one at its start.
 

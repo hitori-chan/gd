@@ -112,6 +112,12 @@ question](docs/GUIDE.md#which-command).
 [Contributing](CONTRIBUTING.md) has the setup, the tests and the
 conventions, and the [Plan](docs/PLAN.md) what comes next.
 
+## Also try
+
+**[rda](https://github.com/hitori-chan/rda)** does for IDA what gd does for
+Ghidra, with much the same commands and output. Where the two answers
+differ is where to look closer.
+
 ## License
 
 gd is free software under the [GNU General Public License](LICENSE),

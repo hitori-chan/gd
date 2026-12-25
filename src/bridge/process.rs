@@ -9,7 +9,7 @@ use std::io;
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus};
 use std::ptr;
 use std::time::Duration;
@@ -145,6 +145,14 @@ impl Bridge {
         let main = args.iter().position(|a| a == MAIN_CLASS.as_bytes());
         main.and_then(|at| args.get(at + 1))
             .is_some_and(|d| Path::new(OsStr::from_bytes(d)).file_name() == dir.file_name())
+    }
+
+    /// The project it serves.
+    #[must_use]
+    pub fn project(&self) -> Option<PathBuf> {
+        let args = self.0.arguments();
+        let main = args.iter().position(|a| a == MAIN_CLASS.as_bytes())?;
+        args.get(main + 2).map(|p| OsStr::from_bytes(p).into())
     }
 
     #[must_use]

@@ -95,7 +95,8 @@ pub fn ls(app: &App, all: bool, full: &Commands) -> Result<String> {
             .as_deref()
             .map(bridge::project_programs)
             .unwrap_or_default();
-        let open = project.as_deref().map(open_programs).unwrap_or_default();
+        let open = project.as_deref().map(|p| open_programs(app, p));
+        let open = open.unwrap_or_default();
         let mut seen = std::collections::HashSet::new();
         for (alias, entry) in &app.ws.dbs {
             let path = format!("/{alias}");
@@ -133,15 +134,36 @@ pub(super) fn projects(app: &App) -> Vec<PathBuf> {
     bridge::projects_in(&app.projects_dir)
 }
 
+/// The endpoint of the project's bridge, when its process is there.
+fn running(project: &Path) -> Option<bridge::EndpointFile> {
+    bridge::live_endpoint(&bridge::state_dir(project).ok()?)
+}
+
+/// Why a bridge has no status: what it says, or that it says nothing.
+fn silent(e: &Error) -> String {
+    match e {
+        Error::Wire(w) if w.from_bridge => format!("says {}", w.msg),
+        _ => "does not answer".into(),
+    }
+}
+
 /// The programs a project's running bridge holds open (none when it is
 /// down; never starts one).
-fn open_programs(project: &Path) -> Vec<String> {
-    let bridge::Probe::Live(live) = bridge::probe(project) else {
+fn open_programs(app: &App, project: &Path) -> Vec<String> {
+    let Some(ef) = running(project) else {
         return Vec::new();
     };
-    let mut c = live.client;
-    let Ok(st) = c.call("status", Json::Null) else {
-        return Vec::new();
+    let st = match bridge::status(&ef) {
+        Ok(st) => st,
+        Err(e) => {
+            let what = format!(
+                "bridge pid {} {}: no telling what is open",
+                ef.pid,
+                silent(&e)
+            );
+            crate::cmds::note(app, &what);
+            return Vec::new();
+        }
     };
     let mut out: Vec<String> = st
         .get("cached_programs")
@@ -165,13 +187,20 @@ fn open_programs(project: &Path) -> Vec<String> {
 pub fn status(app: &App, full: &Commands) -> Result<String> {
     let mut rows = Vec::new();
     for ef in bridge::endpoints() {
-        let Ok(mut c) =
-            crate::client::BridgeClient::connect(&ef, std::time::Duration::from_secs(2))
-        else {
-            continue;
-        };
-        let Ok(st) = c.call("status", Json::Null) else {
-            continue;
+        let st = match bridge::status(&ef) {
+            Ok(st) => st,
+            Err(e) => {
+                let mut r = json!({
+                    "project": bridge::project_of(&ef).map(|p| project_name(&p)),
+                    "pid": ef.pid,
+                    "doing": silent(&e),
+                });
+                if ef.gui {
+                    r["gui"] = json!(true);
+                }
+                rows.push(r);
+                continue;
+            }
         };
         let text = |k: &str| st.get(k).and_then(Json::as_str).map(str::to_string);
         let mut r = json!({
@@ -355,7 +384,7 @@ pub fn proj(app: &App, cmd: &ProjCmd, full: &Commands) -> Result<String> {
                         "name": project_name(p),
                         "programs": bridge::project_programs(p).len(),
                     });
-                    if matches!(bridge::probe(p), bridge::Probe::Live(_)) {
+                    if running(p).is_some() {
                         r["running"] = json!(true);
                     }
                     r["path"] = json!(tilde(p));

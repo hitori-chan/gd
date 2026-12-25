@@ -117,6 +117,8 @@ fn another_projects_bridge_is_not_this_ones() {
     let of = |dir: &str| Bridge::of(Path::new(dir), p.0.id()).unwrap().is_some();
     assert!(of("/state/bridge/0a1b") && of("/link/bridge/0a1b"));
     assert!(!of("/state/bridge/0a1c") && !of("/p/agx") && !of("/"));
+    let project = Bridge::open(p.0.id()).unwrap().unwrap().project();
+    assert_eq!(project, Some("/p/agx".into()));
 }
 
 #[test]

@@ -202,6 +202,20 @@ pub fn endpoints() -> Vec<EndpointFile> {
         .collect()
 }
 
+/// What a bridge says of itself, or an error as soon as for a `ping`: no job
+/// is in the way of this either.
+pub fn status(ef: &EndpointFile) -> crate::Result<serde_json::Value> {
+    let mut client = BridgeClient::connect(ef, PING)?;
+    client.set_timeout(Some(PING));
+    client.call("status", serde_json::Value::Null)
+}
+
+/// The project of a bridge that doesn't say. None for a GUI's.
+#[must_use]
+pub fn project_of(ef: &EndpointFile) -> Option<PathBuf> {
+    Bridge::open(ef.pid).ok()??.project()
+}
+
 /// The projects in a folder, by name.
 #[must_use]
 pub fn projects_in(folder: &Path) -> Vec<PathBuf> {

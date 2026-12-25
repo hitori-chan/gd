@@ -312,6 +312,7 @@ fn hung(p: &Place, project: &str, on_term: &str) -> Child {
     sh.args(["-c", &format!("trap '{on_term}' TERM; echo; read x")])
         .arg("bridge.Main")
         .arg(p.state(project))
+        .arg(p.at("projects").join(project))
         .current_dir(p.state(project))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped());
@@ -537,4 +538,37 @@ fn a_project_is_deleted_or_an_error() {
     // it is still one
     assert_eq!(rm().out, "deleted project agx\n");
     assert_eq!(std::fs::read_dir(p.at("projects")).unwrap().count(), 0);
+}
+
+#[test]
+fn a_bridge_that_hangs_is_listed() {
+    let p = Place::new();
+    p.bridge("agx", &["kext"], |_| Say::Never);
+    std::fs::create_dir_all(p.state("old")).unwrap();
+    let mut old = hung(&p, "old", "");
+    let started = std::time::Instant::now();
+    let r = p.gd(&["status", "-o", "jsonl"]);
+    let _ = old.kill();
+    let _ = old.wait();
+    let mut rows: Vec<Json> = r
+        .out
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    rows.sort_by_key(|r| r["project"].is_null());
+    let silent = "does not answer";
+    assert_eq!(
+        rows,
+        [
+            json!({"project": "old", "pid": old.id(), "doing": silent}),
+            json!({"project": null, "pid": std::process::id(), "doing": silent, "gui": true}),
+        ],
+        "{r:?}"
+    );
+    let r = p.gd(&["ls", "-o", "ids", "--fields", "name"]);
+    assert!(
+        r.out == "kext\n" && r.err.contains("does not answer: no telling what is open"),
+        "{r:?}"
+    );
+    assert!(started.elapsed() < Duration::from_secs(60));
 }

@@ -50,7 +50,7 @@ public final class Annotations {
     private final DataTypeManager dtm;
     private final Listing listing;
     private final LongPredicate byHand;
-    private final AddressSet base;
+    private final AddressSet base, never;
     private final JsonArray rows = new JsonArray();
     /** Set by hand. */
     private final Set<DataType> types = new HashSet<>();
@@ -62,6 +62,7 @@ public final class Annotations {
         listing = p.getListing();
         byHand = Baseline.byHand(p);
         base = Baseline.analyzed(p);
+        never = Baseline.typedNever(p);
     }
 
     private JsonObject all() throws Exception {
@@ -155,9 +156,14 @@ public final class Annotations {
         for (Function f : Baseline.functions(p)) {
             r.checkCancelled();
             if (f.getSignatureSource() == SourceType.USER_DEFINED && !Baseline.own(f)) {
-                say(List.of("type", "apply"), List.of(target(f), TypeC.prototype(f)));
+                say(List.of("type", "apply"), List.of(target(f), (typed(f) ? "__noreturn " : "") + TypeC.prototype(f)));
             }
         }
+    }
+
+    /** `f`'s prototype says that it never returns, which is why it doesn't. */
+    private boolean typed(Function f) {
+        return never.contains(f.getEntryPoint()) && f.getSignatureSource() == SourceType.USER_DEFINED && !Baseline.own(f);
     }
 
     /** Whether calls come back, where someone knows better. */
@@ -166,7 +172,7 @@ public final class Annotations {
         for (Function f : Baseline.functions(p)) {
             r.checkCancelled();
             boolean was = found.contains(f.getEntryPoint());
-            if (f.hasNoReturn() == was) continue;
+            if (f.hasNoReturn() == was || typed(f)) continue;
             String of = target(f);
             if (!was) say(List.of("fn", "noret"), List.of(of));
             else if (of.startsWith("-")) say(List.of("fn", "noret", "--off"), List.of(of));

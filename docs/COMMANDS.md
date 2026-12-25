@@ -449,6 +449,11 @@ note never returns; with it: notes, FUN_180001200
 `--off` says in a note which calls end their function still, as another one
 starts behind.
 
+A prototype with `__noreturn` ([`type apply`](#gd-type)) says the same, and
+a later one without takes that back: the callers go on. What the analysis
+found, or `fn noret` said, stays then, as a note says: `__noreturn` is
+easily forgotten.
+
 #### Memory accesses
 
 `fn mem` rows, one per load or store the decompiler emits, plus direct

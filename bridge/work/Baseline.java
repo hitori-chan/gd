@@ -33,7 +33,7 @@ public final class Baseline {
 
     private static final String LIST = "gd", RUNS = "Analysis runs", RECOVERED = "Recovered", FUNCTIONS = "gd functions", APPLIED = "gd applied",
         PROTOTYPES = "gd prototypes", NAMES = "gd names", REPLACED = "gd replaced names", ENDS = "gd function ends", COMMENTS = "gd variable comments",
-        NEVER = "gd never return", SAID = "gd said never return";
+        NEVER = "gd never return", SAID = "gd said never return", TYPED = "gd prototypes never return";
     /** Between the comments of one function's variables. */
     private static final String NEXT = "\u0001";
 
@@ -290,6 +290,31 @@ public final class Baseline {
         AddressSetPropertyMap map = map(p, SAID, true);
         if (never && !saidReturn(p).contains(f.getEntryPoint())) map.add(at);
         else map.remove(at);
+    }
+
+    /** Those that only a prototype says never return: one without it takes
+     *  that back. */
+    public static AddressSet typedNever(Program p) {
+        AddressSetPropertyMap m = map(p, TYPED, false);
+        return m == null ? new AddressSet() : m.getAddressSet().intersect(saidNever(p));
+    }
+
+    /** A prototype is about to say that `f` never returns, which nobody said
+     *  yet; or not only a prototype does, or none any more (in the write's
+     *  transaction). */
+    public static void typed(Program p, Function f, boolean never) {
+        AddressSet at = new AddressSet(f.getEntryPoint());
+        if (!recorded(p) || never && saidNever(p).contains(f.getEntryPoint())) return;
+        AddressSetPropertyMap map = map(p, TYPED, true);
+        if (never) map.add(at);
+        else map.remove(at);
+    }
+
+    /** Nobody says any more that `f` never returns; whether the analysis
+     *  found so, or it follows of another (in the write's transaction). */
+    public static boolean unsay(Program p, Function f) {
+        map(p, SAID, true).remove(new AddressSet(f.getEntryPoint()));
+        return foundNever(p).contains(f.getEntryPoint());
     }
 
     /** Functions that analysis left and someone removed. */

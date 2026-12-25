@@ -910,6 +910,50 @@ fn never_returns() {
         dll(&["undo"]);
         assert_eq!(functions(), found, "{says}, undone");
     }
+
+    // A prototype without it takes back what one with it said, and no more:
+    // it is easily forgotten.
+    let typed = |f: &str, c: &str| {
+        let out = gd(&["-d", "win_x86_64.dll", "type", "apply", f, c]);
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{c}: {err}");
+        err
+    };
+    typed("note", "void __noreturn note(int a)");
+    let (then, work) = (functions(), dll(&["export"]));
+    assert_eq!(
+        work.lines().skip(1).collect::<Vec<_>>(),
+        ["type apply note '__noreturn void __fastcall note(int a)'"]
+    );
+    let says = typed("note", "void note(int a)");
+    assert!(
+        says.contains("note, notes, FUN_180001200 return now"),
+        "{says}"
+    );
+    assert_eq!(functions(), found);
+    let file = ws().join("typed.gd");
+    std::fs::write(&file, &work).unwrap();
+    dll(&["batch", file.to_str().unwrap()]);
+    assert_eq!((functions(), dll(&["export"])), (then, work));
+    dll(&["fn", "noret", "note"]);
+    let says = typed("note", "void note(int a)");
+    assert!(
+        says.contains("note never returns still") && says.contains("fn noret --off"),
+        "someone said so by itself: {says}"
+    );
+    dll(&["undo", "-n", "5"]);
+    assert_eq!(
+        (functions(), dll(&["export"])),
+        (found.clone(), none.clone())
+    );
+    let says = typed("die", "void die(void)");
+    assert!(says.contains("die never returns still"), "{says}");
+    typed("die", "void __noreturn die(void)");
+    let says = typed("die", "void die(void)");
+    assert!(says.contains("die never returns still"), "{says}");
+    assert_eq!(functions(), found);
+    dll(&["undo", "-n", "3"]);
+
     let said = json_obj("fn noret", &dll(&["fn", "noret", "note"]));
     assert!(
         said["noret"] == true && said["also"][0] == "notes" && said["also"][1] == "FUN_180001200",

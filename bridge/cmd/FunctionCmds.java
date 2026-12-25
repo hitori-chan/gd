@@ -198,8 +198,12 @@ public final class FunctionCmds {
         boolean never = !r.bool("off", false);
         List<Function> also = new ArrayList<>();
         // one that is so already, as it calls another, is then so by itself
-        if (f.hasNoReturn() != never || never && !Baseline.saidNever(r.p).contains(of.getEntryPoint())) {
-            r.tx(Names.qn(f) + (never ? " never returns" : " returns"), () -> also.addAll(returns(r, f, never)));
+        boolean typed = Baseline.typedNever(r.p).contains(of.getEntryPoint());
+        if (f.hasNoReturn() != never || never && (typed || !Baseline.saidNever(r.p).contains(of.getEntryPoint()))) {
+            r.tx(Names.qn(f) + (never ? " never returns" : " returns"), () -> {
+                Baseline.typed(r.p, of, false);
+                also.addAll(returns(r, f, never));
+            });
         }
         JsonArray names = new JsonArray();
         for (Function g : also) names.add(Names.qn(g));
@@ -220,6 +224,21 @@ public final class FunctionCmds {
                 + ", as another starts behind: " + Req.few(cut.stream().map(a -> Names.locOf(r.p, a)).toList()));
         }
         return also.functions();
+    }
+
+    /** `f` has a prototype that doesn't say it never returns, which is
+     *  easily forgotten: that takes back what only another one said. */
+    private static void typed(Req r, Function f) throws Exception {
+        Function of = Prog.thunkBase(f);
+        boolean typed = Baseline.typedNever(r.p).contains(of.getEntryPoint());
+        Baseline.typed(r.p, of, false);
+        if (typed && !Baseline.unsay(r.p, of)) {
+            List<String> now = new ArrayList<>(List.of(Names.qn(f)));
+            for (Function g : returns(r, f, false)) now.add(Names.qn(g));
+            r.notes.add(Req.few(now) + (now.size() == 1 ? " returns now" : " return now") + ": the prototype has no __noreturn");
+        } else if (f.hasNoReturn()) {
+            r.notes.add(Names.qn(f) + " never returns still, which a prototype without __noreturn doesn't change: `gd fn noret --off` does");
+        }
     }
 
     /** How C, compilers and other tools write that in a prototype. */
@@ -294,7 +313,12 @@ public final class FunctionCmds {
                 }
             });
             if (!chosen) Variadics.set(f);
-            if (never) returns(r, f, true);
+            if (never) {
+                Baseline.typed(p, Prog.thunkBase(f), true);
+                returns(r, f, true);
+            } else {
+                typed(r, f);
+            }
         });
         JsonObject d = Json.obj("signature_set", true, "function", Names.qn(f));
         try { d.addProperty("signature", f.getPrototypeString(false, false)); } catch (Exception ignored) {}

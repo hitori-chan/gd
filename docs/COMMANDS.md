@@ -846,7 +846,7 @@ text: `sym ls fmt_`.
 
 | Command | Does |
 |---|---|
-| `gd type ls [PATTERN] [--all]` | the program's structures, unions, enums, typedefs and function types (`--all`: built-ins, arrays, pointers, the loader's) |
+| `gd type ls [PATTERN] [--all]` | the program's structures, unions, enums, typedefs and function types (`--all`: built-ins, arrays, pointers, the loader's and the unwind tables') |
 | `gd type get TYPE…` | types as C, a member's comment after its offset (`-o json`: `name`, `kind`, `size`, members or values, and `c`) |
 | `gd type create [C] [-F FILE]` | types from C declarations (stdin with `-`, or none; `-F`, `--file`: a file's), replacing those of the same name; `struct S;` makes an empty structure |
 | `gd type rm TYPE…` | delete types |

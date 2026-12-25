@@ -258,7 +258,12 @@ fn mutations() {
         out.contains("\"e2e_s\"") && !out.contains("uint[8]"),
         "type ls:\n{out}"
     );
-    assert!(gd_ok(&["type", "ls", "--all", "--limit", "0"]).contains("uint[8]"));
+    let all = gd_ok(&["type", "ls", "--all", "--limit", "0"]);
+    assert!(all.contains("uint[8]") && all.contains("eh_frame_hdr"));
+    assert!(
+        !out.contains("eh_frame_hdr"),
+        "of Ghidra's own analysis: {out}"
+    );
 
     // Patch the marker's first byte ('g' → 'q'), save, close: it stays.
     let (addr, _) = marker();

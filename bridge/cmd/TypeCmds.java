@@ -37,9 +37,13 @@ public final class TypeCmds {
         r.prog("type_delete", "Delete a type", TypeCmds::delete);
     }
 
-    /** The program's types; arrays, pointers, built-ins, the ELF
-     *  loader's (/ELF) and the vtables' function types (/vtbl) only with
-     *  `all`. */
+    /** What Ghidra's analysis of the unwind tables makes, beside the
+     *  program's own. */
+    private static final Set<String> UNWIND = Set.of("eh_frame_hdr", "fde_table_entry");
+
+    /** The program's types; arrays, pointers, built-ins, the ELF loader's
+     *  (/ELF), the unwind tables' and the vtables' function types (/vtbl)
+     *  only with `all`. */
     private static JsonObject list(Req r) throws Exception {
         Page pg = r.page(1000);
         boolean all = r.bool("all", false);
@@ -51,7 +55,7 @@ public final class TypeCmds {
             for (DataType dt : c.getDataTypes()) {
                 r.checkCancelled();
                 if (dt.getLength() < 0 || !pg.matches(dt.getName())) continue;
-                if (!all && java.util.Set.of("pointer", "array", "builtin").contains(kind(dt))) continue;
+                if (!all && (Set.of("pointer", "array", "builtin").contains(kind(dt)) || cat.equals("/") && UNWIND.contains(dt.getName()))) continue;
                 if (!pg.add(() -> Json.obj("name", dt.getName(), "kind", kind(dt), "size", size(dt),
                     "category", cat.equals("/") ? null : cat))) break outer;
             }

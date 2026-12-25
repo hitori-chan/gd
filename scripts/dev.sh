@@ -61,25 +61,27 @@ release() {
 }
 
 # The binary links no library of the system's. The archive has the licences
-# of the crates in it.
+# of what is in it: the crates, Rust's own library and musl (rust.html).
 dist() {
     triple=x86_64-unknown-linux-musl
     built=${CARGO_TARGET_DIR:-target}
     out=$built/dist
+    meta=$(cargo metadata -q --format-version 1 --locked --features setup --filter-platform $triple)
+    crates=$(printf '%s' "$meta" |
+        jq -er '.packages[] | select(.source) | "\(.name)-\(.version) \(.manifest_path)"')
     cargo build -q --release --locked --features setup --target $triple
     rm -rf "$out"
     mkdir -p "$out/gd/licenses"
     cp "$built/$triple/release/gd" LICENSE "$out/gd"
-    cargo metadata -q --format-version 1 --locked --features setup --filter-platform $triple |
-        jq -r '.packages[] | select(.source) | "\(.name)-\(.version) \(.manifest_path)"' |
-        while read -r crate manifest; do
-            to=$(realpath -m "$out/gd/licenses/$crate")
-            mkdir "$to"
-            (cd "${manifest%/*}" && find . -maxdepth 2 -type f -regextype posix-extended \
-                -iregex '.*/(licen[cs]e|unlicense|copying|copyright|notice)[^/]*' \
-                -exec cp --parents -t "$to" {} +)
-            [ -n "$(ls "$to")" ] || cp "$manifest" "$to" # it names its licence only
-        done
+    cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$out/gd/licenses/rust.html"
+    printf '%s\n' "$crates" | while read -r crate manifest; do
+        to=$(realpath "$out/gd/licenses")/$crate
+        mkdir "$to"
+        (cd "${manifest%/*}" && find . -type f -regextype posix-extended \
+            -iregex '.*/(licen[cs]e|unlicense|copying|copyright|notice)[^/]*' \
+            -exec cp --parents -t "$to" {} +)
+        [ -n "$(ls "$to")" ] || cp "$manifest" "$to" # it names its licence only
+    done
     tar -C "$out" --sort=name --owner=0 --group=0 --numeric-owner -czf "$out/gd-$triple.tar.gz" gd
     "$out/gd/gd" --version
     ls -l "$out/gd-$triple.tar.gz"

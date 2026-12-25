@@ -659,9 +659,9 @@ metaclass  fffffe0007c47190
 derived    AGXArmFirmwareChinookCommon
 
 $ gd class slots AGXArmFirmware --limit 3
-fffffe0008e8c83c  slot=0x0  cell=fffffe0007c46738  target=AGXArmFirmware::~AGXArmFirmware
-fffffe0008e8b8f8  slot=0x8  cell=fffffe0007c46740  target=AGXArmFirmware::~AGXArmFirmware
-fffffe0008c03b94  slot=0x10  cell=fffffe0007c46748
+fffffe0007c46738  fffffe0008e8c83c  slot=0x0  target=AGXArmFirmware::~AGXArmFirmware
+fffffe0007c46740  fffffe0008e8b8f8  slot=0x8  target=AGXArmFirmware::~AGXArmFirmware
+fffffe0007c46748  fffffe0008c03b94  slot=0x10
 ```
 
 `class fields` rows, from the C of every method: `offset`, `size` (the
@@ -680,14 +680,14 @@ offset=0x10  size=8  reads=2  methods=2  in=start, stop
 offset=0x18  passed=1  methods=1  in=start
 ```
 
-`class slots` rows: `address` (what the slot holds), `slot`, `cell` (the
-slot's own address), `target` (its function's name). A class with
+`class slots` rows: `address` (the slot's own), `slot` (its offset in the
+vtable), `value` (what it holds), `target` (its function's name). A class with
 several bases has a table for each: the rows of those after its first
 have the table's `base` and `offset`; no `base` where nothing says which
 of two it is, or that it isn't a virtual one's. For a class without a vtable (an
 abstract one), the rows are its part of the nearest `class` deriving
-from it. An Objective-C class's `slot` is a selector, and `type` the
-method's declaration; its categories' methods are among them, its
+from it. An Objective-C class's `slot` is a selector, `address` its method's,
+and `type` the method's declaration; its categories' methods are among them, its
 superclass's aren't.
 
 ```console

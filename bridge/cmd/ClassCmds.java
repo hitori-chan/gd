@@ -75,7 +75,7 @@ public final class ClassCmds {
     }
 
     /** One row per slot of the class's primary vtable: its offset (the
-     *  constant in `(*(code **)(*this + slot))`), the cell, and what it
+     *  constant in `(*(code **)(*this + slot))`), its address, and what it
      *  holds: a function here, an import (a base's method in another
      *  image), or nothing. An Objective-C class's: its selectors
      *  (ClassRows). */
@@ -110,7 +110,7 @@ public final class ClassCmds {
             for (int i = 0; i < vt.entries().size(); i++) {
                 Vtables.Entry e = vt.entries().get(i);
                 String target = e.target() != null ? Names.locOf(p, e.target()) : e.imported();
-                rows.add(Json.obj("slot", Bytes.hex((long) i * w), "cell", e.cell(), "target", target, "address", e.target(),
+                rows.add(Json.obj("address", e.cell(), "slot", Bytes.hex((long) i * w), "value", e.target(), "target", target,
                     "class", holds == c ? null : holds.name(), "base", first ? null : vt.base(), "offset", first ? null : vt.offset()));
             }
         }

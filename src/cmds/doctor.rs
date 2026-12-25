@@ -223,6 +223,8 @@ pub fn doctor(app: &App, clear_stale: bool) -> Result<String> {
         // The report is the point of `doctor`: print it before failing.
         use std::io::Write;
         let _ = std::io::stdout().lock().write_all(text.as_bytes());
+        app.ghidra()?;
+        app.jdk()?;
         Err(Error::DoctorFailed.into())
     } else {
         Ok(text)

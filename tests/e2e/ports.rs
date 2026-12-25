@@ -1024,7 +1024,7 @@ fn tails() {
     // Without symbols: the methods are in a vtable alone, by odd addresses.
     gd_ok(&["open", "tails.exe", "--name", "bare"]);
     let r = rows(&on("bare", &["class", "slots", "Shape"]));
-    let methods: Vec<_> = r.iter().map(|x| x["address"].as_str().unwrap()).collect();
+    let methods: Vec<_> = r.iter().map(|x| x["value"].as_str().unwrap()).collect();
     assert_eq!(methods, ["0002031a", "00020328"]);
     let all = starts("bare");
     assert!(

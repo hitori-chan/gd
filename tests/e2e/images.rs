@@ -171,7 +171,7 @@ fn kext() {
     assert!(
         slots.len() == 2
             && slots[0]["target"] == "Foo::bar"
-            && slots[1]["address"] == "fffffe000700a010"
+            && slots[1]["value"] == "fffffe000700a010"
             && slots[1].get("target").is_none(),
         "the second is the kernel's: {slots:?}"
     );

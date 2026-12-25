@@ -265,8 +265,8 @@ error: no function named 'comput'
 | Code | Meaning |
 |---|---|
 | 0 | success, empty results included |
-| 1 | an error, or a check of `gd doctor` that failed |
+| 1 | an error, or another check of `gd doctor` that failed |
 | 2 | a usage error |
 | 3 | the bridge is unavailable or busy, or its project has no program |
-| 4 | no Ghidra or JDK that gd can use |
+| 4 | no Ghidra or JDK that gd can use (`gd doctor` too) |
 | 130 | stopped with Ctrl-C, SIGTERM or SIGHUP |

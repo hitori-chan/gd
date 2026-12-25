@@ -132,8 +132,16 @@ fn aliases_and_settings() {
         "dropped"
     );
 
-    // rm: the program out of the project, its alias out of the workspace.
-    assert_eq!(msg("rm", &gd_ok(&["rm", "hello2"])), "deleted hello2");
+    // rm: the programs out of the project, their aliases out of the
+    // workspace; all of them or none.
+    gd_ok(&["open", "hello2", "--name", "third", "--no-analyze"]);
+    let named = || rows(&gd_ok(&["ls"])).len();
+    let (_, err) = gd_err(&["rm", "hello2", "third", "nosuch"]);
+    assert!(err.contains("nosuch") && named() == 3, "{err}");
+    assert_eq!(
+        msg("rm", &gd_ok(&["rm", "hello2", "third"])),
+        "deleted hello2, third"
+    );
     let toml = std::fs::read_to_string(ws().join(".gd.toml")).unwrap();
     assert!(!toml.contains("hello2"), ".gd.toml: {toml}");
     assert!(
@@ -191,6 +199,16 @@ fn dot_paths() {
 }
 
 fn fail_fast() {
+    // Without a Ghidra, doctor's report ends in the exit status that says so.
+    let args = ["doctor", "-o", "jsonl"];
+    let out = gd_in(&ws(), &args, &[("GD_INSTALL_DIR", "/nonexistent")]);
+    let checks = rows(&String::from_utf8_lossy(&out.stdout));
+    let ghidra = checks.iter().find(|r| r["check"] == "ghidra");
+    assert!(
+        out.status.code() == Some(4) && ghidra.is_some_and(|r| r["ok"] == "FAIL"),
+        "{checks:?}"
+    );
+
     // A bad filter, a missing project, no workspace: no JVM starts.
     let t = std::time::Instant::now();
     let (code, _) = gd_err(&["fn", "ls", "-f", "name~\"oops"]);

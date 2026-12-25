@@ -228,13 +228,11 @@ fn cxx_classes() {
 
     // Virtual calls: no symbol names the vtables, RTTI does.
     gd_ok(&["open", "shapes", "--analyze"]);
-    assert_eq!(
-        rows(&sh(&["class", "slots", "geo::Rect"])).len(),
-        4,
-        "class slots"
-    );
+    let slots = rows(&sh(&["class", "slots", "geo::Rect"]));
+    assert_eq!(slots.len(), 4, "class slots");
     // Rect's area: slot 0x10, after the two destructors.
     let cell = first_row(&sh(&["addr", "geo::Rect::vtable+0x20"]));
+    assert_eq!(cell["address"], slots[2]["address"], "{slots:?}");
     assert!(
         cell["vtable"] == "geo::Rect::vtable" && cell["slot"] == "0x10",
         "a vtable slot from RTTI: {cell}"

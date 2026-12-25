@@ -13,8 +13,6 @@ import bridge.program.Prog;
 import ghidra.app.decompiler.DecompInterface;
 import ghidra.app.decompiler.DecompileOptions;
 import ghidra.app.decompiler.DecompileResults;
-import ghidra.app.plugin.assembler.Assembler;
-import ghidra.app.plugin.assembler.Assemblers;
 import ghidra.framework.model.DomainFile;
 import ghidra.framework.model.DomainFolder;
 import ghidra.framework.model.DomainObject;
@@ -394,12 +392,10 @@ public final class Programs {
         d.setOptions(opts);
     }
 
-    public Assembler assembler(Program p) {
+    /** The program's assembler, made when first asked for. */
+    public Encoding assembler(Program p, TaskMonitor m) throws Exception {
         Open o = of(p);
-        if (o.assembler == null) {
-            boolean x86 = p.getLanguage().getProcessor().toString().equals("x86");
-            o.assembler = x86 ? Assemblers.getAssembler(p, new Encoding()) : Assemblers.getAssembler(p);
-        }
+        if (o.assembler == null) o.assembler = new Encoding(p, m);
         return o.assembler;
     }
 

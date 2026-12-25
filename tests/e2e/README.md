@@ -38,6 +38,8 @@ reported and the rest still run. The source of each fixture in
 | | `binary_export` | `hello` | `patch export`: the imported file with only the patched bytes changed |
 | | `patched_code` | `hello` | a patch that moves the instructions behind it, one over calls, one with a byte that stays; `patch rm`: the listing, the references and the C as they were; `fn noret` and `--off`, `sym rm` |
 | | `patched_arm` | `vcalls_arm.o` | a patch of a word that is no instruction and of the constants behind the code |
+| | `assembled` | `ports_x86.o`, `again_aarch64.o`, `again_thumb.o`, `plain_powerpc.o` | `patch asm`: the bytes LLVM reads as the text, where Ghidra leaves bits open; one it may have wrong refused; one it never comes to an end with, stopped by Ctrl-C; PowerPC's NOP |
+| | `unread` | the three libraries | `fn gaps` in bytes never disassembled, `fn create` of them, ARM and Thumb |
 | | `patched_back` | `again_mips.o`, `unwind_arm.so` | `patch rm` in a delay slot, in half a word, beside a switch's table, over a stub: the listing, the C and the data as they were |
 | | `odd_names` | `odd.o` | functions named like addresses, an import named `--off`: an address is the address, with a note; `export` and `batch` |
 | | `narrowed` | `unwind.so` | a variable in a register given a shorter type; `export` and `batch` |

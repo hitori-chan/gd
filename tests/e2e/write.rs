@@ -18,6 +18,7 @@ fn write() {
             binary_export,
             patched_code,
             patched_arm,
+            assembled,
             patched_back,
             odd_names,
             narrowed,
@@ -498,19 +499,26 @@ fn patched_code() {
     );
     undo("0x4011b3", 13, &were);
     // A number has the size of the processor's mode: behind the prefix 66h
-    // the shorter `CALL` goes elsewhere.
+    // the shorter `CALL` goes elsewhere. And what Ghidra reads past is said:
+    // the registers that an AVX instruction doesn't have. The bytes are LLVM's.
     for (insn, bytes) in [
         ("CALL 0x40116a", "e8c4ffffff"),
         ("JMP 0x40126a", "e9c4000000"),
         ("PUSH 0x1234", "6834120000"),
         ("MOV AX,1", "66b80100"),
+        ("MOV R10,qword ptr FS:[0x28]", "644c8b142528000000"),
+        ("MOVMSKPS ESI,XMM4", "0f50f4"),
+        ("VMOVDQU XMM0,xmmword ptr [R10]", "c4c17a6f02"),
+        ("KMOVB K1,R11D", "c4c17992cb"),
+        ("VPADDQ YMM16,YMM16,YMM1", "62e1fd20d4c1"),
+        ("VPSRLQ YMM30,YMM6,0x2c", "62f18d2073d62c"),
     ] {
         let d = json_obj("patch asm", &pc(&["patch", "asm", "0x4011a1", insn]));
         assert!(
             d["bytes"].as_str().unwrap().starts_with(bytes),
             "{insn}: {d}"
         );
-        pc(&["patch", "rm", "0x4011a1", "8"]);
+        pc(&["patch", "rm", "0x4011a1", "13"]);
         assert_eq!(all(), were, "{insn}");
     }
     // One patch, though a byte between is the file's.
@@ -653,6 +661,65 @@ fn narrowed() {
     gd_ok(&["open", file, "--name", "narrow", "--fresh"]);
     run(&["batch", saved.to_str().unwrap()]);
     assert_eq!((run(&["dec", at]), run(&["export"])), (c, work));
+}
+
+/// The bits that Ghidra leaves open are the processor's; what it may have
+/// wrong is refused; and Ctrl-C stops its assembler. The bytes are LLVM's.
+fn assembled() {
+    for (file, name) in [
+        ("ports_x86.o", "x86"),
+        ("again_aarch64.o", "a64"),
+        ("again_thumb.o", "t32"),
+        ("plain_powerpc.o", "ppc"),
+        ("ports_arm.so", "a32"),
+    ] {
+        gd_ok(&["open", file, "--name", name]);
+    }
+    let asm = |name: &str, text: &str| {
+        let at = if name == "a64" { "0x100000" } else { "0x10000" };
+        gd(&["-d", name, "patch", "asm", at, text, "--json"])
+    };
+    for (name, text, bytes) in [
+        ("x86", "PUSH 0x300", "6800030000"),
+        ("x86", "NOP dword ptr [EAX]", "0f1f00"),
+        ("x86", "MOVMSKPS EBX,XMM0", "0f50d8"),
+        ("x86", "VMOVDQA xmmword ptr [EDX + 0x10],XMM1", "c5f97f4a10"),
+        ("a64", "ldaxr x4,[x1]", "24fc5fc8"),
+        ("a64", "stlxr w27,xzr,[x2]", "5ffc1bc8"),
+        ("a64", "ldxp x6,x13,[x29]", "a6377fc8"),
+        ("a64", "umulh x4,x4,x3", "847cc39b"),
+        ("a64", "and w8,w0,#0x3", "08040012"),
+        ("t32", "clz r1,r2", "b2fa82f1"),
+        ("t32", "rbit r11,r2", "92faa2fb"),
+        ("t32", "push.w {r4,r8,lr}", "2de91041"),
+        ("t32", "it lt", "b8bf"),
+        ("arm", "rev16 r3,r1", "b13fbfe6"),
+        ("arm", "ldrexb r0,[r1]", "9f0fd1e1"),
+    ] {
+        let d = json_obj(text, &ok(&[text], asm(name, text)));
+        let got = d["bytes"].as_str().unwrap().replace(' ', "");
+        assert!(got.starts_with(bytes), "{name}: {text}: {got}");
+        gd_ok(&["-d", name, "undo"]);
+    }
+    let bad = "fmlal v30.4S,v4.4H,v1.H[0x1]";
+    let out = asm("a64", bad);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success() && err.contains("doesn't know all of its bits"),
+        "{bad}: {err}"
+    );
+
+    // `ori r0,r0,0x0`, which `dis` shows so
+    gd_ok(&["-d", "ppc", "patch", "nop", "0x10000"]);
+    let nop = rows(&on("ppc", &["patch", "ls"]));
+    assert_eq!(nop[0]["patched"], "60 00 00 00", "{nop:?}");
+
+    let long = "vld4.8 {d14[],d15[],d16[],d17[]},[r1]";
+    let args = ["-d", "a32", "patch", "asm", "pick", long];
+    let child = spawn(&ws(), &args, &[], Stdio::null());
+    wait_for_jobs(1);
+    interrupt(child);
+    wait_for_jobs(0);
 }
 
 /// What `patch rm` has to know of the code around: on MIPS, that a branch's

@@ -1097,6 +1097,9 @@ an ADDR inside an instruction the comment goes on that, and a note says so.
   rest of the last instruction it replaces with NOPs. Write it in the case
   `dis` prints: `MOV ESI,0x1` on x86, `mov w0,#0x1` on ARM64. Ghidra builds
   its assembler for a language on first use (x86-64: over a minute).
+- `patch asm` refuses an instruction of whose bits Ghidra doesn't know all,
+  as ARM64's `fmlal v0.4S,v1.4H,v2.H[0x1]`, much of AVX-512, and any it has
+  tried for 20 seconds: write those with `patch bytes`.
 - `patch export` writes the original file with only the patches on top;
   what the loader changed at import (relocations, GOT slots pointing at
   Ghidra's EXTERNAL stubs) stays as the file has it. A note names the

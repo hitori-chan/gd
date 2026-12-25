@@ -16,12 +16,11 @@ import bridge.Json;
 import bridge.Registry;
 import bridge.Req;
 import bridge.program.Bytes;
+import bridge.program.Encoding;
 import bridge.program.Names;
 import bridge.program.Rewritten;
 import bridge.recover.CasesAway;
 
-import ghidra.app.plugin.assembler.Assembler;
-import ghidra.app.plugin.assembler.sleigh.sem.AssemblyPatternBlock;
 import ghidra.app.util.PseudoDisassembler;
 import ghidra.app.util.PseudoInstruction;
 import ghidra.program.model.address.Address;
@@ -306,7 +305,7 @@ public final class PatchCmds {
         Program p = r.p;
         String text = r.str("asm");
         Address addr = r.memAddr("address");
-        Assembler a = r.programs.assembler(p);
+        Encoding a = r.programs.assembler(p, r.m);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         Address cur = addr;
         int n = 0;
@@ -315,11 +314,13 @@ public final class PatchCmds {
             if (line.isEmpty()) continue;
             byte[] b;
             try {
-                b = a.assembleLine(cur, line, a.getContextAt(cur).fillMask());
+                b = a.of(cur, line, r.m);
             } catch (Exception e) {
+                r.checkCancelled();
                 String why = String.valueOf(e.getMessage()).strip();
                 throw Err.badArgs("cannot assemble '" + line + "' at " + cur + ": "
-                    + (why.length() > 300 ? why.substring(0, 300) + "…" : why));
+                    + (why.length() > 300 ? why.substring(0, 300) + "…" : why))
+                    .hint("`gd patch bytes ADDR HEX` writes an instruction's bytes");
             }
             out.write(b);
             cur = cur.add(b.length);
@@ -383,22 +384,20 @@ public final class PatchCmds {
     /** A NOP encoding valid at `at` that tiles `len` bytes: the longest one
      *  that decodes to a NOP at that address in its actual mode (ARM or
      *  Thumb). Never guesses. */
-    private static byte[] nopEncoding(Req r, Address at, int len) {
+    private static byte[] nopEncoding(Req r, Address at, int len) throws Exception {
         Program p = r.p;
         PseudoDisassembler dis = new PseudoDisassembler(p);
         byte[] best = null;
         for (String hex : NOPS) best = longer(best, Bytes.fromHex(hex), dis, at, len);
         if (best != null) return best;
         // Another architecture: from its assembler, which takes seconds to
-        // build, under each spelling. It ignores the address's mode unless
-        // given the fully specified context register value there.
-        Assembler asm = r.programs.assembler(p);
-        AssemblyPatternBlock ctx = asm.getContextAt(at).fillMask();
+        // build, under each spelling.
+        Encoding asm = r.programs.assembler(p, r.m);
         for (String line : new String[] {"nop", "c.nop", "nop.w"}) {
             try {
-                best = longer(best, asm.assembleLine(at, line, ctx), dis, at, len);
+                best = longer(best, asm.of(at, line, r.m), dis, at, len);
             } catch (Exception e) {
-                // spelling not valid here
+                r.checkCancelled(); // else: the spelling is not valid here
             }
         }
         if (best == null) {
@@ -415,7 +414,7 @@ public final class PatchCmds {
         try {
             PseudoInstruction pi = dis.disassemble(at, b);
             String mn = pi.getMnemonicString().toLowerCase(Locale.ROOT);
-            boolean nop = mn.equals("nop") || mn.startsWith("nop.") || mn.equals("c.nop");
+            boolean nop = mn.equals("nop") || mn.startsWith("nop.") || mn.equals("c.nop") || pi.toString().equals("ori r0,r0,0x0"); // PowerPC's
             return pi.getLength() == b.length && nop ? b : best;
         } catch (Exception e) {
             return best; // not an instruction here

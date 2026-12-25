@@ -160,7 +160,21 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
 - **The assembler** takes an instruction's shortest encoding. On x86 a `CALL`,
   `JMP` or `PUSH` of a number so gets the prefix 66h, by which it goes to, or
   pushes, 16 bits: Ghidra shows the whole address, a processor goes
-  elsewhere. `Encoding` takes the one without.
+  elsewhere. `NOP dword ptr [RAX]` becomes a `prefetchnta`, which Ghidra
+  shows as the same, and `FS:[0x28]` a place near the code. `X86Bits` has
+  the others taken.
+- Where the definition of a processor doesn't look at a bit, the assembler
+  writes 0 (12.2): of ARM's `ldaxr`, `stlr`, `smulh`, `rev16`, Thumb's
+  `clz`, `rbit` and `it`, and of most AVX instructions without a second
+  source (`VMOVDQU`), that makes another instruction or none, though `dis`
+  shows the text again. Thumb's `push.w` gets the bits of `stmia.w
+  sp!`. `OpenBits` has the bits each class needs, found by reading 26,000
+  instructions with LLVM; one whose open bits it doesn't have is refused.
+  `X86Bits` fills x86's, compared so on 15,000. Of AVX-512 the assembler
+  refuses half itself, and `dis` shows `vpcmpneqd` as `VPCMPEQD`.
+- The assembler can take long over one line (seven seconds over ARM's
+  `vld4.8 {d14[],d15[],d16[],d17[]},[r1]`), and has no monitor. `Encoding` asks one
+  at each step of its search.
 - The names of a program's calling conventions are read when one is first
   asked for, also after an undo, and other threads may look before all are
   there (12.2: `CallingConventionDBAdapterV0.populateCache`, under a shared

@@ -6,10 +6,10 @@ import java.util.Map;
 
 import bridge.code.CIndex;
 import bridge.code.KeptC;
+import bridge.program.Encoding;
 
 import ghidra.app.decompiler.DecompInterface;
 import ghidra.app.decompiler.DecompileResults;
-import ghidra.app.plugin.assembler.Assembler;
 import ghidra.app.plugin.core.analysis.AutoAnalysisManager;
 import ghidra.framework.model.DomainFile;
 import ghidra.program.model.address.Address;
@@ -51,7 +51,7 @@ final class Open {
         }
     };
     private DecompInterface decompiler;
-    Assembler assembler;
+    Encoding assembler;
     final KeptC disk;
     CIndex c;
 

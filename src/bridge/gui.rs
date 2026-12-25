@@ -79,19 +79,32 @@ pub fn install(ghidra: &Ghidra, jdk: &Jdk) -> Result<PathBuf> {
         .into());
     }
     let classes = ensure_compiled(ghidra, jdk)?.join("bin/main");
-    std::fs::create_dir_all(dir.join("lib"))
-        .with_context(|| format!("create {}", dir.display()))?;
+    put(&dir, &properties(ghidra)?, |to| jar(jdk, &classes, to))?;
+    Ok(dir)
+}
+
+/// The module's files into `dir`. The one that says it is gd's comes first,
+/// of no build until the others are there: a half of it can be put again,
+/// and taken out.
+fn put(dir: &Path, properties: &str, jar: impl Fn(&Path) -> std::io::Result<()>) -> Result<()> {
+    std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+    if installed(dir).is_none() {
+        let mark = dir.join(PROPERTIES);
+        std::fs::write(&mark, "build=\n").with_context(|| format!("write {}", mark.display()))?;
+    }
+    let lib = dir.join("lib");
+    std::fs::create_dir_all(&lib).with_context(|| format!("create {}", lib.display()))?;
     for file in FILES {
         let (to, new) = (dir.join(file), dir.join(format!("{file}.new")));
         match file {
-            PROPERTIES => std::fs::write(&new, properties(ghidra)?),
+            PROPERTIES => std::fs::write(&new, properties),
             "Module.manifest" => std::fs::write(&new, ""),
-            _ => jar(jdk, &classes, &new),
+            _ => jar(&new),
         }
         .and_then(|()| std::fs::rename(&new, &to))
         .with_context(|| format!("write {}", to.display()))?;
     }
-    Ok(dir)
+    Ok(())
 }
 
 fn jar(jdk: &Jdk, classes: &Path, to: &Path) -> std::io::Result<()> {
@@ -118,13 +131,25 @@ pub fn uninstall(ghidra: &Ghidra) -> Result<Option<PathBuf>> {
     if installed(&dir).is_none() {
         return Ok(None);
     }
+    take_out(&dir)?;
+    Ok(Some(dir))
+}
+
+fn take_out(dir: &Path) -> Result<()> {
     for f in FILES {
-        std::fs::remove_file(dir.join(f)).with_context(|| format!("remove {f}"))?;
+        // and what an install that was stopped left
+        for f in [&format!("{f}.new"), f] {
+            match std::fs::remove_file(dir.join(f)) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(e).with_context(|| format!("remove {f}"));
+                }
+                _ => {}
+            }
+        }
     }
     let _ = std::fs::remove_dir(dir.join("lib"));
-    std::fs::remove_dir(&dir)
-        .with_context(|| format!("{} stays: it has files that are not gd's", tilde(&dir)))?;
-    Ok(Some(dir))
+    std::fs::remove_dir(dir)
+        .with_context(|| format!("{} stays: it has files that are not gd's", tilde(dir)))
 }
 
 /// The Ghidra GUI that serves the project through the plugin, by its pid.
@@ -195,6 +220,27 @@ pub(super) fn locked_tips(pid: u32, ghidra: &Ghidra) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn half_a_module_is_gds() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = &d.path().join("Extensions/gd");
+        let cut_off = |to: &Path| {
+            std::fs::write(to, "PK")?;
+            Err(std::io::Error::other("disk full"))
+        };
+        let whole = |to: &Path| std::fs::write(to, "PK");
+        assert!(put(dir, "build=1\n", cut_off).is_err());
+        assert_eq!(installed(dir).as_deref(), Some(""));
+        put(dir, "build=1\n", whole).unwrap();
+        assert_eq!(installed(dir).as_deref(), Some("1"));
+        assert!(FILES.iter().all(|f| dir.join(f).is_file()));
+        // one of its files gone, one half made
+        std::fs::remove_file(dir.join("lib/gd.jar")).unwrap();
+        assert!(put(dir, "build=2\n", cut_off).is_err());
+        take_out(dir).unwrap();
+        assert!(!dir.exists());
+    }
 
     #[test]
     fn a_gui_is_told_by_its_launcher() {

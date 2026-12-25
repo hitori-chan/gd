@@ -271,7 +271,8 @@ fn uninstall() {
     let out = gd_ok(&["gui", "uninstall"]);
     assert!(out.contains("not installed"), "{out}");
     gd_ok(&["gui", "install"]);
-    assert!(dir.exists());
+    // one of its files gone already
+    std::fs::remove_file(dir.join("lib/gd.jar")).unwrap();
     let out = gd_ok(&["gui", "uninstall"]);
     assert!(out.contains("removed "), "{out}");
     assert!(!dir.exists());

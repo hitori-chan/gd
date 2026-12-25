@@ -2,7 +2,7 @@
 
 use serde_json::Value as Json;
 
-use super::text::{display, escape_controls};
+use super::text::{display, escape_controls, printable};
 
 /// Render decompiled C: each item's `code` without its blank edges, under
 /// a `// name @ entry` line when it has them, one blank line between
@@ -38,7 +38,7 @@ pub(super) fn render_c(rows: &[Json]) -> String {
             out.push('\n');
         }
     }
-    out
+    printable(&out).into_owned()
 }
 
 /// Render disassembly: a `label:` line where a symbol starts, then
@@ -262,8 +262,10 @@ mod tests {
         let rows = vec![
             json!({"name": "main", "address": "00401000", "code": "int main() {\n  return 0;\n}\n"}),
             json!({"error": "decompile failed"}),
+            json!({"name": "f", "address": "00401010", "code": "/* \x1b]0;x\x07 */"}),
         ];
         let out = render(&rows, Format::C).unwrap();
+        assert!(out.ends_with("/* \\x1b]0;x\\x07 */\n"), "{out}");
         assert!(out.starts_with("// main @ 00401000\nint main()"));
         assert!(out.contains("// error: decompile failed"));
     }

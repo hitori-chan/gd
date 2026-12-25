@@ -269,7 +269,7 @@ fn mutations() {
         "type ls:\n{out}"
     );
     gd_ok(&["type", "create", "typedef int e2e_f(int);"]);
-    let r = rows(&gd_ok(&["type", "ls", "e2e_f"]));
+    let r = rows(&gd_ok(&["type", "ls", "^e2e_f$"]));
     assert!(r.len() == 1 && r[0].get("size").is_none(), "type ls: {r:?}");
     let hidden = gd(&["type", "ls", "eh_frame_hdr"]);
     let note = String::from_utf8_lossy(&hidden.stderr);
@@ -525,10 +525,7 @@ fn patched_arm() {
     let tail: Vec<_> = code[code.len() - 3..].iter().map(at).collect();
     assert_eq!(tail, ["00010030", "00010038", "0001003c"], "{code:?}");
     let pool = json_obj("addr", &arm(&["addr", "0x10040"]));
-    assert!(
-        pool["value"].to_string().contains("11111111"),
-        "still data: {pool}"
-    );
+    assert!(pool["value"] == "0x11111111", "still data: {pool}");
     arm(&["patch", "rm", "0x10034"]);
     arm(&["patch", "rm", "0x10040"]);
     assert_eq!(arm(&["patch", "ls"]), "");

@@ -137,8 +137,11 @@ pub fn mutation_output(fmt: Format, d: &Json, text: &str) -> Result<String> {
         Format::Jsonl => serde_json::to_string(d)
             .map(|s| s + "\n")
             .context("serialize"),
-        _ if text.ends_with('\n') => Ok(text.to_string()),
-        _ => Ok(format!("{text}\n")),
+        _ => {
+            let text = crate::render::printable(text);
+            let end = if text.ends_with('\n') { "" } else { "\n" };
+            Ok(format!("{text}{end}"))
+        }
     }
 }
 
@@ -147,7 +150,7 @@ pub fn mutation_output(fmt: Format, d: &Json, text: &str) -> Result<String> {
 #[must_use]
 pub fn message(app: &App, msg: &str) -> String {
     if app.output_format(None).is_human() {
-        format!("{msg}\n")
+        format!("{}\n", crate::render::printable(msg))
     } else {
         format!("{}\n", serde_json::json!({"ok": true, "msg": msg}))
     }

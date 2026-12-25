@@ -1,5 +1,6 @@
 //! Values as text: numbers, strings, terminal controls, widths.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 
 use serde_json::Value as Json;
@@ -68,6 +69,23 @@ pub(super) fn escape_controls(s: String) -> String {
     let mut out = String::with_capacity(s.len() + 8);
     push_escaped(&mut out, &s);
     out
+}
+
+/// `text` without what a terminal obeys: a message, or C with a comment of
+/// the binary's words. Its lines and tabs stay.
+#[must_use]
+pub fn printable(text: &str) -> Cow<'_, str> {
+    let obeyed = |c: char| c.is_control() && !matches!(c, '\n' | '\t');
+    if !has_control(text) || !text.contains(obeyed) {
+        return text.into();
+    }
+    let mut out = String::with_capacity(text.len() + 8);
+    for part in text.split_inclusive(['\n', '\t']) {
+        let kept = part.trim_end_matches(['\n', '\t']);
+        push_escaped(&mut out, kept);
+        out.push_str(&part[kept.len()..]);
+    }
+    out.into()
 }
 
 /// `s` holds a control character (`char::is_control`: C0, DEL, C1). Every
@@ -190,6 +208,17 @@ pub(super) fn clip(s: &str, w: usize) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_message_keeps_its_lines_alone() {
+        for (text, shown) in [
+            ("a\tb\n\n", "a\tb\n\n"),
+            ("/* \x1b[2J */\n\tx\r\n", "/* \\x1b[2J */\n\tx\\r\n"),
+            ("caf\u{e9} \u{9b}31m", "caf\u{e9} \\x9b31m"),
+        ] {
+            assert_eq!(printable(text), shown);
+        }
+    }
 
     #[test]
     fn values_as_plain_text() {

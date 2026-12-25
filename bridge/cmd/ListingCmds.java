@@ -30,6 +30,7 @@ import ghidra.program.model.listing.Listing;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.mem.Memory;
 import ghidra.program.model.mem.MemoryBlock;
+import ghidra.program.model.scalar.Scalar;
 import ghidra.program.model.symbol.Reference;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.model.symbol.Symbol;
@@ -247,7 +248,7 @@ public final class ListingCmds {
     /** Value fields of a data item: strings → `value` text; pointers →
      *  `value` (target address) + `target` (its location, name+offset);
      *  arrays/structures → `bytes` (hex preview); anything else → `value` as
-     *  the listing shows it (scalar, enum, char, float). */
+     *  the listing shows it (enum, char, float), a number as `0x2a`. */
     private static void putValue(Program p, Data d, JsonObject r) {
         try {
             if (d.hasStringValue()) {
@@ -257,7 +258,9 @@ public final class ListingCmds {
             } else if (d.getNumComponents() > 0) {
                 Json.put(r, "bytes", Prog.preview(p, d.getMinAddress(), d.getLength(), 16));
             } else {
-                Json.put(r, "value", d.getDefaultValueRepresentation());
+                String shown = d.getDefaultValueRepresentation();
+                // Ghidra's 0000002Ah
+                Json.put(r, "value", d.getValue() instanceof Scalar s && shown.matches("[0-9A-F]+h") ? Bytes.hex(s.getUnsignedValue()) : shown);
             }
         } catch (Exception ignored) {
             // undecodable value: row without it

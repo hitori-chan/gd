@@ -188,7 +188,10 @@ fn run() {
             continue;
         }
         let line = status_line(&cmd, job.as_ref(), since.elapsed());
-        put(&format!("\r\x1b[K{}", clip(&line, stderr_width())));
+        put(&format!(
+            "\r\x1b[K{}",
+            clip(&crate::render::printable(&line), stderr_width())
+        ));
         s.shown = true;
     }
 }

@@ -311,7 +311,7 @@ fn diff_functions(app: &App, s: &mut Session, a: &DiffFnArgs) -> Result<String> 
     }
     let mut out = format!("--- {}\n+++ {}\n", side_a.label(), side_b.label());
     for l in hunks {
-        out.push_str(&l);
+        out.push_str(&crate::render::printable(&l));
         out.push('\n');
     }
     Ok(out)

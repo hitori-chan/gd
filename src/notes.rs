@@ -8,8 +8,10 @@ use std::io::Write;
 
 use crate::cli::STYLES;
 
-/// A line: `head`, gd's own words, in color or not, then `text`.
+/// A line: `head`, gd's own words, in color or not, then `text`, which may
+/// hold a name of the binary's.
 fn line(head: impl Display, text: &str) {
+    let text = crate::render::printable(text);
     let _ = anstream::stderr().write_all(format!("{head}{text}\n").as_bytes());
 }
 

@@ -1,6 +1,8 @@
 package bridge.cmd;
 
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -18,9 +20,11 @@ import bridge.program.Suggest;
 import ghidra.app.decompiler.DecompileResults;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.data.DataType;
+import ghidra.program.model.lang.Register;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Parameter;
 import ghidra.program.model.listing.Variable;
+import ghidra.program.model.listing.VariableStorage;
 import ghidra.program.model.pcode.HighFunction;
 import ghidra.program.model.pcode.HighFunctionDBUtil;
 import ghidra.program.model.pcode.HighSymbol;
@@ -149,6 +153,21 @@ public final class LvarCmds {
         return s.getStorage() + (first == 0 ? "" : "@+" + Bytes.hex(first));
     }
 
+    private static final Pattern PLACE = Pattern.compile("(?:(\\w+)|Stack\\[(-?0x[0-9a-f]+)\\]):\\d+(@\\+0x[0-9a-f]+)?");
+
+    /** `s` has the register or the stack slot of the place `m`, first used
+     *  there too. */
+    private static boolean holds(HighSymbol s, Matcher m) {
+        VariableStorage at = s.getStorage();
+        if (!place(s).endsWith(m.group(3) == null ? "" + at : m.group(3))) return false;
+        if (m.group(1) == null) {
+            int offset = Integer.decode(m.group(2));
+            return at.isStackStorage() && at.getStackOffset() <= offset && offset < at.getStackOffset() + at.size();
+        }
+        Register r = s.getProgram().getRegister(m.group(1));
+        return r != null && at.isRegisterStorage() && at.getRegister().getBaseRegister().equals(r.getBaseRegister());
+    }
+
     /** The variable `var` names: as dec prints it, aN for the Nth
      *  argument, or its place. */
     private static HighSymbol find(HighFunction hf, String var) {
@@ -167,17 +186,17 @@ public final class LvarCmds {
                 if (Prog.ok(() -> place(s).equals(var))) return s;
             }
             // A value without a place of its own has one worked out for it,
-            // as when it goes in the database; and on the stack a variable
-            // starts where it did, whatever type made it longer.
+            // as when it goes in the database.
             for (HighSymbol s : all) {
                 if (Prog.ok(() -> {
                     s.resolveStorage();
                     return place(s).equals(var);
                 })) return s;
             }
-            String start = var.replaceFirst(":\\d+$", ":");
-            if (start.startsWith("Stack[")) for (HighSymbol s : all) {
-                if (Prog.ok(() -> place(s).startsWith(start))) return s;
+            // A type made it longer or shorter: from `EAX:4` to `AL:1`.
+            Matcher m = PLACE.matcher(var);
+            if (m.matches()) for (HighSymbol s : all) {
+                if (Prog.ok(() -> holds(s, m))) return s;
             }
         }
         List<String> names = new ArrayList<>();

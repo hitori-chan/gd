@@ -20,6 +20,7 @@ fn write() {
             patched_arm,
             patched_back,
             odd_names,
+            narrowed,
             export
         ],
     );
@@ -563,6 +564,28 @@ fn patched_arm() {
     arm(&["patch", "rm", "0x10040"]);
     assert_eq!(arm(&["patch", "ls"]), "");
     assert_eq!(arm(&["dis", "hello"]), were);
+}
+
+/// A variable in a register keeps its place under a shorter type, also in a
+/// program that has the longer.
+fn narrowed() {
+    let file = "unwind.so";
+    let at = "0x00101090";
+    gd_ok(&["open", file, "--name", "narrow"]);
+    let run = |args: &[&str]| on("narrow", args);
+    run(&["lvar", "rename", at, "iVar1", "got"]);
+    run(&["lvar", "retype", at, "got", "char"]);
+    let (c, work) = (run(&["dec", at]), run(&["export"]));
+    assert!(c.contains("char got;"), "{c}");
+    assert!(
+        work.contains(&format!("lvar retype {at} AL:1@+0x26 char")),
+        "{work}"
+    );
+    let saved = ws().join("narrow.gd");
+    std::fs::write(&saved, &work).unwrap();
+    gd_ok(&["open", file, "--name", "narrow", "--fresh"]);
+    run(&["batch", saved.to_str().unwrap()]);
+    assert_eq!((run(&["dec", at]), run(&["export"])), (c, work));
 }
 
 /// What `patch rm` has to know of the code around: on MIPS, that a branch's

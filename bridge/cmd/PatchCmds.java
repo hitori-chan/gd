@@ -14,17 +14,18 @@ import bridge.Registry;
 import bridge.Req;
 import bridge.program.Bytes;
 import bridge.program.Names;
+import bridge.program.Rewritten;
 
-import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.plugin.assembler.Assembler;
 import ghidra.app.plugin.assembler.sleigh.sem.AssemblyPatternBlock;
 import ghidra.app.util.PseudoDisassembler;
 import ghidra.app.util.PseudoInstruction;
 import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressRange;
+import ghidra.program.model.address.AddressRangeImpl;
 import ghidra.program.model.address.AddressSet;
-import ghidra.program.model.listing.CodeUnit;
+import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.listing.Instruction;
-import ghidra.program.model.listing.Listing;
 import ghidra.program.model.listing.Program;
 import ghidra.program.database.mem.FileBytes;
 import ghidra.program.model.mem.MemoryBlock;
@@ -123,9 +124,54 @@ public final class PatchCmds {
         return out;
     }
 
+    /** The patches as they were made: of code, runs in the same instruction
+     *  or in one and the next, by the listing or by what was there before,
+     *  are one, though a byte between them is the file's. */
+    private static List<Run> patches(Program p, TaskMonitor m) throws Exception {
+        List<Run> out = new ArrayList<>();
+        Address reach = null; // the end of the last one's code
+        for (Run run : runs(p, m)) {
+            AddressRange code = code(p, run.start());
+            Address end = code(p, run.end()).getMaxAddress();
+            Run last = out.isEmpty() ? null : out.getLast();
+            long gap = last == null || !last.start().hasSameAddressSpace(run.start()) ? -1 : run.start().subtract(last.end()) - 1;
+            if (gap >= 0 && run.file().equals(last.file()) && run.offset() - last.offset() == run.start().subtract(last.start())
+                && code.getMinAddress().subtract(reach) <= 1) {
+                byte[] same = new byte[(int) gap];
+                p.getMemory().getBytes(last.end().next(), same);
+                out.set(out.size() - 1, new Run(last.start(), last.file(), last.offset(),
+                    join(last.original(), same, run.original()), join(last.patched(), same, run.patched())));
+            } else {
+                out.add(run);
+            }
+            reach = end;
+        }
+        return out;
+    }
+
+    /** The instruction at `a`, and the one that was there; else `a` alone. */
+    private static AddressRange code(Program p, Address a) {
+        Instruction in = p.getListing().getInstructionContaining(a);
+        AddressRange was = Rewritten.before(p, a);
+        Address lo = a, hi = a;
+        if (in != null) {
+            lo = in.getMinAddress();
+            hi = in.getMaxAddress();
+        }
+        if (was != null && was.getMinAddress().compareTo(lo) < 0) lo = was.getMinAddress();
+        if (was != null && was.getMaxAddress().compareTo(hi) > 0) hi = was.getMaxAddress();
+        return new AddressRangeImpl(lo, hi);
+    }
+
+    private static byte[] join(byte[]... parts) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        for (byte[] b : parts) out.writeBytes(b);
+        return out.toByteArray();
+    }
+
     private static JsonObject list(Req r) throws Exception {
         JsonArray rows = new JsonArray();
-        for (Run run : runs(r.p, r.m)) {
+        for (Run run : patches(r.p, r.m)) {
             rows.add(Json.obj("address", run.start(), "size", run.patched().length, "loc", Names.locOf(r.p, run.start()),
                 "file_offset", Bytes.hex(run.offset()), "bytes", shortHex(run.patched()), "original", shortHex(run.original())));
         }
@@ -145,20 +191,20 @@ public final class PatchCmds {
     private static JsonObject revert(Req r) throws Exception {
         Address at = r.addr("address");
         Integer len = r.integerOrNull("len");
-        // The bytes that go back: a whole run holding `at`, or what of
-        // each lies in [at, at+len).
+        // The bytes that go back: the whole patch holding `at`, or in the
+        // instruction there, or what of each lies in [at, at+len).
         Map<Address, byte[]> back = new LinkedHashMap<>();
-        for (Run run : runs(r.p, r.m)) {
+        for (Run run : patches(r.p, r.m)) {
             if (!run.start().hasSameAddressSpace(at)) continue;
             long off = at.subtract(run.start()), size = run.original().length;
             long from = len == null ? 0 : Math.max(0, off), to = len == null ? size : Math.min(size, off + len);
-            if (len == null ? off >= 0 && off < size : from < to) {
-                back.put(run.start().add(from), Arrays.copyOfRange(run.original(), (int) from, (int) to));
-            }
+            boolean here = len != null ? from < to
+                : code(r.p, run.start()).getMinAddress().compareTo(at) <= 0 && at.compareTo(code(r.p, run.end()).getMaxAddress()) <= 0;
+            if (here) back.put(run.start().add(from), Arrays.copyOfRange(run.original(), (int) from, (int) to));
         }
         if (back.isEmpty()) throw Err.notFound("no patch at " + at).hint("gd patch ls lists them");
         r.tx("Revert patch at " + at, () -> {
-            for (var e : back.entrySet()) writePatch(r.p, e.getKey(), e.getValue(), r.m);
+            for (var e : back.entrySet()) writePatch(r, e.getKey(), e.getValue());
         });
         return Json.obj("address", at, "reverted", back.values().stream().mapToInt(b -> b.length).sum());
     }
@@ -196,7 +242,7 @@ public final class PatchCmds {
         byte[] bytes = Bytes.fromHex(r.str("bytes"));
         Address addr = r.memAddr("address");
         if (bytes.length == 0) throw Err.badArgs("no bytes to write");
-        r.tx("Patch bytes at " + addr, () -> writePatch(r.p, addr, bytes, r.m));
+        r.tx("Patch bytes at " + addr, () -> writePatch(r, addr, bytes));
         return Json.obj("written", bytes.length, "address", addr);
     }
 
@@ -218,7 +264,7 @@ public final class PatchCmds {
             for (int j = 0; j < len; j++) plan.write(nop[j % nop.length]);
             cur = cur.add(len);
         }
-        r.tx("NOP at " + addr, () -> writePatch(p, addr, plan.toByteArray(), r.m));
+        r.tx("NOP at " + addr, () -> writePatch(r, addr, plan.toByteArray()));
         return Json.obj("nopped", count, "address", addr, "bytes", plan.size());
     }
 
@@ -256,40 +302,26 @@ public final class PatchCmds {
             for (int i = 0; i < pad; i++) out.write(nop[i % nop.length]);
         }
         byte[] code = out.toByteArray();
-        r.tx("Assemble at " + addr, () -> writePatch(p, addr, code, r.m));
+        r.tx("Assemble at " + addr, () -> writePatch(r, addr, code));
         JsonObject d = Json.obj("assembled", n, "address", addr, "bytes", Bytes.toHex(code));
         if (pad > 0) d.addProperty("nop_fill", pad);
         return d;
     }
 
-    /** Write bytes into program memory (caller holds a transaction). Over
-     *  code: clear every instruction the write touches (setBytes is refused
-     *  otherwise), write, then re-disassemble that span so the listing,
-     *  disasm and decompiler see the patched code. Over data: write in place,
-     *  keeping the data's type. */
-    private static void writePatch(Program p, Address addr, byte[] bytes, TaskMonitor m) throws Exception {
-        Listing l = p.getListing();
-        MemoryBlock b = p.getMemory().getBlock(addr);
+    /** Write bytes into program memory (caller holds a transaction): over
+     *  code it is read again, over data the type stays. */
+    private static void writePatch(Req r, Address addr, byte[] bytes) throws Exception {
+        MemoryBlock b = r.p.getMemory().getBlock(addr);
         if (!b.isInitialized()) throw Err.badArgs("no bytes to patch at " + addr + ": " + b.getName() + " is uninitialized");
         if (b.getEnd().subtract(addr) < bytes.length - 1) {
             throw Err.badArgs(bytes.length + " bytes at " + addr + " run past the end of " + b.getName() + " (" + b.getEnd() + ")");
         }
-        Address end = addr.add(bytes.length - 1);
-        keep(p, new AddressSet(addr, end));
-        Instruction first = l.getInstructionContaining(addr), last = l.getInstructionContaining(end);
-        if (first == null && last == null && !l.getInstructions(new AddressSet(addr, end), true).hasNext()) {
-            p.getMemory().setBytes(addr, bytes);
-            return;
-        }
-        Address lo = first != null ? first.getMinAddress() : addr, hi = last != null ? last.getMaxAddress() : end;
-        l.clearCodeUnits(lo, hi, false);
-        p.getMemory().setBytes(addr, bytes);
-        AddressSet span = new AddressSet(lo, hi);
-        for (Address at = lo; at != null && at.compareTo(hi) <= 0; ) {
-            m.checkCancelled();
-            if (l.getInstructionAt(at) == null) new DisassembleCommand(at, span, true).applyTo(p, m);
-            CodeUnit cu = l.getCodeUnitAt(at);
-            at = cu == null ? at.next() : cu.getMaxAddress().next();
+        keep(r.p, new AddressSet(addr, addr.add(bytes.length - 1)));
+        AddressSetView none = Rewritten.write(r.p, addr, bytes, r.m);
+        if (!none.isEmpty()) {
+            long n = none.getNumAddresses();
+            r.notes.add(n + (n == 1 ? " byte" : " bytes") + " of what was code there " + (n == 1 ? "is" : "are") + " no instruction now, from "
+                + none.getMinAddress() + " on");
         }
     }
 

@@ -1,0 +1,246 @@
+package bridge.program;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import bridge.Err;
+import bridge.Json;
+
+import ghidra.app.cmd.disassemble.DisassembleCommand;
+import ghidra.app.util.PseudoDisassembler;
+import ghidra.program.database.ProgramDB;
+import ghidra.program.database.map.AddressMap;
+import ghidra.program.disassemble.Disassembler;
+import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressRange;
+import ghidra.program.model.address.AddressRangeImpl;
+import ghidra.program.model.address.AddressSet;
+import ghidra.program.model.address.AddressSetView;
+import ghidra.program.model.listing.CodeUnit;
+import ghidra.program.model.listing.FlowOverride;
+import ghidra.program.model.listing.Instruction;
+import ghidra.program.model.listing.Listing;
+import ghidra.program.model.listing.Program;
+import ghidra.program.model.mem.MemoryAccessException;
+import ghidra.program.model.symbol.Equate;
+import ghidra.program.model.symbol.EquateReference;
+import ghidra.program.model.symbol.ExternalLocation;
+import ghidra.program.model.symbol.OffsetReference;
+import ghidra.program.model.symbol.RefType;
+import ghidra.program.model.symbol.RefTypeFactory;
+import ghidra.program.model.symbol.Reference;
+import ghidra.program.model.symbol.ReferenceManager;
+import ghidra.program.model.symbol.ShiftedReference;
+import ghidra.program.model.symbol.SourceType;
+import ghidra.program.model.util.StringPropertyMap;
+import ghidra.util.exception.CancelledException;
+import ghidra.util.task.TaskMonitor;
+
+/** Code written over. To write there Ghidra clears the instruction, and with
+ *  it what analysis or a user found of it: where a computed call goes, an
+ *  address built in two halves, that a call never returns. That is kept with
+ *  the instruction's bytes, for when they come back (`patch rm`). */
+public final class Rewritten {
+    /** What an instruction was before it was first written over, by its
+     *  address. */
+    private static final String WAS = "gd patched code";
+
+    private final Program p;
+    private final Listing l;
+    private final TaskMonitor m;
+    private final StringPropertyMap was;
+
+    private Rewritten(Program p, TaskMonitor m) throws Exception {
+        this.p = p;
+        this.m = m;
+        l = p.getListing();
+        StringPropertyMap map = p.getUsrPropertyManager().getStringPropertyMap(WAS);
+        was = map != null ? map : p.getUsrPropertyManager().createStringPropertyMap(WAS);
+    }
+
+    /** Write `bytes` at `at` (caller holds a transaction), and read the code
+     *  there again, up to where the old and the new have an instruction's
+     *  start in common. Data keeps its type. What was code and is none now. */
+    public static AddressSetView write(Program p, Address at, byte[] bytes, TaskMonitor m) throws Exception {
+        Address end = at.add(bytes.length - 1);
+        Listing l = p.getListing();
+        Instruction first = l.getInstructionContaining(at), last = l.getInstructionContaining(end);
+        if (first == null && last == null && !l.getInstructions(new AddressSet(at, end), true).hasNext()) {
+            p.getMemory().setBytes(at, bytes);
+            return new AddressSet();
+        }
+        return new Rewritten(p, m).code(first == null ? at : head(first), last == null ? end : tail(last), at, bytes);
+    }
+
+    private AddressSetView code(Address lo, Address hi, Address at, byte[] bytes) throws Exception {
+        AddressSet code = clear(lo, hi);
+        p.getMemory().setBytes(at, bytes);
+        for (Address to; (to = runsOn(lo, hi)) != null; hi = to) code.add(clear(hi.next(), to));
+        AddressSet span = new AddressSet(lo, hi);
+        Disassembler.clearBadInstructionErrors(p, span, m);
+        for (Address a = lo; a != null && a.compareTo(hi) <= 0; ) {
+            m.checkCancelled();
+            if (l.getInstructionAt(a) == null) new DisassembleCommand(a, span, true).applyTo(p, m);
+            CodeUnit u = l.getCodeUnitAt(a);
+            a = u == null ? a.next() : u.getMaxAddress().next();
+        }
+        for (Instruction in : l.getInstructions(span, true)) back(in);
+        return code.intersect(l.getUndefinedRanges(span, false, m));
+    }
+
+    /** Where the last instruction read from `lo` on ends, by the code units
+     *  there are, when that is past `hi`; null where it isn't, or data or
+     *  another function is in the way: the code ends before it then. */
+    private Address runsOn(Address lo, Address hi) throws CancelledException {
+        PseudoDisassembler dis = new PseudoDisassembler(p);
+        Address end = null;
+        int slots = 0;
+        for (Address a = lo; a != null && (a.compareTo(hi) <= 0 || slots > 0); ) {
+            m.checkCancelled();
+            Instruction in = null;
+            try {
+                in = dis.disassemble(a);
+            } catch (Exception e) {
+                // no instruction: its first byte is none
+            }
+            slots = in == null ? 0 : slots > 0 ? slots - 1 : in.getDelaySlotDepth();
+            end = in == null ? a : in.getMaxAddress();
+            a = end.next();
+        }
+        if (end == null || end.compareTo(hi) <= 0) return null;
+        AddressSet more = new AddressSet(hi.next(), end);
+        if (l.getDefinedData(more, true).hasNext() || p.getFunctionManager().getFunctions(more, true).hasNext()) return null;
+        Instruction over = l.getInstructionContaining(end);
+        return over == null ? end : tail(over);
+    }
+
+    /** Clear the instructions from `lo` to `hi`: where they were. */
+    private AddressSet clear(Address lo, Address hi) throws CancelledException {
+        AddressSet code = new AddressSet();
+        for (Instruction in : l.getInstructions(new AddressSet(lo, hi), true)) {
+            m.checkCancelled();
+            code.add(in.getMinAddress(), in.getMaxAddress());
+            if (before(was, in.getMinAddress()) == null) was.add(in.getMinAddress(), said(in).toString());
+        }
+        l.clearCodeUnits(lo, hi, false);
+        return code;
+    }
+
+    /** `in`, or the branch whose delay slot it is in, which Ghidra clears
+     *  with it. */
+    private static Address head(Instruction in) {
+        for (Instruction b; in.isInDelaySlot() && (b = in.getPrevious()) != null; ) in = b;
+        return in.getMinAddress();
+    }
+
+    /** The end of `in`, or of its delay slots. */
+    private static Address tail(Instruction in) {
+        for (Instruction n = in.getNext(); n != null && n.isInDelaySlot(); n = n.getNext()) in = n;
+        return in.getMaxAddress();
+    }
+
+    // ── what it was ───────────────────────────────────────────────────────
+
+    /** The range of the instruction that was at `a` before it was written
+     *  over; null where none was. */
+    public static AddressRange before(Program p, Address a) {
+        StringPropertyMap was = p.getUsrPropertyManager().getStringPropertyMap(WAS);
+        return was == null ? null : before(was, a);
+    }
+
+    private static AddressRange before(StringPropertyMap was, Address a) {
+        Address at = was.hasProperty(a) ? a : was.getPreviousPropertyAddress(a);
+        if (at == null || !at.hasSameAddressSpace(a)) return null;
+        int size = JsonParser.parseString(was.getString(at)).getAsJsonObject().get("bytes").getAsString().length() / 2;
+        return a.subtract(at) < size ? new AddressRangeImpl(at, at.add(size - 1)) : null;
+    }
+
+    /** What disassembly alone doesn't say of `in`. */
+    private JsonObject said(Instruction in) {
+        JsonObject o = Json.obj("bytes", Bytes.toHex(bytes(in)));
+        if (in.getFlowOverride() != FlowOverride.NONE) o.addProperty("flow", in.getFlowOverride().name());
+        AddressMap map = ((ProgramDB) p).getAddressMap();
+        if (in.isFallThroughOverridden()) {
+            // to nowhere: the instruction ends its function there
+            o.addProperty("falls", in.getFallThrough() == null ? "" : String.valueOf(map.getKey(in.getFallThrough(), true)));
+        }
+        JsonArray refs = new JsonArray(), equates = new JsonArray();
+        for (Reference r : in.getReferencesFrom()) {
+            if (r.getSource() == SourceType.DEFAULT) continue;
+            JsonObject to = Json.obj("to", map.getKey(r.getToAddress(), true), "type", r.getReferenceType().getValue(),
+                "source", r.getSource().name(), "op", r.getOperandIndex(), "primary", r.isPrimary());
+            if (r instanceof OffsetReference off) Json.putAll(to, "base", map.getKey(off.getBaseAddress(), true), "offset", off.getOffset());
+            if (r instanceof ShiftedReference s) to.addProperty("shift", s.getShift());
+            refs.add(to);
+        }
+        for (Equate e : p.getEquateTable().getEquates(in.getMinAddress())) {
+            for (EquateReference r : e.getReferences(in.getMinAddress())) {
+                equates.add(Json.obj("name", e.getName(), "value", e.getValue(), "op", r.getOpIndex(), "hash", r.getDynamicHashValue()));
+            }
+        }
+        if (!refs.isEmpty()) o.add("refs", refs);
+        if (!equates.isEmpty()) o.add("equates", equates);
+        return o;
+    }
+
+    /** What was said of `in` again, if its bytes are what they were. */
+    private void back(Instruction in) throws Exception {
+        Address at = in.getMinAddress();
+        String said = was.getString(at);
+        JsonObject o = said == null ? null : JsonParser.parseString(said).getAsJsonObject();
+        if (o == null || !Bytes.toHex(bytes(in)).equals(o.get("bytes").getAsString())) return;
+        was.remove(at);
+        if (o.has("flow")) in.setFlowOverride(FlowOverride.valueOf(o.get("flow").getAsString()));
+        AddressMap map = ((ProgramDB) p).getAddressMap();
+        if (o.has("falls")) {
+            String to = o.get("falls").getAsString();
+            in.setFallThrough(to.isEmpty() ? null : map.decodeAddress(Long.parseLong(to)));
+        }
+        if (o.has("refs")) for (JsonElement e : o.getAsJsonArray("refs")) refer(at, e.getAsJsonObject(), map);
+        if (o.has("equates")) for (JsonElement e : o.getAsJsonArray("equates")) name(at, e.getAsJsonObject());
+    }
+
+    private void refer(Address at, JsonObject o, AddressMap map) throws Exception {
+        ReferenceManager refs = p.getReferenceManager();
+        Address to = map.decodeAddress(o.get("to").getAsLong());
+        RefType type = RefTypeFactory.get(o.get("type").getAsByte());
+        SourceType source = SourceType.valueOf(o.get("source").getAsString());
+        int op = o.get("op").getAsInt();
+        Reference r;
+        if (to.isExternalAddress()) {
+            ExternalLocation there = p.getExternalManager().getExternalLocation(p.getSymbolTable().getPrimarySymbol(to));
+            if (there == null) return; // deleted since
+            r = refs.addExternalReference(at, op, there, source, type);
+        } else if (to.isStackAddress()) {
+            r = refs.addStackReference(at, op, (int) to.getOffset(), type, source);
+        } else if (to.isRegisterAddress()) {
+            r = refs.addRegisterReference(at, op, p.getRegister(to), type, source);
+        } else if (o.has("offset")) {
+            r = refs.addOffsetMemReference(at, map.decodeAddress(o.get("base").getAsLong()), true, o.get("offset").getAsLong(), type, source, op);
+        } else if (o.has("shift")) {
+            r = refs.addShiftedMemReference(at, to, o.get("shift").getAsInt(), type, source, op);
+        } else {
+            r = refs.addMemoryReference(at, to, type, source, op);
+        }
+        if (r != null && r.isPrimary() != o.get("primary").getAsBoolean()) refs.setPrimary(r, !r.isPrimary());
+    }
+
+    private void name(Address at, JsonObject o) throws Exception {
+        String name = o.get("name").getAsString();
+        Equate e = p.getEquateTable().getEquate(name);
+        if (e == null) e = p.getEquateTable().createEquate(name, o.get("value").getAsLong());
+        long hash = o.get("hash").getAsLong();
+        if (hash != 0) e.addReference(hash, at);
+        else e.addReference(at, o.get("op").getAsInt());
+    }
+
+    private static byte[] bytes(Instruction in) {
+        try {
+            return in.getParsedBytes();
+        } catch (MemoryAccessException e) {
+            throw Err.internal(in.getMinAddress() + ": " + e.getMessage());
+        }
+    }
+}

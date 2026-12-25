@@ -33,7 +33,7 @@ impl Ghidra {
         }
         let version = property(dir, "application.version")?;
         Some(Self {
-            dir: dir.to_path_buf(),
+            dir: absolute(dir),
             version,
             source: String::new(),
         })
@@ -211,6 +211,12 @@ fn first_supported(found: impl Iterator<Item = Ghidra>) -> Result<Ghidra, Error>
     Err(old.unwrap_or(Error::GhidraNotFound))
 }
 
+/// The bridge starts in a folder of its own, wherever a relative `PATH` or
+/// `JAVA_HOME` was found from.
+fn absolute(dir: &Path) -> PathBuf {
+    std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf())
+}
+
 /// A resolved JDK.
 #[derive(Debug, Clone)]
 pub struct Jdk {
@@ -229,7 +235,7 @@ impl Jdk {
         }
         let major = probe_major(home).filter(|&m| m >= JDK_MIN)?;
         Some(Jdk {
-            home: home.to_path_buf(),
+            home: absolute(home),
             major,
             source,
         })
@@ -384,6 +390,19 @@ mod tests {
             format!("application.name=Ghidra\napplication.version={version}\n"),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn an_install_is_told_from_the_root() {
+        let dir = tempfile::tempdir().unwrap();
+        install(dir.path(), "12.2");
+        let mut from_here = PathBuf::new();
+        for _ in std::env::current_dir().unwrap().components().skip(1) {
+            from_here.push("..");
+        }
+        from_here.push(dir.path().strip_prefix("/").unwrap());
+        let found = Ghidra::detect(&from_here).unwrap().dir;
+        assert!(found.is_absolute(), "{}", found.display());
     }
 
     #[test]

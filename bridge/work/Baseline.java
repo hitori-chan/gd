@@ -257,13 +257,19 @@ public final class Baseline {
         return said == null ? out : out.union(never.intersect(said.getAddressSet()));
     }
 
-    /** Someone said that `f` never returns, which may have been so before,
-     *  or that it does (in the write's transaction). */
+    /** Those someone said return, which else would be said not to. */
+    public static AddressSet saidReturn(Program p) {
+        return foundNever(p).subtract(never(p));
+    }
+
+    /** Someone says that `f` never returns, which may be so already, or that
+     *  it does (in the write's transaction, before it is done). Said of one
+     *  they had said returns, it is as it was found. */
     public static void say(Program p, Function f, boolean never) {
         if (!recorded(p)) return;
         AddressSet at = new AddressSet(f.getEntryPoint());
         AddressSetPropertyMap map = map(p, SAID, true);
-        if (never) map.add(at);
+        if (never && !saidReturn(p).contains(f.getEntryPoint())) map.add(at);
         else map.remove(at);
     }
 
@@ -278,9 +284,9 @@ public final class Baseline {
         if (recorded(p)) keep(p, FUNCTIONS, false, before, entries(p));
     }
 
-    /** `functions` never return, or do, by what someone said of another (in
-     *  the write's transaction). */
-    public static void follow(Program p, List<Function> functions, boolean never) {
+    /** `functions` never return, or do, by what someone said of another, or
+     *  would (in the write's transaction). */
+    public static void follow(Program p, Collection<Function> functions, boolean never) {
         if (functions.isEmpty() || !recorded(p)) return;
         AddressSet at = new AddressSet();
         for (Function f : functions) at.add(f.getEntryPoint());

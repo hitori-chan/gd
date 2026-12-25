@@ -61,6 +61,8 @@ public final class NoReturn {
     Set<Address> pads = Set.of();
     /** Functions people made, or set something of. */
     Predicate<Function> theirs = ByHand::has;
+    /** Functions people said return, whatever they call. */
+    AddressSetView back = new AddressSet();
     /** Data only code that goes refers to goes with it (undefined bytes,
      *  pointers): it may be that code's invention. */
     boolean data = true;
@@ -166,7 +168,7 @@ public final class NoReturn {
             Set<Function> next = new LinkedHashSet<>();
             for (Function f : todo) {
                 m.checkCancelled();
-                if (f.isDeleted() || f.isThunk() || f.hasNoReturn() || leaves(f, m)) continue;
+                if (f.isDeleted() || f.isThunk() || f.hasNoReturn() || back.contains(f.getEntryPoint()) || leaves(f, m)) continue;
                 f.setNoReturn(true);
                 out.add(f);
                 calls.addAll(calls(f));

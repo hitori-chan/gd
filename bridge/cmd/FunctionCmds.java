@@ -204,8 +204,9 @@ public final class FunctionCmds {
         Baseline.say(r.p, Prog.thunkBase(f), never);
         if (f.hasNoReturn() == never) return List.of();
         AddressSet before = Baseline.entries(r.p);
-        Returns.Also also = Returns.say(r.p, f, never, Baseline.saidNever(r.p), r.m);
+        Returns.Also also = Returns.say(r.p, f, never, Baseline.saidNever(r.p), Baseline.saidReturn(r.p), r.m);
         Baseline.follow(r.p, also.functions(), never);
+        Baseline.follow(r.p, also.held(), never);
         Baseline.follow(r.p, before);
         List<Address> cut = also.cut();
         if (!cut.isEmpty()) {

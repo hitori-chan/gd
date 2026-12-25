@@ -46,19 +46,19 @@ public final class ByHand implements AutoCloseable {
         before = Baseline.entries(p);
         AddressSet made = Baseline.recorded(p) ? Baseline.analyzed(p) : null;
         removed = made == null ? new AddressSet() : made.subtract(before);
+        never = Baseline.saidNever(p);
+        back = Baseline.saidReturn(p);
+        AddressSet said = never.union(back);
         for (Function f : fm.getFunctions(true)) {
             m.checkCancelled();
             Address a = f.getEntryPoint();
-            if (people(made, f)) theirs.add(a);
+            if (people(made, said, f)) theirs.add(a);
             if (Baseline.end(p, a) != null) bodies.put(a, f.getBody());
         }
         for (Address a : removed.getAddresses(true)) {
             Function in = fm.getFunctionContaining(a);
             if (in != null) bodies.put(in.getEntryPoint(), in.getBody());
         }
-        AddressSet now = Baseline.never(p), found = made == null ? now : Baseline.foundNever(p);
-        never = Baseline.saidNever(p);
-        back = found.subtract(now);
         OPEN.put(p, this);
     }
 
@@ -66,12 +66,13 @@ public final class ByHand implements AutoCloseable {
      *  while an analysis runs, by what there was before it. */
     public static Predicate<Function> people(Program p) {
         if (OPEN.containsKey(p)) return ByHand::has;
-        AddressSet made = Baseline.recorded(p) ? Baseline.analyzed(p) : null;
-        return f -> people(made, f);
+        AddressSet made = Baseline.recorded(p) ? Baseline.analyzed(p) : null, said = Baseline.saidNever(p).union(Baseline.saidReturn(p));
+        return f -> people(made, said, f);
     }
 
-    private static boolean people(AddressSet made, Function f) {
-        return made != null && !made.contains(f.getEntryPoint()) || touched(f);
+    /** `said`: those someone said never return, or do. */
+    private static boolean people(AddressSet made, AddressSet said, Function f) {
+        return made != null && !made.contains(f.getEntryPoint()) || said.contains(f.getEntryPoint()) || touched(f);
     }
 
     /** Someone set its prototype, a variable or a tag. (A name says so itself.) */
@@ -92,7 +93,7 @@ public final class ByHand implements AutoCloseable {
 
     /** Take back what the analysis made of it (in a transaction); also of
      *  one that was cancelled, so nothing stops this. */
-    public void restore() throws CancelledException {
+    public void restore() throws Exception {
         FunctionManager fm = p.getFunctionManager();
         for (Address a : removed.getAddresses(true)) Prog.remove(p, a);
         for (Map.Entry<Address, AddressSetView> e : bodies.entrySet()) {
@@ -113,7 +114,7 @@ public final class ByHand implements AutoCloseable {
         }
         for (Address a : never.union(back).getAddresses(true)) {
             Function f = a.isExternalAddress() ? external(a) : fm.getFunctionAt(a);
-            if (f != null && f.hasNoReturn() != never.contains(a)) Returns.say(p, f, never.contains(a), never, TaskMonitor.DUMMY);
+            if (f != null && f.hasNoReturn() != never.contains(a)) Returns.say(p, f, never.contains(a), never, back, TaskMonitor.DUMMY);
         }
     }
 

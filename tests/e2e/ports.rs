@@ -989,6 +989,49 @@ fn kept_behind() {
     kept(&["fn", "noret", "f", "--off"]);
     assert_eq!(all(), were);
 
+    // In any order: what is said of `f` holds, whatever is said of what it
+    // calls, and taken back it leaves nothing.
+    let (noted, said, not) = (
+        "fn noret 0x0010115e",
+        "fn noret 0x00101168",
+        "fn noret 0x00101168 --off",
+    );
+    let told = || -> Vec<String> {
+        let all = set();
+        all.lines()
+            .filter(|l| l.contains("noret"))
+            .map(String::from)
+            .collect()
+    };
+    for order in [
+        &[
+            ("f", vec![said]),
+            ("note", vec![noted, said]),
+            ("f --off", vec![noted, not]),
+            ("note --off", vec![]),
+        ][..],
+        &[
+            ("note", vec![noted]),
+            ("f --off", vec![noted, not]),
+            ("f", vec![noted]),
+            ("note --off", vec![]),
+        ],
+        &[
+            ("0x101148", vec!["fn noret 0x00101148"]),
+            ("f --off", vec!["fn noret 0x00101148", not]),
+            ("note", vec!["fn noret 0x00101148", noted, not]),
+            ("note --off", vec!["fn noret 0x00101148", not]),
+            ("0x101148 --off", vec![]),
+        ],
+    ] {
+        for (say, left) in order {
+            let args: Vec<_> = ["fn", "noret"].into_iter().chain(say.split(' ')).collect();
+            kept(&args);
+            assert_eq!(told(), *left, "{say}, of {order:?}");
+        }
+        assert_eq!(all(), were, "{order:?}");
+    }
+
     // A function someone made of the code behind the call is no other: `f`
     // runs on into it.
     kept(&["fn", "noret", "note"]);

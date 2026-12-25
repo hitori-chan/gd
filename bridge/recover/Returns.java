@@ -8,6 +8,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.stream.Stream;
 
 import bridge.program.Gaps;
 import bridge.program.Handlers;
@@ -19,6 +23,8 @@ import bridge.work.Kept;
 
 import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.cmd.function.CreateFunctionCmd;
+import ghidra.app.plugin.core.analysis.AnalysisWorker;
+import ghidra.app.plugin.core.analysis.AutoAnalysisManager;
 import ghidra.app.util.PseudoDisassembler;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
@@ -29,6 +35,7 @@ import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.Listing;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.symbol.SourceType;
+import ghidra.util.SystemUtilities;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 
@@ -41,30 +48,59 @@ public final class Returns {
     private final NavigableMap<Address, UnwindTable.Entry> unwound;
     /** Functions someone said never return, and those someone removed. */
     private final AddressSetView said, removed;
+    private final Set<Function> held = new LinkedHashSet<>();
     private final List<Address> cut = new ArrayList<>();
 
-    private Returns(Program p, AddressSetView said, TaskMonitor m) throws CancelledException {
+    private Returns(Program p, AddressSetView never, AddressSetView back, TaskMonitor m) throws CancelledException {
         this.p = p;
-        this.said = said;
+        said = never;
         removed = Baseline.removed(p);
         unwound = UnwindTable.read(p, m);
         n = new NoReturn(p);
         n.starts = unwound.keySet();
         n.pads = Handlers.landings(p, m);
         n.theirs = ByHand.people(p);
+        n.back = back;
         n.data = false; // the file's, or made for code that may come back
     }
 
-    /** The functions that so never return, or do, as well; and the calls that
-     *  end their functions still, as another starts behind. */
-    public record Also(List<Function> functions, List<Address> cut) {}
+    /** The functions that so never return, or do, as well; those that would,
+     *  but for what someone said of them; and the calls that end their
+     *  functions still, as another starts behind. */
+    public record Also(List<Function> functions, Set<Function> held, List<Address> cut) {}
 
     /** `f` never returns, or, not `never`, does (caller holds a
-     *  transaction); of the functions `said` has, none returns by that. */
-    public static Also say(Program p, Function f, boolean never, AddressSetView said, TaskMonitor m) throws CancelledException {
-        Returns r = new Returns(p, said, m);
+     *  transaction); those someone said never return, and those they said do,
+     *  stay as they are. */
+    public static Also say(Program p, Function f, boolean never, AddressSetView saidNever, AddressSetView saidReturn, TaskMonitor m)
+            throws Exception {
         Function of = Prog.thunkBase(f);
-        return new Also(never ? r.never(of, m) : r.back(of, m), r.cut);
+        return alone(p, m, () -> {
+            Returns r = new Returns(p, saidNever, saidReturn, m);
+            return new Also(never ? r.never(of, m) : r.back(of, m), r.held, r.cut);
+        });
+    }
+
+    /** Run `body`, and no analysis: ClearFlowAndRepairCmd starts what is
+     *  queued, which is some for every change since the program was opened.
+     *  In a window Ghidra analyses each change anyway. */
+    private static <T> T alone(Program p, TaskMonitor m, Callable<T> body) throws Exception {
+        if (!SystemUtilities.isInHeadlessMode()) return body.call();
+        AutoAnalysisManager am = AutoAnalysisManager.getAnalysisManager(p);
+        FutureTask<T> task = new FutureTask<>(body);
+        am.scheduleWorker(new AnalysisWorker() {
+            @Override public String getWorkerName() { return "gd"; }
+            @Override public boolean analysisWorkerCallback(Program on, Object context, TaskMonitor both) {
+                am.cancelQueuedTasks();
+                task.run();
+                return true;
+            }
+        }, null, false, m);
+        try {
+            return task.get();
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof Exception x ? x : e;
+        }
     }
 
     private List<Function> never(Function f, TaskMonitor m) throws CancelledException {
@@ -72,6 +108,9 @@ public final class Returns {
         f.setNoReturn(true);
         n.end(n.calls(f), m);
         List<Function> also = n.stay(n.callers(f), m);
+        for (Function g : Stream.concat(Stream.of(f), also.stream()).toList()) {
+            for (Function by : n.callers(g)) if (!also.contains(by) && said.contains(by.getEntryPoint()) && !n.leaves(by, m)) held.add(by);
+        }
         kept.back();
         return also;
     }
@@ -99,7 +138,12 @@ public final class Returns {
             Unwind.fix(p, longer, m);
             all.addAll(longer);
             for (Function by : n.callers(f)) {
-                if (!by.hasNoReturn() || said.contains(by.getEntryPoint()) || !n.leaves(by, m)) continue;
+                boolean theirs = said.contains(by.getEntryPoint()) || n.back.contains(by.getEntryPoint());
+                if (!by.hasNoReturn() && !theirs || !n.leaves(by, m)) continue;
+                if (theirs) {
+                    held.add(by);
+                    continue;
+                }
                 by.setNoReturn(false);
                 out.add(by);
             }

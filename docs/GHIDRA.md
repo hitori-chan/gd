@@ -65,6 +65,12 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
   start the unwind tables have (`UnwindTable.known`) before each run, which
   forgets them: git takes four minutes in all, with the same functions in
   tar, readelf and bash.
+- **What starts analysis**: a program's `AutoAnalysisManager`, once there is
+  one, queues some for each change made to it, and `ClearFlowAndRepairCmd`
+  runs what is queued. It has variables on the stack made again, without
+  their comments. `Returns.alone` holds it off: `scheduleWorker` without
+  `analyzeChanges`, and `cancelQueuedTasks` in the worker, as changes made
+  just before are queued when that begins.
 - **Constant propagation** (`SymbolicPropogator`) goes on at each target of
   a computed jump with a copy of its state, at every arrival, and a copy
   grows with each target still to go to. An interpreter's loop of 226 cases

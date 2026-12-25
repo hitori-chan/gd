@@ -1152,6 +1152,22 @@ fn patched_ways() {
             "fn noret 0x101122 --off",
             "patch rm 0x101122",
         ],
+        // in two cases of the switch, which Ghidra so doesn't find
+        &[
+            ends,
+            "patch bytes 0x1011f0 c15c74d0",
+            "patch bytes 0x1011fd 4036c9b7",
+            goes,
+            "patch rm 0x1011f0",
+            "patch rm 0x1011fd",
+        ],
+        // the stack is another without its `sub rsp`
+        &[
+            "fn noret 0x101135",
+            "patch nop 0x10116b",
+            "fn noret 0x101135 --off",
+            "patch rm 0x10116b",
+        ],
         // what refers to the stack, in no function meanwhile
         &[
             "patch nop 0x10117d",
@@ -1185,13 +1201,24 @@ fn patched_ways() {
     run(ends);
     let cut = code();
     run(goes);
-    for (patch, at) in [("nop", "0x10117d"), ("bytes", "0x10119b 0606")] {
-        run(&format!("patch {patch} {at}"));
-        run(ends);
-        run(&format!("patch rm {}", &at[..8]));
-        assert_eq!(code(), cut, "{patch} {at}");
+    for order in [
+        &["patch nop 0x10117d", ends, "patch rm 0x10117d"][..],
+        &["patch bytes 0x10119b 0606", ends, "patch rm 0x10119b"],
+        // the call itself too, which ends the code once it is back
+        &[
+            "patch nop 0x10118f",
+            "patch nop 0x101178",
+            ends,
+            "patch rm 0x101178",
+            "patch rm 0x10118f",
+        ],
+    ] {
+        for line in order {
+            run(line);
+        }
+        assert_eq!(code(), cut, "{order:?}");
         run(goes);
-        assert_eq!(all(), were, "{patch} {at}");
+        assert_eq!(all(), were, "{order:?}");
     }
 
     // The call that never returned, gone: `f` returns, and has the rest.
@@ -1413,6 +1440,19 @@ fn tails_mips() {
     on("tails_mips", &["fn", "noret", "twice", "--off"]);
     assert_ne!(all(), were);
     on("tails_mips", &["patch", "rm", "0x20964"]);
+    assert_eq!(all(), were);
+
+    // Behind the slot of a call that ends the code nothing leads to a patch.
+    let count = "return p.getListing().getNumInstructions();";
+    let code = || on("tails_mips", &["java", count]);
+    on("tails_mips", &["fn", "noret", "twice"]);
+    let cut = code();
+    on("tails_mips", &["fn", "noret", "twice", "--off"]);
+    on("tails_mips", &["patch", "nop", "0x20978"]);
+    on("tails_mips", &["fn", "noret", "twice"]);
+    on("tails_mips", &["patch", "rm", "0x20978"]);
+    assert_eq!(code(), cut);
+    on("tails_mips", &["fn", "noret", "twice", "--off"]);
     assert_eq!(all(), were);
 }
 

@@ -163,6 +163,17 @@ public final class Rewritten {
         return out;
     }
 
+    /** What was written over and is an instruction, whether anything leads
+     *  there or not. */
+    public static AddressSet read(Program p) {
+        AddressSet out = new AddressSet();
+        StringPropertyMap was = p.getUsrPropertyManager().getStringPropertyMap(WAS);
+        if (was != null) for (Address a : was.getPropertyIterator()) {
+            if (!none(was, a) && p.getListing().getInstructionContaining(a) != null) out.add(a);
+        }
+        return out;
+    }
+
     /** There was no code at `a`. */
     private static boolean none(StringPropertyMap was, Address a) {
         return JsonParser.parseString(was.getString(a)).getAsJsonObject().has("none");
@@ -170,8 +181,17 @@ public final class Rewritten {
 
     private static boolean leads(Program p, Address a) {
         for (Reference r : p.getReferenceManager().getReferencesTo(a)) if (r.getReferenceType().isFlow()) return true;
+        return into(p, a) != null;
+    }
+
+    /** The instruction that goes on to `a`, or whose delay slot is there;
+     *  null for none. What is in a slot itself says it goes on, whatever the
+     *  branch does. */
+    public static Instruction into(Program p, Address a) {
         Instruction in = a.previous() == null ? null : p.getListing().getInstructionContaining(a.previous());
-        return in != null && (a.equals(in.getFallThrough()) || in.getDelaySlotDepth() > 0);
+        int slots = 0;
+        for (; in != null && in.isInDelaySlot(); in = in.getPrevious()) slots++;
+        return in != null && (a.equals(in.getFallThrough()) || in.getDelaySlotDepth() > slots) ? in : null;
     }
 
     /** Where code may go on from `a`: past what a patch made no instruction. */

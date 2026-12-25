@@ -130,10 +130,12 @@ public final class Returns {
     /** `body` clears code, and with it what is there. */
     private void clearing(TaskMonitor m, Clears body) throws CancelledException {
         Kept kept = new Kept(p, m);
-        AddressSet written = Rewritten.code(p, m), gone = starts(m);
+        AddressSet written = Rewritten.code(p, m), read = Rewritten.read(p), gone = starts(m);
         body.run();
         for (Address a : starts(m).subtract(gone).getAddresses(true)) if (!reached(p.getFunctionManager().getFunctionAt(a))) Prog.remove(p, a);
         kept.back();
+        // no function's any more by then, and cleared as such
+        written.add(read.subtract(Rewritten.read(p)));
         AddressSet behind = Rewritten.cut(p, written, m);
         // what refers to one Ghidra may make a function
         for (Address a : removed.getAddresses(true)) Prog.remove(p, a);

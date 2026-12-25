@@ -21,10 +21,13 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressRange;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
+import ghidra.program.model.data.Undefined;
 import ghidra.program.model.listing.FlowOverride;
 import ghidra.program.model.listing.Function;
+import ghidra.program.model.listing.FunctionIterator;
 import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.Program;
+import ghidra.program.model.listing.Variable;
 import ghidra.program.model.mem.MemoryBlock;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.symbol.RefType;
@@ -89,6 +92,9 @@ public final class Rerouted {
             m.checkCancelled();
             for (Address from : leading(p, a)) if (p.getFunctionManager().getFunctionContaining(from) instanceof Function f) of.add(f);
         }
+        // cases that lead there weren't found for the patch
+        FunctionIterator before = p.getFunctionManager().getFunctions(range.getMinAddress(), false);
+        if (restores && before.hasNext() && before.next() instanceof Function f && r.lost(f)) of.add(f);
         r.were.addAll(r.were(of));
         return r;
     }
@@ -151,6 +157,7 @@ public final class Rerouted {
                 r.n.end(r.ended(ended, m), m);
                 if (!since.isEmpty()) r.end(since, m);
                 if (!anew.isEmpty()) r.found(anew, m);
+                if (restores) unused();
                 bodies();
                 // the cases of a switch, read by that
                 led.add(all().subtract(known));
@@ -175,6 +182,24 @@ public final class Rerouted {
             for (Was w : were) keep(p, RETURNS, w.f.getEntryPoint(), null);
         }
         return now;
+    }
+
+    /** Without the variables that Ghidra made for the patch: it makes one
+     *  where code refers to the stack. One with a type is someone's. */
+    private void unused() {
+        for (Was w : were) {
+            if (w.f.isDeleted()) continue;
+            for (Variable v : w.f.getLocalVariables()) {
+                if (v.isStackVariable() && v.getSource() == SourceType.DEFAULT && v.getComment() == null && Undefined.isUndefined(v.getDataType())
+                    && p.getReferenceManager().getReferencesTo(v).length == 0) w.f.removeVariable(v);
+            }
+        }
+    }
+
+    /** `f` has a jump that nobody knows where it goes. */
+    private boolean lost(Function f) throws CancelledException {
+        for (Instruction in : p.getListing().getInstructions(code(p, f, m), true)) if (lost(in)) return true;
+        return false;
     }
 
     /** The functions go on where what an earlier patch led to, and nothing
@@ -441,8 +466,7 @@ public final class Rerouted {
     private static List<Address> leading(Program p, Address a) {
         List<Address> out = new ArrayList<>();
         for (Reference r : p.getReferenceManager().getReferencesTo(a)) if (r.getReferenceType().isFlow()) out.add(r.getFromAddress());
-        Instruction before = a.previous() == null ? null : p.getListing().getInstructionContaining(a.previous());
-        if (before != null && (a.equals(before.getFallThrough()) || before.getDelaySlotDepth() > 0)) out.add(before.getMinAddress());
+        if (Rewritten.into(p, a) instanceof Instruction before) out.add(before.getMinAddress());
         return out;
     }
 

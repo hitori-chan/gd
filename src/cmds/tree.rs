@@ -190,14 +190,17 @@ fn renamed(code: &str, names: &HashMap<&str, &str>) -> String {
     .into_owned()
 }
 
+/// A function's C, or why it has none.
+type C = std::result::Result<String, String>;
+
 /// The normalized C of each function, by address, those in `names` under
-/// the name it has for them; none for one that has no C.
+/// the name it has for them.
 fn decompiled(
     app: &App,
     s: &mut Session,
     at: &[String],
     names: &HashMap<&str, &str>,
-) -> Result<HashMap<String, String>> {
+) -> Result<HashMap<String, C>> {
     if at.is_empty() {
         return Ok(HashMap::new());
     }
@@ -206,17 +209,27 @@ fn decompiled(
         json!({"targets": at, "timeout_secs": app.decompile_timeout()}),
     )?;
     // a row for each, in order
-    let each = at.iter().zip(rows_of(d));
+    let lacks = std::iter::repeat(Json::Null);
+    let each = at.iter().zip(rows_of(d).into_iter().chain(lacks));
     Ok(each
-        .filter_map(|(at, r)| {
-            let code = renamed(r["code"].as_str()?, names);
-            Some((at.clone(), normalize_c(&code)))
+        .map(|(at, r)| {
+            let c = match r["code"].as_str() {
+                Some(code) => Ok(normalize_c(&renamed(code, names))),
+                None => Err(r["error"].as_str().unwrap_or("no C").to_string()),
+            };
+            (at.clone(), c)
         })
         .collect())
 }
 
+/// Whether what the bridge says of a function without C is that there is
+/// none to have: an import's.
+fn no_code(why: &str) -> bool {
+    why.contains("no code in this program")
+}
+
 /// What differs; None: nothing.
-fn row(r: &Row, ca: &HashMap<String, String>, cb: &HashMap<String, String>) -> Option<Json> {
+fn row(r: &Row, ca: &HashMap<String, C>, cb: &HashMap<String, C>) -> Option<Json> {
     let node = r.here.as_ref().or(r.there.as_ref())?;
     let one = |status: &str| json!({"name": node.name, "depth": node.depth, "status": status});
     let (Some(x), Some(y)) = (&r.here, &r.there) else {
@@ -226,12 +239,17 @@ fn row(r: &Row, ca: &HashMap<String, String>, cb: &HashMap<String, String>) -> O
             "only there"
         }));
     };
-    match (ca.get(&x.at), cb.get(&y.at)) {
-        // an import on both sides
-        (None, None) => None,
-        (None, Some(_)) => Some(one("no C here")),
-        (Some(_), None) => Some(one("no C there")),
-        (Some(cx), Some(cy)) => {
+    let failed = |status: &str, why: &str| {
+        let mut row = one(status);
+        row["error"] = json!(why);
+        Some(row)
+    };
+    match (ca.get(&x.at)?, cb.get(&y.at)?) {
+        (Err(a), Err(b)) if no_code(a) && no_code(b) => None,
+        (Err(a), Err(b)) => failed("no C", if no_code(a) { b } else { a }),
+        (Err(why), Ok(_)) => failed("no C here", why),
+        (Ok(_), Err(why)) => failed("no C there", why),
+        (Ok(cx), Ok(cy)) => {
             let c = Alike::of(cx, cy);
             (c.added + c.removed > 0).then(|| {
                 json!({
@@ -335,13 +353,15 @@ mod tests {
             ..Side::default()
         };
         let p = Pair {
-            here: side(&[0x10, 0x11, 0x12, 0x13, 0x14]),
-            there: side(&[0x20, 0x21, 0x22, 0x23, 0x24]),
+            here: side(&[0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16]),
+            there: side(&[0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26]),
             matches: vec![
                 m(0x11, 0x21, 0.9),
                 m(0x12, 0x22, 0.3),
                 m(0x13, 0x23, 0.9),
                 m(0x14, 0x24, 0.9),
+                m(0x15, 0x25, 0.9),
+                m(0x16, 0x26, 0.9),
             ],
             ..Pair::default()
         };
@@ -353,19 +373,49 @@ mod tests {
             (0x13, 2),
             (0x14, 2),
             (0x90, 1),
+            (0x15, 2),
+            (0x16, 2),
         ]);
-        let mut there = nodes(&[(0x20, 0), (0x22, 1), (0x21, 2), (0x24, 1), (0x98, 1)]);
+        let mut there = nodes(&[
+            (0x20, 0),
+            (0x22, 1),
+            (0x21, 2),
+            (0x24, 1),
+            (0x98, 1),
+            (0x25, 2),
+            (0x26, 2),
+        ]);
         // an import both call
         here[5].name = "puts".into();
         there[4].name = "puts".into();
         let pairs = paired(&p, here, there);
-        let c = |v: &[(u64, &str)]| -> HashMap<String, String> {
+        type Given<'a> = &'a [(u64, std::result::Result<&'a str, &'a str>)];
+        let c = |v: Given| -> HashMap<String, C> {
             v.iter()
-                .map(|(a, c)| (format!("{a:08x}"), c.to_string()))
+                .map(|(a, c)| {
+                    let c = c.map(str::to_string).map_err(str::to_string);
+                    (format!("{a:08x}"), c)
+                })
                 .collect()
         };
-        let ca = c(&[(0x10, "a\nb\nc\n"), (0x11, "x\n")]);
-        let cb = c(&[(0x20, "a\nz\nc\n"), (0x21, "x\n"), (0x24, "y\n")]);
+        let import = Err("puts is an import: no code in this program");
+        let late = Err("Decompiler timed out");
+        let ca = c(&[
+            (0x10, Ok("a\nb\nc\n")),
+            (0x11, Ok("x\n")),
+            (0x14, import),
+            (0x90, import),
+            (0x15, late),
+            (0x16, import),
+        ]);
+        let cb = c(&[
+            (0x20, Ok("a\nz\nc\n")),
+            (0x21, Ok("x\n")),
+            (0x24, Ok("y\n")),
+            (0x98, import),
+            (0x25, late),
+            (0x26, late),
+        ]);
         let rows: Vec<Json> = pairs.iter().filter_map(|r| row(r, &ca, &cb)).collect();
         assert_eq!(
             rows,
@@ -373,7 +423,9 @@ mod tests {
                 json!({"name": "f10", "depth": 0, "status": "changed", "similarity": 0.667, "added": 1, "removed": 1}),
                 json!({"name": "f12", "depth": 1, "status": "only here"}),
                 json!({"name": "f13", "depth": 2, "status": "only here"}),
-                json!({"name": "f14", "depth": 2, "status": "no C here"}),
+                json!({"name": "f14", "depth": 2, "status": "no C here", "error": "puts is an import: no code in this program"}),
+                json!({"name": "f15", "depth": 2, "status": "no C", "error": "Decompiler timed out"}),
+                json!({"name": "f16", "depth": 2, "status": "no C", "error": "Decompiler timed out"}),
                 json!({"name": "f22", "depth": 1, "status": "only there"}),
             ]
         );

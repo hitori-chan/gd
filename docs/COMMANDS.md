@@ -1154,9 +1154,10 @@ with `gd -d OTHER batch FILE`.
   `diff prog` matches it with), and what each calls, N calls deep, paired
   as `diff prog` matches it. Rows are `name`, `depth`, `status`
   (`changed`, `only here`, `only there`: the other doesn't call it so
-  near; `no C here`, `no C there`), `similarity`, `added` and `removed`,
-  of the C as `--normalize` has it, a function matched having one name on
-  both sides. A note counts those that are the same.
+  near; `no C here`, `no C there`, or `no C` of either: `error` says why),
+  `similarity`, `added` and `removed`, of the C as `--normalize` has it, a
+  function matched having one name on both sides. A note counts those that
+  are the same, an import on both sides too.
 - `diff data` rows: `offset`, `address`, `other_address`, `size`,
   `bytes`, `other_bytes`. `--as ptr` compares slot by slot by what each
   pointer points to, so a table moved by a relink shows only real changes

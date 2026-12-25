@@ -18,6 +18,7 @@ import ghidra.framework.model.DomainFolder;
 import ghidra.framework.model.DomainObject;
 import ghidra.framework.model.Project;
 import ghidra.program.database.ProgramContentHandler;
+import ghidra.program.database.data.DataTypeManagerDB;
 import ghidra.program.model.address.AddressSpace;
 import ghidra.program.model.address.GenericAddressSpace;
 import ghidra.program.model.listing.Function;
@@ -154,7 +155,17 @@ public final class Programs {
     private Open open(DomainFile df) {
         Open o = opened(df);
         if (!gui) plainAddresses(o.p);
+        conventions(o.p);
         return o;
+    }
+
+    /** Ghidra reads the names of a program's calling conventions when one is
+     *  first asked for, also after an undo, and lets threads look into them
+     *  half read. A method whose `__thiscall` isn't found then has no `this`
+     *  until the program is opened again: so they are read here, before a
+     *  request's threads ask. */
+    private static void conventions(Program p) {
+        if (p.getDataTypeManager() instanceof DataTypeManagerDB d) d.getCallingConventionName(Byte.MAX_VALUE);
     }
 
     /** An address without its space's name is in the default one, where a

@@ -74,6 +74,26 @@ fn one_name() {
     };
     assert_eq!(at(&one), ["0x8"], "{fields:?}");
     assert_eq!(at(&two), ["0x0", "0x18"], "{fields:?}");
+    conventions_known();
+}
+
+/// The calling conventions' names, which an undo makes Ghidra forget, are
+/// read again before a request's threads look for `__thiscall`, or methods
+/// lose their `this`.
+fn conventions_known() {
+    on("twins", &["cmt", "set", "run", "undone"]);
+    on("twins", &["undo"]);
+    let code = "Object at = p.getDataTypeManager();\n\
+        for (String name : List.of(\"callingConventionAdapter\", \"callingConventionIDToNameMap\")) {\n\
+            Class<?> c = at.getClass();\n\
+            while (!Arrays.stream(c.getDeclaredFields()).anyMatch(f -> f.getName().equals(name))) c = c.getSuperclass();\n\
+            var field = c.getDeclaredField(name);\n\
+            field.setAccessible(true);\n\
+            at = field.get(at);\n\
+        }\n\
+        String.valueOf(at)";
+    let names = on("twins", &["java", code]);
+    assert!(names.contains("__thiscall"), "{names}");
 }
 
 /// Which base a second vtable is for, where an empty one is at the same

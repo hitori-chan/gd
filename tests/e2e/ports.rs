@@ -906,25 +906,34 @@ fn never_returns() {
 
 /// Code a call no longer ends is read again as the import had it: with its
 /// references, the cases of its switch, what is on the stack, and the
-/// functions only it calls (tests/fixtures/again.c).
+/// functions only it calls; Thumb as Thumb, and MIPS's table of pointers
+/// with their names (tests/fixtures/again.c).
 fn read_again() {
-    gd_ok(&["open", "again_aarch64.o", "--name", "again"]);
-    let again = |args: &[&str]| on("again", args);
-    let all = || {
-        [
-            again(&["dis", "f"]),
-            again(&["xref", "from", "f"]),
-            again(&["fn", "ls", "--fields", "address,size,name"]),
-        ]
-        .join("\n")
-    };
-    let were = all();
-    assert!(were.contains("behind") && were.contains("local_"), "{were}");
-    let d = json_obj("fn noret", &again(&["fn", "noret", "note"]));
-    assert_eq!(d["also"], json!(["f"]), "{d}");
-    assert!(!all().contains("behind"), "{}", all());
-    again(&["fn", "noret", "note", "--off"]);
-    assert_eq!(all(), were);
+    for (file, name) in [
+        ("again_aarch64.o", "again"),
+        ("again_thumb.o", "again_thumb"),
+        ("again_mips.o", "again_mips"),
+    ] {
+        gd_ok(&["open", file, "--name", name]);
+        let again = |args: &[&str]| on(name, args);
+        let all = || {
+            [
+                again(&["dis", "f"]),
+                again(&["xref", "from", "f"]),
+                again(&["fn", "ls", "--fields", "address,size,name"]),
+                again(&["mem", "data"]),
+            ]
+            .join("\n")
+        };
+        let were = all();
+        assert!(were.contains("behind"), "{file}: {were}");
+        let d = json_obj("fn noret", &again(&["fn", "noret", "note"]));
+        assert_eq!(d["also"], json!(["f"]), "{file}: {d}");
+        assert!(all().lines().count() < were.lines().count(), "{file}");
+        again(&["fn", "noret", "note", "--off"]);
+        assert_eq!(all(), were, "{file}");
+    }
+    assert!(on("again", &["dis", "f"]).contains("local_"));
 }
 
 /// What someone set in the code behind a call stays when that goes, and

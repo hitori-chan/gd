@@ -1,7 +1,9 @@
 /* What `fn noret note --off` reads again: `f` ends at its first call of
  * `note`, and has a text's address, a switch and what it kept on the stack
- * behind it. Built with
- *   clang --target=aarch64-linux-gnu -O1 -ffreestanding -fno-optimize-sibling-calls -c -o again_aarch64.o again.c */
+ * behind it. Built with, F being `-O1 -ffreestanding -fno-optimize-sibling-calls`,
+ *   clang --target=aarch64-linux-gnu $F -c -o again_aarch64.o again.c
+ *   clang --target=thumbv7m-none-eabi $F -c -o again_thumb.o again.c
+ *   clang --target=mips-linux-gnu -fPIC $F -c -o again_mips.o again.c */
 #define NI __attribute__((noinline))
 volatile int sink;
 int table[64];

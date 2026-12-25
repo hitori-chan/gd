@@ -61,6 +61,9 @@ public final class NoReturn {
     Set<Address> pads = Set.of();
     /** Functions people made, or set something of. */
     Predicate<Function> theirs = ByHand::has;
+    /** Data only code that goes refers to goes with it (undefined bytes,
+     *  pointers): it may be that code's invention. */
+    boolean data = true;
     /** Those that nothing says return, while they are looked for. */
     private Set<Function> never = Set.of();
     private final Needs needs;
@@ -205,7 +208,7 @@ public final class NoReturn {
                 break;
             }
         }
-        if (!dead.isEmpty()) new ClearFlowAndRepairCmd(dead, known(m), true, false, true).applyTo(p, m);
+        if (!dead.isEmpty()) new ClearFlowAndRepairCmd(dead, known(m), data, false, true).applyTo(p, m);
         for (Function f : callers) {
             m.checkCancelled();
             if (!f.isDeleted()) CreateFunctionCmd.fixupFunctionBody(p, f, m);
@@ -214,9 +217,9 @@ public final class NoReturn {
 
     /** Where code that ends there leaves alone what it leads to: the tables'
      *  functions, stubs, those with a name of the file's or the user's, or
-     *  other work of theirs, and those something else refers to as well. Ghidra would find that out
-     *  too, by following each and all it calls, for each call: minutes in a
-     *  Go program, which has no such table. */
+     *  other work of theirs, and those something else refers to as well.
+     *  Ghidra would find that out too, by following each and all it calls,
+     *  for each call: minutes in a Go program, which has no such table. */
     private AddressSet known(TaskMonitor m) throws CancelledException {
         AddressSet out = new AddressSet();
         for (Address a : starts) out.add(a);

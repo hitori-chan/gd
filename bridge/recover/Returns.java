@@ -52,6 +52,7 @@ public final class Returns {
         n.starts = unwound.keySet();
         n.pads = Handlers.landings(p, m);
         n.theirs = ByHand.people(p);
+        n.data = false; // the file's, or made for code that may come back
     }
 
     /** The functions that so never return, or do, as well; and the calls that

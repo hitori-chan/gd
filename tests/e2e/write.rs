@@ -703,9 +703,9 @@ fn export() {
     let again = gd(&["-d", "ex", "open", "ex", "--fresh"]);
     let err = String::from_utf8_lossy(&again.stderr);
     let n = first.lines().filter(|l| !l.starts_with('#')).count();
-    let said = format!("ex held {n} settings: gd -d ex batch ");
+    let said = format!("ex held {n} settings: `gd -d ex batch ");
     let (_, file) = err.split_once(&said).unwrap_or_else(|| panic!("{err}"));
-    let (file, _) = file.split_once(" sets them again").unwrap();
+    let (file, _) = file.split_once("` sets them again").unwrap();
     assert_eq!(std::fs::read_to_string(file).unwrap(), first);
     ex(&["batch", file]);
 

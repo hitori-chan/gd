@@ -153,7 +153,7 @@ public final class Rewritten {
         Address behind = null; // bytes that are none
         if (was != null) for (Address a : was.getPropertyIterator()) {
             m.checkCancelled();
-            if (JsonParser.parseString(was.getString(a)).getAsJsonObject().has("none")) continue;
+            if (none(was, a)) continue;
             Instruction is = p.getListing().getInstructionContaining(a);
             boolean led = is != null ? led(p, is, loose) : a.equals(behind) || leads(p, a);
             if (led) out.add(a);
@@ -161,6 +161,11 @@ public final class Rewritten {
             behind = led && is == null ? before(was, a).getMaxAddress().next() : null;
         }
         return out;
+    }
+
+    /** There was no code at `a`. */
+    private static boolean none(StringPropertyMap was, Address a) {
+        return JsonParser.parseString(was.getString(a)).getAsJsonObject().has("none");
     }
 
     private static boolean leads(Program p, Address a) {
@@ -182,8 +187,11 @@ public final class Rewritten {
     public static AddressSet cut(Program p, AddressSetView before, TaskMonitor m) throws CancelledException {
         AddressSet behind = new AddressSet();
         StringPropertyMap was = p.getUsrPropertyManager().getStringPropertyMap(WAS);
-        for (Address a : before.subtract(code(p, m)).getAddresses(true)) {
+        AddressSet code = code(p, m), todo = before.subtract(code);
+        while (!todo.isEmpty()) {
             m.checkCancelled();
+            Address a = todo.getMinAddress();
+            todo.delete(a, a);
             AddressSet had = new AddressSet(before(was, a));
             Disassembler.clearBadInstructionErrors(p, had, m);
             for (Instruction in : p.getListing().getInstructions(had, true)) {
@@ -193,7 +201,9 @@ public final class Rewritten {
             o.addProperty("cut", true);
             was.add(a, o.toString());
             Address next = had.getMaxAddress().next();
-            if (next != null) behind.add(next);
+            if (next == null) continue;
+            if (was.hasProperty(next) && !none(was, next) && !code.contains(next)) todo.add(next); // what that ran on into
+            else behind.add(next);
         }
         return behind;
     }

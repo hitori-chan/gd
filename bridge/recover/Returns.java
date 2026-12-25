@@ -132,6 +132,7 @@ public final class Returns {
         Kept kept = new Kept(p, m);
         AddressSet written = Rewritten.code(p, m), gone = starts(m);
         body.run();
+        for (Address a : starts(m).subtract(gone).getAddresses(true)) if (!reached(p.getFunctionManager().getFunctionAt(a))) Prog.remove(p, a);
         kept.back();
         AddressSet behind = Rewritten.cut(p, written, m);
         // what refers to one Ghidra may make a function
@@ -140,6 +141,15 @@ public final class Returns {
         Rewritten.Mark.GONE.add(p, gone);
         AddressSetView left = n.left(behind, new AddressSet(), m);
         if (!left.isEmpty()) clear(left, m);
+    }
+
+    /** Code elsewhere goes to `f`. ClearFlowAndRepairCmd makes a function of
+     *  any code that is left beside what it cleared. */
+    private boolean reached(Function f) {
+        for (Reference r : p.getReferenceManager().getReferencesTo(f.getEntryPoint())) {
+            if (r.getReferenceType().isFlow() && !f.getBody().contains(r.getFromAddress())) return true;
+        }
+        return false;
     }
 
     private AddressSet starts(TaskMonitor m) throws CancelledException {

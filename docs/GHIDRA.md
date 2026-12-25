@@ -70,7 +70,8 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
   tar, readelf and bash. It then reads again what the code before what it
   cleared leads to: from a NOP left behind the call that is all of it, as a
   function of its own, for which the one it was in goes. `NoReturn.end` has
-  such a NOP cleared too.
+  such a NOP cleared too. Any other code left beside what it cleared becomes
+  a function as well: `Returns.clearing` takes away those nothing goes to.
 - **What starts analysis**: a program's `AutoAnalysisManager`, once there is
   one, queues some for each change made to it, and `ClearFlowAndRepairCmd`
   runs what is queued. It has variables on the stack made again, without

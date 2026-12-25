@@ -345,9 +345,25 @@ fn settings(text: &str) -> impl Iterator<Item = (String, String)> {
 }
 
 /// The type a definition of the export's own form makes: `struct
-/// __fixed(0x40) Foo { … }`, `typedef int Foo;`, `typedef int Foo(…);`.
+/// __fixed(0x40) Foo { … }`, `typedef int Foo;`, `typedef int Foo(…);`. A
+/// name in backquotes (`` `Foo<int, int>` ``) has its marks out of the way of
+/// C's.
 fn type_name(def: &str) -> String {
-    let head = def.split(['{', ';']).next().unwrap_or(def);
+    let (mut quoted, mut escaped) = (false, false);
+    let def: String = def
+        .chars()
+        .map(|c| {
+            let ends = c == '`' && !escaped;
+            escaped = quoted && c == '\\' && !escaped;
+            quoted ^= ends;
+            if quoted && c.is_ascii() && !ends {
+                char::from_u32(0xe000 + u32::from(c)).unwrap_or(c)
+            } else {
+                c
+            }
+        })
+        .collect();
+    let head = def.split(['{', ';']).next().unwrap_or(&def);
     let head = match head.strip_prefix("typedef ") {
         Some(t) => t.split(['(', '[']).next().unwrap_or(t).trim(),
         None => return head.split_once(") ").map_or(head, |(_, n)| n).trim().into(),
@@ -366,6 +382,7 @@ mod tests {
             "a b",
             "it's",
             "two\nlines 'and' \\n",
+            "word\n",
             "",
             "{ x }",
             "#1",
@@ -406,6 +423,27 @@ mod tests {
         );
         assert_eq!(of(old), Some(("a", "1")));
         assert_eq!(of("sym rename 0x10 old"), None);
+    }
+
+    #[test]
+    fn types_differ_by_name() {
+        let names = [
+            "struct __fixed(0x8) S { __at(0x0, 0x4) int a; };",
+            "union __fixed(0x4) U { int a; };",
+            "enum __fixed(0x4) E { A = 0x1 };",
+            "typedef int N[4];",
+            "typedef struct S *P;",
+            "typedef int F(char *s);",
+            "struct __fixed(0x8) `Foo<int, int>` { __at(0x0) `Foo<int, char>` a; };",
+            "struct __fixed(0x8) `Foo<int, char>` { __at(0x0) int a; };",
+            "typedef `Foo<int, char>` `struct { a\\` *b; }`;",
+            "typedef `Foo<int, char>` `struct { a\\` *c; }`;",
+        ]
+        .map(type_name);
+        assert_eq!(names[..6], ["S", "U", "E", "N", "P", "F"]);
+        let all: std::collections::BTreeSet<&String> = names.iter().collect();
+        assert_eq!(all.len(), names.len(), "{names:?}");
+        assert_eq!(names[7], type_name("struct __fixed(0x4) `Foo<int, char>`;"));
     }
 
     #[test]

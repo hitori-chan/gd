@@ -915,7 +915,10 @@ C with several types makes them all, and the reply names them.
 
 `type create` also takes the exact form `gd export` writes, one type at a
 time: `struct __fixed(SIZE) NAME { __at(OFFSET) TYPE NAME; … }`.
-Without `__at`, a member follows the one before it. Such a
+Without `__at`, a member follows the one before it; `__at(OFFSET, LENGTH)`
+gives one a length that isn't its type's. A name that isn't C's is between
+backquotes, with a backslash before a backquote or a backslash in it:
+``struct __fixed(0x10) `Pair<int, char>` { … }``. Such a
 structure is filled where it is, so what holds or points at it keeps it,
 and `struct __fixed(SIZE) NAME;` makes one only when there is none.
 

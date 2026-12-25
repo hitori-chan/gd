@@ -33,9 +33,11 @@ public final class Vtables {
      *  constant in `(*(code **)(*this + slot))`. */
     public record Slot(Vtable vtable, long slot) {}
 
-    /** A class: its typeinfo, bases and vtables (address order); a class
-     *  known only by its vtable symbol has no typeinfo and no bases. */
-    public record Cls(String name, Address typeinfo, List<String> bases, List<Vtable> vtables) {}
+    /** A class: its typeinfo, its bases, the `first` one, whose vtable the
+     *  class's own begins with (null: none, or not known), and vtables
+     *  (address order); a class known only by its vtable symbol has no
+     *  typeinfo and no bases. */
+    public record Cls(String name, Address typeinfo, List<String> bases, String first, List<Vtable> vtables) {}
 
     /** Classes by name. */
     public final List<Cls> classes;

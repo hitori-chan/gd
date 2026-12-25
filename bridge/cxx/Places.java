@@ -1,12 +1,13 @@
 package bridge.cxx;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Predicate;
 
 import ghidra.program.model.address.Address;
 
@@ -46,27 +47,33 @@ final class Places {
      *  `at` bytes into an object; null where that isn't known. */
     String at(Type t, long at) {
         Set<Type> found = new LinkedHashSet<>();
-        find(t, at, found, 0);
-        Type one = only(found, b -> polymorphic(b, 0));
-        if (one == null && found.stream().noneMatch(b -> polymorphic(b, 0))) {
-            one = only(found, b -> itanium && !again(t, b, 0));
-            if (one == null && !virtual(t, 0)) one = only(found, b -> true);
+        find(new Spot(t, at), found, new HashSet<>(), 0);
+        List<Type> tabled = found.stream().filter(this::polymorphic).toList();
+        Type one = only(tabled);
+        if (tabled.isEmpty()) {
+            Map<Type, Integer> times = itanium ? times(t) : Map.of();
+            one = itanium ? only(found.stream().filter(b -> !again(b, times)).toList()) : null;
+            if (one == null && !virtual(t)) one = only(List.copyOf(found));
         }
         return one == null ? null : one.name();
     }
 
-    private static Type only(Set<Type> of, Predicate<Type> what) {
-        List<Type> those = of.stream().filter(what).toList();
-        return those.size() == 1 ? those.get(0) : null;
+    private static Type only(List<Type> of) {
+        return of.size() == 1 ? of.get(0) : null;
     }
 
-    private static final int DEEP = 32;
+    /** `at` bytes into a `type`. */
+    private record Spot(Type type, long at) {}
 
-    private void find(Type t, long at, Set<Type> found, int depth) {
-        for (Base b : depth > DEEP ? List.<Base>of() : direct(t)) {
-            if (b.at() == null || b.at() > at) continue;
-            if (b.at() == at) found.add(b.type());
-            else find(b.type(), at - b.at(), found, depth + 1);
+    /** No hierarchy is deeper, nor has more to look at. */
+    private static final int DEEP = 32, MANY = 1 << 16;
+
+    private void find(Spot s, Set<Type> found, Set<Spot> seen, int depth) {
+        if (depth > DEEP || seen.size() > MANY || !seen.add(s)) return;
+        for (Base b : direct(s.type)) {
+            if (b.at() == null || b.at() > s.at) continue;
+            if (b.at() == s.at) found.add(b.type());
+            else find(new Spot(b.type(), s.at - b.at()), found, seen, depth + 1);
         }
     }
 
@@ -77,23 +84,36 @@ final class Places {
     /** `t` has virtual functions or bases. One whose type information is
      *  another library's does: that is kept with the vtable, while a class
      *  without one has it wherever it is used. */
-    private boolean polymorphic(Type t, int depth) {
-        return t.info() == null || tabled.contains(t)
-            || depth <= DEEP && direct(t).stream().anyMatch(b -> b.at() == null || polymorphic(b.type(), depth + 1));
+    private boolean polymorphic(Type t) {
+        return all(t).stream().anyMatch(b -> b.info() == null || tabled.contains(b) || direct(b).stream().anyMatch(d -> d.at() == null));
     }
 
-    private boolean virtual(Type t, int depth) {
-        return t.info() == null || depth <= DEEP && direct(t).stream().anyMatch(b -> b.at() == null || virtual(b.type(), depth + 1));
+    /** It has a virtual base, or may have. */
+    private boolean virtual(Type t) {
+        return all(t).stream().anyMatch(b -> b.info() == null || direct(b).stream().anyMatch(d -> d.at() == null));
     }
 
-    /** `b` or a base of it is in `t` twice: it may be empty. */
-    private boolean again(Type t, Type b, int depth) {
-        return count(t, b, 0) > 1 || depth <= DEEP && direct(b).stream().anyMatch(under -> again(t, under.type(), depth + 1));
+    /** `t` and its bases, theirs too. */
+    private Set<Type> all(Type t) {
+        Set<Type> out = new LinkedHashSet<>(Set.of(t));
+        Deque<Type> todo = new ArrayDeque<>(out);
+        while (!todo.isEmpty()) for (Base b : direct(todo.pop())) if (out.add(b.type())) todo.push(b.type());
+        return out;
     }
 
-    private int count(Type t, Type b, int depth) {
-        int n = 0;
-        for (Base d : depth > DEEP ? List.<Base>of() : direct(t)) n += (d.type().equals(b) ? 1 : 0) + count(d.type(), b, depth + 1);
-        return n;
+    /** `b` or a base of it is more than once in what `times` is of: it may
+     *  be empty. */
+    private boolean again(Type b, Map<Type, Integer> times) {
+        return all(b).stream().anyMatch(x -> times.getOrDefault(x, 0) > 1);
+    }
+
+    /** How often each base is in `t`; past twice it doesn't matter. */
+    private Map<Type, Integer> times(Type t) {
+        Map<Type, Integer> out = new HashMap<>();
+        Deque<Type> todo = new ArrayDeque<>(List.of(t));
+        while (!todo.isEmpty()) {
+            for (Base b : direct(todo.pop())) if (out.merge(b.type(), 1, Integer::sum) <= 2) todo.push(b.type());
+        }
+        return out;
     }
 }

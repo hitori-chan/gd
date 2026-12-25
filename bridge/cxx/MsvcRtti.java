@@ -57,7 +57,11 @@ public final class MsvcRtti {
         });
         for (Locator l : tables.values()) {
             m.checkCancelled();
-            hierarchy(l.hierarchy(), l.type());
+            todo.add(new Hierarchy(l.hierarchy(), l.type()));
+            while (!todo.isEmpty()) {
+                m.checkCancelled();
+                hierarchy(todo.pop());
+            }
             places.tabled(type(l.type()));
         }
     }
@@ -70,6 +74,11 @@ public final class MsvcRtti {
     /** The base `l`'s vftable is for; null for the class's own. */
     String part(Locator l) {
         return l.offset() == 0 ? null : places.at(type(l.type()), l.offset());
+    }
+
+    /** The base where an object of the class starts, if one does. */
+    String first(Address type) {
+        return places.at(type(type), 0);
     }
 
     private Places.Type type(Address descriptor) {
@@ -87,9 +96,16 @@ public final class MsvcRtti {
         return type == null || hierarchy == null || name(type) == null ? null : new Locator(offset, type, hierarchy);
     }
 
-    /** `of`'s direct bases, and theirs. The array has the class itself, then
-     *  each base with, after it, as many of its own as its entry says. */
-    private void hierarchy(Address at, Address of) {
+    /** The one at `at`, of the class `of`. */
+    private record Hierarchy(Address at, Address of) {}
+
+    private final Deque<Hierarchy> todo = new ArrayDeque<>();
+
+    /** A class's direct bases; theirs are to do. The array has the class
+     *  itself, then each base with, after it, as many of its own as its
+     *  entry says. */
+    private void hierarchy(Hierarchy h) {
+        Address at = h.at, of = h.of;
         if (at == null || bases.containsKey(of)) return;
         Long n = ws.u32(at.add(8));
         Address array = ref(at.add(12));
@@ -110,7 +126,7 @@ public final class MsvcRtti {
             next = i + under + 1;
             direct.add(name(type));
             Long attributes = ws.u32(base.add(20));
-            if (attributes != null && (attributes & HAS_HIERARCHY) != 0) hierarchy(ref(base.add(24)), type);
+            if (attributes != null && (attributes & HAS_HIERARCHY) != 0) todo.push(new Hierarchy(ref(base.add(24)), type));
             else bases.putIfAbsent(type, List.of());
         }
     }

@@ -68,15 +68,15 @@ public final class ClassTypes {
         vts = Vtables.of(p, m);
         lin = new Lineage(p, vts, m);
         w = p.getDefaultPointerSize();
-        Map<String, List<String>> bases = new HashMap<>();
+        Map<String, String> first = new HashMap<>();
         for (Metaclasses.Registration reg : lin.regs.byClass.values()) {
             m.checkCancelled();
             String name = Metaclasses.name(p, reg.cls());
             if (reg.size() != null) sizes.put(name, reg.size());
-            if (reg.base() != null) bases.put(name, List.of(Metaclasses.name(p, reg.base())));
+            if (reg.base() != null) first.put(name, Metaclasses.name(p, reg.base()));
         }
         for (Vtables.Cls c : vts.classes) {
-            if (!c.bases().isEmpty()) bases.putIfAbsent(c.name(), c.bases());
+            if (c.first() != null) first.putIfAbsent(c.name(), c.first());
             for (Vtables.Vtable vt : c.vtables()) if (vt.offset() == 0) own.putIfAbsent(c.name(), vt);
         }
         Map<String, TreeMap<Integer, List<Vtables.Vtable>>> near = new HashMap<>();
@@ -84,9 +84,8 @@ public final class ClassTypes {
             // only through first bases: those share the vtable at 0
             String at = cls;
             for (int depth = 1; depth < 64; depth++) {
-                List<String> up = bases.get(at);
-                if (up == null || up.isEmpty()) break;
-                at = up.get(0);
+                at = first.get(at);
+                if (at == null) break;
                 near.computeIfAbsent(at, k -> new TreeMap<>()).computeIfAbsent(depth, k -> new ArrayList<>()).add(vt);
             }
         });

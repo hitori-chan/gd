@@ -4,6 +4,7 @@ import java.util.*;
 
 import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.cmd.function.CreateFunctionCmd;
+import ghidra.app.util.PseudoDisassembler;
 import ghidra.app.util.bin.format.objc.objc1.Objc1TypeEncodings;
 import ghidra.app.util.bin.format.objc.objc2.Objc2Constants;
 import ghidra.framework.options.Options;
@@ -53,6 +54,7 @@ public final class Setup {
                 Function f = p.getFunctionManager().getFunctionAt(x.at());
                 if (b == null || !b.isExecute() || f != null && f.getSymbol().getSource() != SourceType.DEFAULT) continue;
                 if (f == null) {
+                    if (x.thumb()) PseudoDisassembler.setTargetContextForDisassembly(p, x.at().add(1));
                     new DisassembleCommand(x.at(), null, true).applyTo(p, m);
                     if (!new CreateFunctionCmd(x.at()).applyTo(p, m)) continue;
                     f = p.getFunctionManager().getFunctionAt(x.at());

@@ -6,6 +6,7 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import ghidra.app.util.PseudoDisassembler;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.mem.Memory;
@@ -23,8 +24,9 @@ import ghidra.program.model.symbol.Symbol;
  *  annotation changes. */
 public final class Metadata {
     /** A method: an instance's (`-`) or the class's own (`+`: `meta`), the
-     *  category that adds it (null: the class itself), its type encoding. */
-    public record Method(Cls cls, String category, boolean meta, String selector, String types, Address at) {
+     *  category that adds it (null: the class itself), its type encoding,
+     *  its code, which can be Thumb's. */
+    public record Method(Cls cls, String category, boolean meta, String selector, String types, Address at, boolean thumb) {
         /** As Objective-C writes it: `-[Store save:]`, `+[Store(Disk) open]`. */
         @Override
         public String toString() {
@@ -86,6 +88,9 @@ public final class Metadata {
     private final Program p;
     private final Memory mem;
     private final int w;
+    /** How many bytes of lists are still to read: none has more than the
+     *  file, unless they lie over each other, as no compiler has them. */
+    private long room;
 
     private static final PerProgram<Metadata> CACHE = new PerProgram<>();
 
@@ -163,7 +168,8 @@ public final class Metadata {
         this.p = p;
         mem = p.getMemory();
         w = p.getDefaultPointerSize();
-        List<Address> lists = pointers("__objc_classlist");
+        room = mem.getAllInitializedAddressSet().getNumAddresses();
+        Set<Address> lists = pointers("__objc_classlist");
         for (Address a : lists) { // the names first: a superclass may come later
             String n = or(name(data(a)), a, CLASS);
             if (n == null) continue;
@@ -195,11 +201,11 @@ public final class Metadata {
         // ivars, …
         c.size = word(at(ro, 8));
         int head = w == 8 ? 16 : 12;
-        methods(c, null, false, pointer(at(ro, head + 2L * w)));
+        lists(c, null, false, pointer(at(ro, head + 2L * w)));
         protocols(c, pointer(at(ro, head + 3L * w)));
         ivars(c, pointer(at(ro, head + 4L * w)));
         Address meta = pointer(a), own = meta == null ? null : data(meta);
-        if (own != null) methods(c, null, true, pointer(at(own, head + 2L * w)));
+        if (own != null) lists(c, null, true, pointer(at(own, head + 2L * w)));
     }
 
     /** A class's `class_ro_t`; Swift keeps flags in the pointer's low bits. */
@@ -224,8 +230,8 @@ public final class Metadata {
         if (n == null || cls == null) return;
         Cls c = classes.computeIfAbsent(cls, Cls::new);
         c.categories.add(n);
-        methods(c, n, false, pointer(at(a, 2L * w)));
-        methods(c, n, true, pointer(at(a, 3L * w)));
+        lists(c, n, false, pointer(at(a, 2L * w)));
+        lists(c, n, true, pointer(at(a, 3L * w)));
         protocols(c, pointer(at(a, 4L * w)));
     }
 
@@ -235,32 +241,46 @@ public final class Metadata {
      *  selector's and the types' from strings all its images use (`direct`,
      *  `shared`); and where images add to a class, an odd pointer to a list
      *  of lists, each entry an image and the offset of its list. */
-    private void methods(Cls c, String category, boolean meta, Address list) {
+    private void lists(Cls c, String category, boolean meta, Address list) {
         if (list == null) return;
-        if ((list.getOffset() & 1) != 0) {
-            Address lists = at(list, -1);
-            long n = word(at(lists, 4));
-            for (int i = 0; i < n && n <= MAX; i++) {
-                Address one = at(lists, raw(at(lists, 8 + 8L * i)) >> 16);
-                if (mem.contains(one)) methods(c, category, meta, one);
-            }
+        if ((list.getOffset() & 1) == 0) {
+            methods(c, category, meta, list);
             return;
         }
+        Address lists = at(list, -1);
+        long n = word(at(lists, 4));
+        if (!fits(n, 8)) return;
+        for (int i = 0; i < n; i++) {
+            Address one = at(lists, raw(at(lists, 8 + 8L * i)) >> 16);
+            if (mem.contains(one)) methods(c, category, meta, one);
+        }
+    }
+
+    /** A list of `n` entries of `size` bytes can be one of the file's. */
+    private boolean fits(long n, int size) {
+        if (n < 0 || n > MAX || n * size > room) return false;
+        room -= n * size;
+        return true;
+    }
+
+    private void methods(Cls c, String category, boolean meta, Address list) {
         long flags = word(list), n = word(at(list, 4));
         boolean small = (flags & 0x8000_0000L) != 0, direct = (flags & 0x4000_0000L) != 0,
             shared = (flags & 0x2000_0000L) != 0;
         int size = small ? 12 : 3 * w;
-        if (n > MAX) return;
+        if (!fits(n, size)) return;
         for (int i = 0; i < n; i++) {
             Address e = at(list, 8 + (long) i * size);
             Address sel = !small ? pointer(e) : direct ? null : pointer(relative(e));
             Address types = small && shared ? null : small ? relative(at(e, 4)) : pointer(at(e, w));
             Address code = small ? relative(at(e, 8)) : pointer(at(e, 2L * w));
             if (code == null) continue;
+            Address odd = code;
+            code = PseudoDisassembler.getNormalizedDisassemblyAddress(p, code);
             String s = selector(sel), from = category == null ? null : named(code, c.name, 1);
             if (s == null) s = named(code, c.name, 2);
             if (from != null) c.categories.add(from); // the linker makes a class's categories one
-            if (s != null) c.methods.add(new Method(c, from != null ? from : category, meta, s, string(types), code));
+            if (s != null) c.methods.add(new Method(c, from != null ? from : category, meta, s, string(types), code, !code.equals(odd)));
         }
     }
 
@@ -298,7 +318,8 @@ public final class Metadata {
     private void ivars(Cls c, Address list) {
         if (list == null) return;
         long n = word(at(list, 4));
-        for (int i = 0; i < n && n <= MAX; i++) {
+        if (!fits(n, 3 * w + 8)) return;
+        for (int i = 0; i < n; i++) {
             Address e = at(list, 8 + (long) i * (3 * w + 8));
             Address cell = pointer(e);
             if (cell == null) continue; // a bit-field's padding
@@ -311,7 +332,8 @@ public final class Metadata {
      *  `protocol_t`: isa, name, … */
     private void protocols(Cls c, Address list) {
         long n = list == null ? 0 : raw(list);
-        for (int i = 0; i < n && n <= MAX; i++) {
+        if (!fits(n, w)) return;
+        for (int i = 0; i < n; i++) {
             Address e = pointer(at(list, (long) (i + 1) * w));
             String s = e == null ? null : or(string(pointer(at(e, w))), e, "__OBJC_PROTOCOL_$_");
             if (s != null) c.protocols.add(s);
@@ -320,8 +342,9 @@ public final class Metadata {
 
     // ── memory ─────────────────────────────────────────────────────────────
 
-    private List<Address> pointers(String section) {
-        List<Address> out = new ArrayList<>();
+    /** What the words of a section point to, each once. */
+    private Set<Address> pointers(String section) {
+        Set<Address> out = new LinkedHashSet<>();
         for (MemoryBlock b : section(p, section)) {
             for (long i = 0; i + w <= b.getSize(); i += w) {
                 Address a = pointer(b.getStart().add(i));

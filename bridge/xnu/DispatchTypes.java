@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import bridge.work.Baseline;
+import bridge.work.TypeC;
 
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
@@ -80,8 +81,8 @@ public final class DispatchTypes {
 
     /** The structure `name`: the program's, filled if it is empty. */
     public DataType structure(String name, int size, List<Member> members) {
-        Structure s = (Structure) declared(name);
-        if (!s.isNotYetDefined()) return s;
+        DataType there = declared(name);
+        if (!(there instanceof Structure s) || !s.isNotYetDefined()) return there;
         s.growStructure(size);
         for (Member m : members) s.replaceAtOffset(m.at, m.type, m.type.getLength(), m.name, null);
         return s;
@@ -94,7 +95,7 @@ public final class DispatchTypes {
         dtm.findDataTypes(name, found);
         Structure best = null;
         for (DataType t : found) {
-            if (t instanceof Structure s && (best == null || best.isNotYetDefined() && !s.isNotYetDefined())) best = s;
+            if ((t instanceof TypeDef d ? d.getBaseDataType() : t) instanceof Structure s && (best == null || best.isNotYetDefined() && !s.isNotYetDefined())) best = s;
         }
         return best;
     }
@@ -107,7 +108,8 @@ public final class DispatchTypes {
         DataType dt = n == 0 ? t : new ArrayDataType(t, n, size, dtm);
         AddressSet there = new AddressSet(at, at.add(dt.getLength() - 1L));
         Data d = p.getListing().getDefinedDataAt(at);
-        if (d != null && d.getDataType().isEquivalent(dt) || Baseline.applied(p).intersects(there)) return false;
+        // a structure there is somebody's, set in Ghidra's GUI
+        if (d != null && (d.getDataType().isEquivalent(dt) || TypeC.base(d.getDataType()) instanceof Structure) || Baseline.applied(p).intersects(there)) return false;
         try {
             p.getListing().clearCodeUnits(there.getMinAddress(), there.getMaxAddress(), false);
             p.getListing().createData(at, dt);

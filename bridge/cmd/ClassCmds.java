@@ -1,6 +1,7 @@
 package bridge.cmd;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -82,39 +83,58 @@ public final class ClassCmds {
     private static JsonObject slots(Req r) throws Exception {
         Program p = r.p;
         String name = r.str("class");
-        Vtables.Cls c = null;
-        List<String> names = new ArrayList<>();
-        List<Vtables.Cls> all = withBases(p, r);
-        for (Vtables.Cls x : all) {
-            names.add(x.name());
-            if (x.name().equals(name)) c = x;
-        }
-        if (c == null) {
+        List<Vtables.Cls> all = withBases(p, r), named = all.stream().filter(x -> x.name().equals(name)).toList();
+        if (named.isEmpty()) {
             JsonArray methods = ClassRows.slots(p, name);
             if (methods != null) return Json.rows(methods);
+            List<String> names = new ArrayList<>(all.stream().map(Vtables.Cls::name).toList());
             names.addAll(ClassRows.all(p).keySet());
+            throw Err.notFound("no class " + name + " with a vtable").hint(Suggest.hint(Suggest.close(names, name)));
         }
-        if (c == null) throw Err.notFound("no class " + name + " with a vtable").hint(Suggest.hint(Suggest.close(names, name)));
-        Vtables.Cls holds = c.vtables().isEmpty() ? deriving(all, c, r) : c;
-        if (holds == null) throw Err.notFound(name + " has no vtable here, nor has a class deriving from it");
-        List<Vtables.Vtable> tables = new ArrayList<>(holds.vtables());
-        if (holds != c) {
-            // the part of it that is `c`: a second base's, else the first
-            boolean second = tables.stream().anyMatch(v -> name.equals(v.base()));
-            tables.removeIf(v -> second ? !name.equals(v.base()) : v.offset() != 0);
+        List<Vtables.Cls> tabled = named.stream().filter(x -> !x.vtables().isEmpty()).toList();
+        if (tabled.size() > 1) { // two files' own, in their anonymous namespaces
+            r.notes.add(tabled.size() + " classes have the name " + name + ": their vtables are at "
+                + tabled.stream().map(x -> x.vtables().get(0).point().toString()).collect(Collectors.joining(", ")));
         }
-        int w = p.getDefaultPointerSize();
         JsonArray rows = new JsonArray();
+        for (Vtables.Cls c : tabled) slots(p, c, null, c.vtables(), rows);
+        if (!tabled.isEmpty()) return Json.rows(rows);
+        Vtables.Cls c = named.get(0), holds = deriving(all, c, r);
+        if (holds == null) throw Err.notFound(name + " has no vtable here, nor has a class deriving from it");
+        // the part of it that is `c`: a second base's, else the first
+        List<Vtables.Vtable> second = holds.vtables().stream().filter(v -> name.equals(v.base())).toList(),
+            first = holds.vtables().stream().filter(v -> v.offset() == 0).toList();
+        if (second.isEmpty() && holds.vtables().size() > 1 && !begins(all, holds, name)) {
+            throw Err.notFound(name + " has no vtable here, and which of " + holds.name() + "'s, a class deriving from it, is for it isn't known")
+                .hint("`gd class slots '" + holds.name() + "'` has them all");
+        }
+        slots(p, holds, holds.name(), second.isEmpty() ? first : second, rows);
+        return Json.rows(rows);
+    }
+
+    /** An object of `of` begins with its base `name`, the first one's first
+     *  one, and so on. */
+    private static boolean begins(List<Vtables.Cls> all, Vtables.Cls of, String name) {
+        Map<String, String> first = new HashMap<>();
+        for (Vtables.Cls c : all) if (c.first() != null) first.putIfAbsent(c.name(), c.first());
+        String at = of.name();
+        for (int i = 0; at != null && i <= first.size(); i++, at = first.get(at)) if (at.equals(name)) return true;
+        return false;
+    }
+
+    /** The rows of `tables`; `as`: the class whose they are, when that isn't
+     *  the one asked for. */
+    private static void slots(Program p, Vtables.Cls c, String as, List<Vtables.Vtable> tables, JsonArray rows) {
+        int w = p.getDefaultPointerSize();
         for (Vtables.Vtable vt : tables) {
             boolean first = vt == tables.get(0);
             for (int i = 0; i < vt.entries().size(); i++) {
                 Vtables.Entry e = vt.entries().get(i);
                 String target = e.target() != null ? Names.locOf(p, e.target()) : e.imported();
                 rows.add(Json.obj("address", e.cell(), "slot", Bytes.hex((long) i * w), "value", e.target(), "target", target,
-                    "class", holds == c ? null : holds.name(), "base", first ? null : vt.base(), "offset", first ? null : vt.offset()));
+                    "class", as, "base", first ? null : vt.base(), "offset", first ? null : vt.offset()));
             }
         }
-        return Json.rows(rows);
     }
 
     /** The classes with the bases IOKit registers for them, and those it
@@ -127,9 +147,9 @@ public final class ClassCmds {
         List<Vtables.Cls> out = new ArrayList<>();
         for (Vtables.Cls c : Vtables.of(p, r.m).classes) {
             List<String> registered = bases.remove(c.name());
-            out.add(registered == null || !c.bases().isEmpty() ? c : new Vtables.Cls(c.name(), c.typeinfo(), registered, c.vtables()));
+            out.add(registered == null || !c.bases().isEmpty() ? c : new Vtables.Cls(c.name(), c.typeinfo(), registered, registered.isEmpty() ? null : registered.get(0), c.vtables()));
         }
-        bases.forEach((name, of) -> out.add(new Vtables.Cls(name, null, of, List.of())));
+        bases.forEach((name, of) -> out.add(new Vtables.Cls(name, null, of, of.isEmpty() ? null : of.get(0), List.of())));
         return out;
     }
 
@@ -176,7 +196,9 @@ public final class ClassCmds {
             }
             Metaclasses.Registration found = reg;
             Address meta = own == null ? null : metaclass.get(own);
-            rows.merge(c.name(), () -> row(p, c, found, meta), (a, b) -> a);
+            // another of the name behind it: two files' own classes
+            String key = rows.containsKey(c.name()) && c.typeinfo() != null ? c.name() + "\0" + c.typeinfo() : c.name();
+            rows.putIfAbsent(key, () -> row(p, c, found, meta));
         }
         for (Metaclasses.Registration reg : regs.byClass.values()) {
             if (seen.contains(reg.cls())) continue;
@@ -187,7 +209,7 @@ public final class ClassCmds {
         ClassRows.all(p).forEach((name, row) -> rows.putIfAbsent(name, () -> row));
         for (Map.Entry<String, Page.RowFn> e : rows.entrySet()) {
             r.checkCancelled();
-            if (!pg.matches(e.getKey())) continue;
+            if (!pg.matches(e.getKey().replaceFirst("\0.*", ""))) continue;
             if (!pg.add(e.getValue())) break;
         }
         return pg.done();

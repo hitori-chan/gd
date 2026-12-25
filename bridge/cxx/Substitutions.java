@@ -84,6 +84,8 @@ public final class Substitutions {
         return List.copyOf(out);
     }
 
+    private static final int LONGEST = 4096;
+
     /** Reads names and types, keeping the candidates a reference names. */
     private static final class Reader {
         final String s;
@@ -91,6 +93,7 @@ public final class Substitutions {
         final List<Node> table = new ArrayList<>();
 
         Reader(String s) {
+            if (s.length() > LONGEST) throw new Unread(); // a type can be a pointer to one, and so on
             this.s = s;
         }
 

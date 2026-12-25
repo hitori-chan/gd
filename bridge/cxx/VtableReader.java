@@ -111,7 +111,8 @@ public final class VtableReader {
                 vts.add(vt);
                 taken.add(point);
             }
-            classes.add(new Cls(cls, e.getKey(), bases(names, e.getKey(), e.getValue()), vts));
+            List<String> bases = bases(names, e.getKey(), e.getValue());
+            classes.add(new Cls(cls, e.getKey(), bases, first(places.at(type, 0), bases, vts), vts));
         }
     }
 
@@ -159,7 +160,16 @@ public final class VtableReader {
                 .add(new Vtable(cls + "::" + VtableLabels.name(vt), cls, point, point, vt.offset(), vt.base(), slots));
             taken.add(point);
         }
-        rtti.bases.forEach((type, bases) -> classes.add(new Cls(rtti.name(type), type, bases, tables.getOrDefault(type, List.of()))));
+        rtti.bases.forEach((type, bases) -> {
+            List<Vtable> vts = tables.getOrDefault(type, List.of());
+            classes.add(new Cls(rtti.name(type), type, bases, first(rtti.first(type), bases, vts), vts));
+        });
+    }
+
+    /** The base whose vtable is the class's own: the one where the object
+     *  starts, or the only one, a virtual one say, when it has no other. */
+    private static String first(String at0, List<String> bases, List<Vtable> tables) {
+        return at0 != null ? at0 : bases.size() == 1 && tables.size() == 1 ? bases.get(0) : null;
     }
 
     /** Vtables only a symbol names (no RTTI: a kext), each a class of its
@@ -192,7 +202,7 @@ public final class VtableReader {
             if (slots.isEmpty()) continue; // an import's symbol (another image's vtable), not a table
             Vtable vt = new Vtable(name, cls, start, point, off == null ? 0 : off, null, slots);
             taken.add(point);
-            classes.add(new Cls(cls, null, List.of(), List.of(vt)));
+            classes.add(new Cls(cls, null, List.of(), null, List.of(vt)));
         }
     }
 
@@ -239,11 +249,12 @@ public final class VtableReader {
                 continue;
             }
             Long v = ws.word(cell);
-            // The next one of its group: how far into the object that is.
-            if (ws.signed(cell) instanceof Long top && top < 0 && top > -MAX_OBJECT) break;
             Address t = v == null || v == 0 ? null : ws.addr(v);
             MemoryBlock tb = t == null ? null : ws.mem.getBlock(t);
             if (tb != null && tb.isExecute()) t = PseudoDisassembler.getNormalizedDisassemblyAddress(p, t); // Thumb's is odd
+            // The next one of its group: how far into the object that is; a
+            // 32-bit boot ROM's code is up there too.
+            if (ws.signed(cell) instanceof Long top && top < 0 && top > -MAX_OBJECT && (t == null || p.getFunctionManager().getFunctionAt(t) == null)) break;
             if (tb != null ? !tb.isExecute() : names != null || t == null) break;
             out.add(new Entry(cell, t, null, null));
         }

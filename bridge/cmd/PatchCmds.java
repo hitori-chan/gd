@@ -219,6 +219,7 @@ public final class PatchCmds {
         String from = r.p.getExecutablePath();
         Path input = from == null || from.isEmpty() ? null : Path.of(from);
         if (Files.isDirectory(out)) throw Err.badArgs(out + " is a directory");
+        if (!Files.isDirectory(out.toAbsolutePath().getParent())) throw Err.badArgs("no directory " + out.toAbsolutePath().getParent());
         if (Files.exists(out)) {
             if (input != null && Files.exists(input) && Files.isSameFile(out, input)) {
                 throw Err.badArgs(out + " is the file " + r.p.getName() + " was imported from").hint("give another FILE");

@@ -67,7 +67,7 @@ public final class TypeCmds {
                     "category", cat.equals("/") ? null : cat))) break outer;
             }
         }
-        if (pg.matched == 0 && aside > 0 && r.opt("filter") != null) {
+        if (pg.matched == 0 && aside > 0) {
             r.notes.add(aside + (aside == 1 ? " is" : " are") + " left out, with --all: pointers, arrays, built-in types, the loader's and the unwind tables'");
         }
         return pg.done();

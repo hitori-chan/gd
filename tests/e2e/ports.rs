@@ -26,6 +26,7 @@ fn ports() {
             windows,
             never_returns,
             unwound_parts,
+            read_again,
             unwound_cold,
             unwound_pads,
             threaded,
@@ -902,6 +903,29 @@ fn never_returns() {
     assert_eq!((functions(), dll(&["export"])), (found, none));
 }
 
+/// Code a call no longer ends is read again as the import had it: with its
+/// references, the cases of its switch, what is on the stack, and the
+/// functions only it calls (tests/fixtures/again.c).
+fn read_again() {
+    gd_ok(&["open", "again_aarch64.o", "--name", "again"]);
+    let again = |args: &[&str]| on("again", args);
+    let all = || {
+        [
+            again(&["dis", "f"]),
+            again(&["xref", "from", "f"]),
+            again(&["fn", "ls", "--fields", "address,size,name"]),
+        ]
+        .join("\n")
+    };
+    let were = all();
+    assert!(were.contains("behind") && were.contains("local_"), "{were}");
+    let d = json_obj("fn noret", &again(&["fn", "noret", "note"]));
+    assert_eq!(d["also"], json!(["f"]), "{d}");
+    assert!(!all().contains("behind"), "{}", all());
+    again(&["fn", "noret", "note", "--off"]);
+    assert_eq!(all(), were);
+}
+
 /// A function goes as far as its entry says: past what looks like another's
 /// start in it, and past the call before a trap, which may return.
 fn unwound_parts() {
@@ -936,6 +960,9 @@ fn unwound_parts() {
     assert!(!never("note"), "a trap may follow what returns");
     assert!(!never("complain"), "`warns` goes on after it");
     assert_eq!(get("quits")["size"], 29, "ends at its call all the same");
+    on("parts", &["fn", "noret", "complain"]);
+    on("parts", &["fn", "noret", "complain", "--off"]);
+    assert_eq!(get("quits")["size"], 29, "nor does it go on in `warns`");
     let r = rows(&on("parts", &["fn", "gaps", "--handlers"]));
     assert!(
         r.iter()

@@ -1,5 +1,6 @@
 //! What changes a program, outlives its bridge, and is exported.
 
+use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
 
 use serde_json::{Value as Json, json};
@@ -11,7 +12,14 @@ fn write() {
     subject(
         "write",
         &["hello"],
-        phases![mutations, project_lock, binary_export, patched_code, export],
+        phases![
+            mutations,
+            project_lock,
+            binary_export,
+            patched_code,
+            patched_arm,
+            export
+        ],
     );
 }
 
@@ -144,6 +152,8 @@ fn mutations() {
     }
     let found = gd_ok(&["find", "c", "the sum"]);
     assert!(found.contains("compute"), "find c: {found}");
+    let r = rows(&gd_ok(&["find", "c", "--regex", r"^\s*return.*;$"]));
+    assert!(r.len() > 2, "find c: a line's start and end: {r:?}");
     gd_ok(&["lvar", "rename", "compute", "uVar1", "e2e_sum"]);
     gd_ok(&["lvar", "retype", "compute", "e2e_sum", "uint"]);
     assert_eq!(comment("e2e_sum"), "the sum");
@@ -258,6 +268,17 @@ fn mutations() {
         out.contains("\"e2e_s\"") && !out.contains("uint[8]"),
         "type ls:\n{out}"
     );
+    gd_ok(&["type", "create", "typedef int e2e_f(int);"]);
+    let r = rows(&gd_ok(&["type", "ls", "e2e_f"]));
+    assert!(r.len() == 1 && r[0].get("size").is_none(), "type ls: {r:?}");
+    let hidden = gd(&["type", "ls", "eh_frame_hdr"]);
+    let note = String::from_utf8_lossy(&hidden.stderr);
+    assert!(note.contains("left out, with --all"), "{note}");
+    let (code, err) = gd_err(&["type", "rm", "uint"]);
+    assert!(
+        code == Some(2) && err.contains("it stays"),
+        "{code:?} {err}"
+    );
     let all = gd_ok(&["type", "ls", "--all", "--limit", "0"]);
     assert!(all.contains("uint[8]") && all.contains("eh_frame_hdr"));
     assert!(
@@ -337,6 +358,22 @@ fn binary_export() {
         .collect();
     assert_eq!(differ, [offset], "only the patched byte differs");
     assert_eq!(bytes[offset], 0x71);
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode();
+    assert_eq!(mode(&exported), mode(&ws().join("hello")), "it still runs");
+    // Nothing is written over unasked, and the imported file never.
+    let to = exported.to_str().unwrap();
+    let (code, err) = gd_err(&["patch", "export", to]);
+    assert!(
+        code == Some(2) && err.contains("is there already") && err.contains("--force"),
+        "{code:?} {err}"
+    );
+    gd_ok(&["patch", "export", to, "--force"]);
+    let (code, err) = gd_err(&["patch", "export", "hello", "--force"]);
+    assert!(
+        code == Some(2) && err.contains("was imported from"),
+        "{code:?} {err}"
+    );
+    assert_eq!(std::fs::read(ws().join("hello")).unwrap(), original);
 }
 
 /// A patch over code: what comes behind is read again as far as it moves,
@@ -442,14 +479,19 @@ fn patched_code() {
     // it calls stays, and the function is whole again with `--off`.
     let functions = || pc(&["fn", "ls", "--fields", "address,size,name"]);
     let before = functions();
+    pc(&["cmt", "set", "0x4011c3", "behind the call"]);
+    let listed = pc(&["dis", "main"]);
     pc(&["fn", "noret", "msg"]);
     let short = all();
+    assert_eq!(rows(&pc(&["cmt", "ls", "behind the call"])).len(), 1);
     assert!(!short.contains("printf"), "ends at the call:\n{short}");
     assert!(functions().contains("printf"), "{}", functions());
     // Written over and back, the call still doesn't return.
     pc(&["patch", "nop", "0x4011bb"]);
     undo("0x4011bb", 5, &short);
     pc(&["fn", "noret", "msg", "--off"]);
+    assert_eq!(pc(&["dis", "main"]), listed);
+    pc(&["cmt", "rm", "0x4011c3"]);
     assert_eq!((functions(), all()), (before, were));
     let set = pc(&["export"]);
     assert!(!set.contains("fn rm"), "{set}");
@@ -464,6 +506,33 @@ fn patched_code() {
         "{code:?} {err}"
     );
     gd_ok(&["rm", "pc", "--force"]);
+}
+
+/// A patch of a word that is no instruction, and of the constants behind the
+/// code: what is between is read on words still.
+fn patched_arm() {
+    gd_ok(&["open", "vcalls_arm.o", "--name", "arm"]);
+    let arm = |args: &[&str]| on("arm", args);
+    let were = arm(&["dis", "hello"]);
+    arm(&[
+        "patch",
+        "bytes",
+        "0x10034",
+        "f0ffffff 010080e2 0088bde8 11111111",
+    ]);
+    let code: Vec<Json> = rows(&arm(&["dis", "hello", "-o", "jsonl"]));
+    let at = |r: &Json| r["address"].as_str().unwrap().to_string();
+    let tail: Vec<_> = code[code.len() - 3..].iter().map(at).collect();
+    assert_eq!(tail, ["00010030", "00010038", "0001003c"], "{code:?}");
+    let pool = json_obj("addr", &arm(&["addr", "0x10040"]));
+    assert!(
+        pool["value"].to_string().contains("11111111"),
+        "still data: {pool}"
+    );
+    arm(&["patch", "rm", "0x10034"]);
+    arm(&["patch", "rm", "0x10040"]);
+    assert_eq!(arm(&["patch", "ls"]), "");
+    assert_eq!(arm(&["dis", "hello"]), were);
 }
 
 /// `export`: what was set, as commands that set it again.

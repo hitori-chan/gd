@@ -35,6 +35,7 @@ reported and the rest still run. The source of each fixture in
 | | `project_lock` | `hello` | a project another process holds refused, its lock kept |
 | | `binary_export` | `hello` | `patch export`: the imported file with only the patched bytes changed |
 | | `patched_code` | `hello` | a patch that moves the instructions behind it, one over calls, one with a byte that stays; `patch rm`: the listing, the references and the C as they were; `fn noret` and `--off`, `sym rm` |
+| | `patched_arm` | `vcalls_arm.o` | a patch of a word that is no instruction and of the constants behind the code |
 | | `export` | `hello` | `export` of one of each setting, `--analyze`, also one that Ctrl-C ends: the same settings and functions; `--fresh`, `batch`, `export`: the same file; an untouched program has none; what `--out` won't write over |
 | `cxx` | `cxx_classes` | `shapes` (stripped C++) | classes and bases from RTTI, `class slots`, x86-64 virtual calls |
 | | `virtual_calls` | `vcalls_*.o` | those of ARM, Thumb, MIPS and RISC-V, which clear the target's lowest bit first |
@@ -58,7 +59,8 @@ reported and the rest still run. The source of each fixture in
 | | `unwound_arm`, `unwound_pe` | `unwind_arm.so`, `unwind.dll` | the same by 32-bit ARM's table and a PE's: Thumb, constants after the code, a veneer to a PLT entry, a pointer typed by its symbol's size |
 | | `windows` | `win_i686.dll`, `win_x86_64.dll`, `win_aarch64.dll`, `win_aligned.dll`, `win_arm64x.dll` | functions with no entry in a PE's table, those behind another that jumps to them, ends at calls that never return, parts moved away, with an entry and without, a second table of x64 code, entries with impossible ends; a tag on an import |
 | | `never_returns` | `win_x86_64.dll` | `fn noret` and `--off`, prototypes that say so in five ways: where the callers end, what follows from it, undo, another analysis, `export` and `batch` |
-| | `unwound_parts` | `parts.so` | a function to its entry's end: cases that look like functions, a trap after a call that returns, one that a single jump leads to, one that is a jump to the next; who never returns: not `complain`, which one function ends in a call of and another goes on after |
+| | `unwound_parts` | `parts.so` | a function to its entry's end: cases that look like functions, a trap after a call that returns, one that a single jump leads to, one that is a jump to the next; who never returns: not `complain`, which one function ends in a call of and another goes on after, also after `fn noret` and `--off` |
+| | `read_again` | `again_aarch64.o` | `fn noret` and `--off`: the code behind the call as the import had it |
 | | `unwound_cold` | `cold.so` | functions gcc cut in two: a switch whose first case is far away, jumps into the middle of a part and back, one a condition leads to; the options of an analysis are the user's again after it |
 | | `unwound_pads` | `pads.so`, `pads_sym.so`, `pads.debug` | a part that starts where the unwinder goes, stripped and with the symbols of a debug file |
 | | `threaded` | `threaded_x64`, `threaded_masked`, `threaded_looped` | an interpreter whose 70 instructions each end with a jump by the one table; one of 64, which Ghidra reads itself; one whose 64 go back to one jump |

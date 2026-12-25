@@ -440,6 +440,18 @@ fn a_batch_runs_whole_with_no_reader() {
 }
 
 #[test]
+fn a_batchs_lines_drive_no_terminal() {
+    let p = Place::new();
+    p.bridge("agx", &["kext"], |_| Say::Data(json!({})));
+    p.file("ws/lines", "cmt set 0x1000 '\x1b]0;mine\x07'");
+    let r = p.gd(&["batch", "lines"]);
+    assert!(
+        r.out.starts_with("# cmt set 0x1000 '\\x1b]0;mine\\x07'\n"),
+        "{r:?}"
+    );
+}
+
+#[test]
 fn a_lines_options_are_its_own() {
     let p = Place::new();
     p.bridge("agx", &["kext"], |cmd| match cmd {

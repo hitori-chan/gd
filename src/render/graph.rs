@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value as Json;
 
+use super::text::push_escaped;
 use crate::error::{Error, Result};
 
 /// Call tree. Two shapes: `nodes`+`edges` envelope (cg dot) or flat
@@ -49,7 +50,7 @@ fn render_levels(rows: &[Json]) -> String {
     while let Some((r, depth)) = todo.pop() {
         let name = text(r, "name").unwrap_or_else(|| "?".into());
         out.push_str(&"  ".repeat(depth));
-        out.push_str(&name);
+        push_escaped(&mut out, &name);
         if let Some(a) = text(r, "address") {
             out.push_str(&format!(" ({a})"));
         }
@@ -128,12 +129,9 @@ fn render_node(
 ) {
     let callees = children.get(id).map_or(&[][..], Vec::as_slice);
     let elsewhere = depth == DEEPEST && !callees.is_empty() || !printed.insert(id.to_string());
-    out.push_str(&format!(
-        "{}{}{}\n",
-        "  ".repeat(depth),
-        name,
-        if elsewhere { " (…)" } else { "" }
-    ));
+    out.push_str(&"  ".repeat(depth));
+    push_escaped(out, name);
+    out.push_str(if elsewhere { " (…)\n" } else { "\n" });
     if elsewhere {
         return;
     }
@@ -149,8 +147,11 @@ fn render_node(
 #[must_use]
 pub fn render_dot(graph: &Json) -> String {
     use std::fmt::Write;
-    let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
-    let field = |v: &Json, k: &str| v.get(k).and_then(Json::as_str).unwrap_or("").to_string();
+    let field = |v: &Json, k: &str| {
+        let mut text = String::new();
+        push_escaped(&mut text, v.get(k).and_then(Json::as_str).unwrap_or(""));
+        text.replace('\\', "\\\\").replace('"', "\\\"")
+    };
     let mut out = String::from("digraph calls {\n  node [shape=box];\n");
     for n in graph
         .get("nodes")
@@ -161,8 +162,8 @@ pub fn render_dot(graph: &Json) -> String {
         let _ = writeln!(
             out,
             "  \"{}\" [label=\"{}\"];",
-            esc(&field(n, "id")),
-            esc(&field(n, "name"))
+            field(n, "id"),
+            field(n, "name")
         );
     }
     for e in graph
@@ -171,12 +172,7 @@ pub fn render_dot(graph: &Json) -> String {
         .into_iter()
         .flatten()
     {
-        let _ = writeln!(
-            out,
-            "  \"{}\" -> \"{}\";",
-            esc(&field(e, "from")),
-            esc(&field(e, "to"))
-        );
+        let _ = writeln!(out, "  \"{}\" -> \"{}\";", field(e, "from"), field(e, "to"));
     }
     out.push_str("}\n");
     out
@@ -278,6 +274,20 @@ mod tests {
             render(&rows, Format::Tree).unwrap(),
             "a (10)  at 11\n  c (30)\nb (20)  virtual\nd (40)\n"
         );
+    }
+
+    #[test]
+    fn a_name_holds_nothing_a_terminal_obeys() {
+        // as Objective-C's metadata may have a selector
+        let name = "say\u{9b}2J\u{7f}\n:";
+        let shown = r"say\x9b2J\x7f\n:";
+        let graph = json!({"nodes": [{"id": "1", "name": name}], "edges": []});
+        let label = format!(r#"  "1" [label="{}"];"#, shown.replace('\\', r"\\"));
+        assert_eq!(render_dot(&graph).lines().nth(2), Some(label.as_str()));
+        let tree = |row: Json| render(&[row], Format::Tree).unwrap();
+        assert_eq!(tree(graph), format!("{shown}\n"));
+        let caller = json!({"name": name, "address": "10", "depth": 1});
+        assert_eq!(tree(caller), format!("{shown} (10)\n"));
     }
 
     #[test]

@@ -111,7 +111,7 @@ fn has_control(s: &str) -> bool {
 
 /// `s` appended to `out`, its control characters escaped
 /// (`escape_controls`).
-fn push_escaped(out: &mut String, s: &str) {
+pub(super) fn push_escaped(out: &mut String, s: &str) {
     if !has_control(s) {
         out.push_str(s);
         return;

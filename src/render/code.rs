@@ -176,7 +176,8 @@ pub fn render_addr(rows: &[Json]) -> String {
             out.push('\n');
         }
         if let Some(err) = s(r, "error") {
-            let _ = writeln!(out, "{}: error: {err}", s(r, "input").unwrap_or_default());
+            let said = format!("{}: error: {err}", s(r, "input").unwrap_or_default());
+            let _ = writeln!(out, "{}", escape_controls(said));
             continue;
         }
         let addr = s(r, "address").unwrap_or_default();
@@ -268,6 +269,13 @@ mod tests {
         assert!(out.ends_with("/* \\x1b]0;x\\x07 */\n"), "{out}");
         assert!(out.starts_with("// main @ 00401000\nint main()"));
         assert!(out.contains("// error: decompile failed"));
+    }
+
+    #[test]
+    fn an_addresss_error_drives_no_terminal() {
+        let row = json!({"input": "\x1b[2J", "error": "no \u{9b}2J"});
+        let out = super::render_addr(&[row]);
+        assert_eq!(out, "\\x1b[2J: error: no \\x9b2J\n");
     }
 
     #[test]

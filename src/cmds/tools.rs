@@ -218,7 +218,7 @@ pub fn batch(app: &App, session: &mut Option<Session>, a: &BatchArgs) -> Result<
     for (n, &(i, line)) in lines.iter().enumerate() {
         // Each command's output under `# command`, the batch's own comment
         // syntax: which output is whose stays clear (an empty one too).
-        say(i + 1, &format!("# {line}\n"))?;
+        say(i + 1, &format!("# {}\n", crate::render::printable(line)))?;
         let result = batch_tokens(line)
             .and_then(|tokens| {
                 // `gd fn ls` too, as pasted from a shell.

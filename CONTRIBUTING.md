@@ -45,7 +45,7 @@ like that too. Check a Ghidra API's signature with `javap -cp <jar>
 cargo test                                # everything, with real Ghidra
 cargo test --test e2e cxx                 # one subject of the e2e tests
 cargo test --test e2e -- --nocapture      # each phase's time as it ends
-./dev.sh check                            # all that needs no Ghidra: formats, lints, unit, stand-in and docs tests
+./scripts/dev.sh check                    # all that needs no Ghidra: formats, lints, unit, stand-in and docs tests
 ```
 
 | Suite | Where | Runs against |
@@ -55,7 +55,7 @@ cargo test --test e2e -- --nocapture      # each phase's time as it ends
 | docs tests | `tests/docs.rs` | the pages' links, and each command, option and setting `gd` has |
 | e2e tests | `tests/e2e/` | real Ghidra, on the fixtures in `tests/fixtures` |
 
-GitHub runs `./dev.sh check` on each push to `main` and each pull
+GitHub runs `./scripts/dev.sh check` on each push to `main` and each pull
 request. The e2e tests need Ghidra and a full JDK, so run those yourself:
 without them they fail. Three subjects run at once, their bridges on 1 GB of
 heap. All of them take nine minutes on a 16 GB laptop (December 2026), as
@@ -217,7 +217,8 @@ These hold gd together; a change that breaks one needs a reason in
   | `docs/RESEARCH.md` | what was measured |
   | `docs/img/` | the pictures, and the data and script that draw them |
 
-- Pages say what is true now. What changed is in git's history.
+- Pages say what is true now. What changed is in the releases' text and
+  git's history.
 - Plain sentences, a table for options and fields, examples with real
   output. Numbers are measured, with their date when they may change.
 - `docs/img/charts.py` draws the charts from `research.json` and the
@@ -237,6 +238,10 @@ These hold gd together; a change that breaks one needs a reason in
   redistribute.
 - A change to a command's behaviour has a test. A change to what
   commands accept or print bumps the minor version and updates
-  [Commands](docs/COMMANDS.md). `./dev.sh release X.Y.Z` puts the version
-  in each file that has it, checks, commits and tags it `vX.Y.Z`: push with
-  `git push --follow-tags`.
+  [Commands](docs/COMMANDS.md).
+- `./scripts/dev.sh release X.Y.Z` puts the version in each file that has
+  it, checks, commits and tags it `vX.Y.Z`: push with `git push
+  --follow-tags`.
+- The pushed tag makes a draft release on GitHub with the Linux binary
+  (`./scripts/dev.sh dist` builds the same here). Write in it what a user
+  notices, then publish it.

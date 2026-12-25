@@ -8,6 +8,12 @@ use gd::cmds;
 use gd::error::{Error, exitcode};
 use gd::notes;
 
+/// musl's own is slow with several threads: two kernelcaches compared took
+/// three times as long.
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() {
     let cli = cli::parse();
     std::process::exit(run(cli));

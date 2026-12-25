@@ -187,7 +187,15 @@ fn commands_and_options_are_documented() {
     assert!(bad.is_empty(), "not in Commands or Syntax: {bad:#?}");
     // and none that isn't there: other programs' and the bridge's are few;
     // `gd setup --dir` is only in a gd built with it
-    let others = ["--locked", "--path", "--build", "--create", "--dir"].map(String::from);
+    let others = [
+        "--locked",
+        "--path",
+        "--build",
+        "--create",
+        "--dir",
+        "--strip-components",
+    ]
+    .map(String::from);
     for p in [
         "README.md",
         "docs/USAGE.md",

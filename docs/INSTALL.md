@@ -3,7 +3,9 @@
 gd runs on Linux, with Ghidra 12.2 or later.
 
 - [Requirements](#requirements)
-- [Build and install](#build-and-install)
+- [Install the binary](#install-the-binary)
+- [Build it](#build-it)
+- [Without a Ghidra](#without-a-ghidra)
 - [Check the setup](#check-the-setup)
 - [Ghidra's GUI](#ghidras-gui)
 - [Upgrade](#upgrade)
@@ -15,27 +17,42 @@ gd runs on Linux, with Ghidra 12.2 or later.
 |---|---|---|
 | [Ghidra](https://github.com/NationalSecurityAgency/ghidra) | 12.2 or later | everything; gd runs it headless |
 | A full JDK, with `javac` | 25 or later | running Ghidra and compiling gd's bridge |
-| [Rust](https://rustup.rs) | 1.101 or later | building gd |
+| [Rust](https://rustup.rs) | 1.101 or later | building gd, if you do |
 
 gd finds Ghidra by itself, on `PATH` or in the [usual
 places](USAGE.md#ghidra-and-the-jdk); `gd cfg set install_dir DIR` names
 another. The JDK is the one Ghidra's launcher picks.
 
-## Build and install
+gd is one file. It carries the bridge's Java sources and compiles them
+against your Ghidra on first use, so nothing else is installed.
 
-The binary carries the bridge's Java sources and compiles them against
-your Ghidra on first use, so nothing else is installed.
+## Install the binary
+
+Each [release](https://github.com/hitori-chan/gd/releases) has one for
+x86-64. It needs no library of the system's, so it runs on any
+distribution:
+
+```sh
+mkdir -p ~/.local/bin                # a directory on your PATH
+curl -fL https://github.com/hitori-chan/gd/releases/latest/download/gd-x86_64-unknown-linux-musl.tar.gz |
+  tar -xz -C ~/.local/bin --strip-components=1 gd/gd
+```
+
+## Build it
+
+For another processor, or for the newest commit:
 
 ```sh
 git clone https://github.com/hitori-chan/gd && cd gd
 cargo install --path . --locked      # into ~/.cargo/bin
 ```
 
-Without a Ghidra, `gd setup` downloads one. It is behind a cargo feature,
-as it pulls in an HTTP client:
+## Without a Ghidra
+
+`gd setup` downloads one. A release's binary has it; one you build has it
+with `--features setup`, as it pulls in an HTTP client.
 
 ```sh
-cargo install --path . --locked --features setup
 gd setup                       # the latest release, into ~/.local/share/ghidra
 gd setup --dir ~/opt
 ```
@@ -75,7 +92,7 @@ install it again.
 
 ## Upgrade
 
-Build and install again. A bridge built from the old sources is restarted
+Install it again, the same way. A bridge built from the old sources is restarted
 by the next command, its programs saved first. The plugin in Ghidra's GUI
 is not: `gd gui install` again, then restart Ghidra.
 
@@ -87,7 +104,7 @@ how to take it out (`gd cfg unset KEY`).
 ```sh
 gd close                         # in each workspace with a running bridge
 gd gui uninstall                 # if you installed the plugin
-cargo uninstall gd
+rm ~/.local/bin/gd               # or, if you built it: cargo uninstall gd
 ```
 
 gd's files are in three places. Delete them to remove its projects,

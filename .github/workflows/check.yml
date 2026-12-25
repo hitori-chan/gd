@@ -25,4 +25,4 @@ jobs:
           rust=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
           rustup toolchain install "$rust" --profile minimal --component clippy,rustfmt
           rustup default "$rust"
-      - run: ./dev.sh check
+      - run: ./scripts/dev.sh check

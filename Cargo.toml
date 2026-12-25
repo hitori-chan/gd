@@ -35,6 +35,10 @@ zip = { version = "9.7", optional = true, default-features = false, features = [
 indicatif = { version = "0.18", optional = true }
 tempfile = { version = "3.27", optional = true }
 
+# The releases' static binary (`scripts/dev.sh dist`)
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { version = "3.7", default-features = false }
+
 [dev-dependencies]
 tempfile = "3.27"
 

@@ -52,7 +52,7 @@ pub fn ready(fd: BorrowedFd<'_>, events: libc::c_short, until: Deadline) -> io::
     };
     loop {
         let left = until.left().map(|l| libc::timespec {
-            tv_sec: l.as_secs().try_into().unwrap_or(libc::time_t::MAX),
+            tv_sec: l.as_secs().try_into().unwrap_or(i64::MAX),
             tv_nsec: l.subsec_nanos().into(),
         });
         let left = left.as_ref().map_or(ptr::null(), ptr::from_ref);

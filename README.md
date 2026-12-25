@@ -10,7 +10,7 @@
 [![Platform:
 Linux](https://img.shields.io/badge/platform-Linux-555?style=flat-square)](docs/INSTALL.md)
 [![Rust
-1.101+](https://img.shields.io/badge/Rust-1.101+-b7410e?style=flat-square)](docs/INSTALL.md#build-and-install)
+1.101+](https://img.shields.io/badge/Rust-1.101+-b7410e?style=flat-square)](docs/INSTALL.md#build-it)
 [![License:
 GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-1baf7a?style=flat-square)](LICENSE)
 
@@ -66,13 +66,17 @@ also work on the project you have open in Ghidra's GUI.
 ## Installation
 
 gd needs Linux, Ghidra 12.2 or later and a full JDK, 25 or later
-([Requirements](docs/INSTALL.md#requirements)):
+([Requirements](docs/INSTALL.md#requirements)). The binary of the [latest
+release](https://github.com/hitori-chan/gd/releases/latest) is for x86-64:
 
 ```sh
-git clone https://github.com/hitori-chan/gd && cd gd
-cargo install --path . --locked
+mkdir -p ~/.local/bin
+curl -fL https://github.com/hitori-chan/gd/releases/latest/download/gd-x86_64-unknown-linux-musl.tar.gz |
+  tar -xz -C ~/.local/bin --strip-components=1 gd/gd
 gd doctor                           # checks the setup
 ```
+
+Or [build it](docs/INSTALL.md#build-it) with Rust.
 
 ## Quick start
 

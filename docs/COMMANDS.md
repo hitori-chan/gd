@@ -1409,7 +1409,8 @@ GUI (`-`: not installed), the running bridges and project locks.
 ### gd setup
 
 Download the latest Ghidra into `~/.local/share/ghidra`, or DIR (`--dir
-DIR`). It is in a gd [built with the feature `setup`](INSTALL.md) only.
+DIR`). A release's binary has it, and one [built with the feature
+`setup`](INSTALL.md#without-a-ghidra).
 
 ### gd gui
 

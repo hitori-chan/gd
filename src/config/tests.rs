@@ -254,11 +254,3 @@ fn a_part_with_a_dot_first_is_refused() {
         assert_eq!(refused(path), None, "{path}");
     }
 }
-
-#[test]
-fn projects_go_where_ghidra_takes_them() {
-    let dir = |cache: Option<&str>| paths::projects_dir(cache.map(Into::into), Some("/h".into()));
-    assert_eq!(dir(Some("/big/cache")), Path::new("/big/cache/gd/projects"));
-    assert_eq!(dir(Some("/h/.cache")), Path::new("/h/gd-projects"));
-    assert_eq!(dir(None), Path::new("/h/gd-projects"));
-}

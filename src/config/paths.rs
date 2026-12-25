@@ -49,12 +49,3 @@ pub fn refused_part(project: &Path) -> Option<&OsStr> {
         _ => None,
     })
 }
-
-/// Where projects go when no setting says: into the user's cache folder,
-/// unless Ghidra would refuse them there, as in the usual `~/.cache`.
-pub(super) fn projects_dir(cache: Option<PathBuf>, home: Option<PathBuf>) -> PathBuf {
-    cache
-        .map(|c| c.join("gd/projects"))
-        .filter(|p| refused_part(p).is_none())
-        .unwrap_or_else(|| home.unwrap_or_default().join("gd-projects"))
-}

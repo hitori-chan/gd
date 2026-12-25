@@ -257,8 +257,8 @@ launcher picks, and `gd open` makes a project for the directory it runs in.
 | `format` | `auto` | output format; `auto` is a table on a terminal, compact rows in a pipe |
 | `limit` | `100` | rows a list prints without `--limit` (`0`: all); unset, a list in a pipe prints all |
 | `timeout.launch` | `240` | seconds a bridge may take to start (`0`: no limit) |
-| `timeout.call` | `300` | seconds to wait for a reply; long commands (import, analysis, decompiling, searches) wait as long as they take unless it is set |
-| `timeout.shutdown` | `60` | seconds `close` waits for the bridge to exit, its programs saved, before it kills it |
+| `timeout.call` | `300` | seconds to wait for a reply (`0`: no limit); long commands (import, analysis, decompiling, searches) wait as long as they take unless it is set |
+| `timeout.shutdown` | `60` | seconds `close` waits for the bridge to exit, its programs saved, before it kills it (`0`: no limit) |
 | `timeout.connect` | `60` | seconds to retry connecting while a bridge starts |
 | `timeout.decompile` | `0` | seconds Ghidra's decompiler may spend on one function (`0`: no limit) |
 
@@ -266,9 +266,7 @@ launcher picks, and `gd open` makes a project for the directory it runs in.
 one command.
 
 Ghidra refuses a project path with a part starting with `.`, so
-`projects_dir` must not be under one. `~/.cache/…` is refused; where
-`$XDG_CACHE_HOME` is a folder without such a part, the default is
-`gd/projects` in it.
+`projects_dir` must not be under one, as `~/.cache` is.
 
 ### Where settings come from
 

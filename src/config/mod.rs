@@ -261,7 +261,7 @@ impl Config {
     /// Projects dir when none is set.
     #[must_use]
     pub fn default_projects_dir() -> PathBuf {
-        paths::projects_dir(dirs::cache_dir(), dirs::home_dir())
+        dirs::home_dir().unwrap_or_default().join("gd-projects")
     }
 
     #[must_use]

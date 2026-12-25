@@ -96,7 +96,7 @@ you want to keep:
 
 | Directory | Holds |
 |---|---|
-| `~/gd-projects` (`projects_dir`) | the Ghidra projects gd made |
+| `~/gd-projects` (`projects_dir`) | the Ghidra projects gd made: the only copy of the names, types and comments you set |
 | `~/.local/state/gd` (`$XDG_STATE_HOME/gd`) | the bridge builds, compiled scripts, endpoints and logs |
 | `~/.config/gd` (`$XDG_CONFIG_HOME/gd`) | the global settings |
 

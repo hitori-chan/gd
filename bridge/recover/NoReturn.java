@@ -260,7 +260,7 @@ public final class NoReturn {
             CodeUnit u = p.getListing().getDefinedCodeUnitBefore(next);
             if (u == null || !u.getMinAddress().hasSameAddressSpace(start) || u.getMinAddress().compareTo(start) < 0) return null;
             if (next.subtract(u.getMaxAddress()) > Words.MAX_FILL || t.subtract(u.getMaxAddress()) > MAX_POOL) return null;
-            if (u instanceof Instruction in && !in.isInDelaySlot() && !GlobalEntries.restores(in) && !(traps ? Gaps.nop(in) : Gaps.padding(in))) return in;
+            if (u instanceof Instruction in && !in.isInDelaySlot() && !GlobalEntries.restores(p, in.getMinAddress()) && !(traps ? Gaps.nop(in) : Gaps.padding(in))) return in;
             next = u.getMinAddress();
         }
     }
@@ -413,7 +413,7 @@ public final class NoReturn {
      *  it to zeros that are no instruction, as PowerPC's traceback table
      *  behind a function starts with. */
     private boolean next(Instruction in, Address on) {
-        while (in != null && (GlobalEntries.restores(in) || Gaps.nop(in))) in = in.getPrevious();
+        while (in != null && (GlobalEntries.restores(p, in.getMinAddress()) || Gaps.nop(in))) in = in.getPrevious();
         if (in == null || !in.getFlowType().isCall()) return false;
         Function f = p.getFunctionManager().getFunctionAt(on);
         return f != null ? Tails.called(p, f) : p.getListing().getInstructionAt(on) == null && zeros(on);
@@ -485,8 +485,7 @@ public final class NoReturn {
      *  what gives the caller its r2 back. */
     static Address behind(Instruction in) {
         Address a = in.getMinAddress().addWrap(in.getDefaultFallThroughOffset());
-        Instruction next = in.getProgram().getListing().getInstructionAt(a);
-        return GlobalEntries.restores(next) ? next.getMaxAddress().next() : a;
+        return GlobalEntries.restores(in.getProgram(), a) ? a.addWrap(4) : a;
     }
 
     /** What runs after `in`; null where a function ends there, or it is the

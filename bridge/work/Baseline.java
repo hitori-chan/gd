@@ -281,7 +281,13 @@ public final class Baseline {
     /** Functions went, or came, since `before` by what someone said of
      *  another: no work of theirs (in the write's transaction). */
     public static void follow(Program p, AddressSet before) {
-        if (recorded(p)) keep(p, FUNCTIONS, false, before, entries(p));
+        if (!recorded(p)) return;
+        AddressSet now = entries(p);
+        keep(p, FUNCTIONS, false, before, now);
+        AddressSet came = now.subtract(before), never = never(p).intersect(came);
+        AddressSetPropertyMap map = map(p, NEVER, true);
+        map.remove(came.subtract(never));
+        map.add(never);
     }
 
     /** `functions` never return, or do, by what someone said of another, or

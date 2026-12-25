@@ -82,7 +82,9 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
   a jump goes past another function's start. Of a jump with several
   targets it means to take none, but takes the first (its `break` leaves
   the inner loop only): a switch's first case is made a function, in every
-  analysis again. `Passes` turns that off after the first pass.
+  analysis again. `Passes` turns that off after the first pass. A jump to a
+  function becomes a call only as the function is made: `Followed` does it
+  for code read later.
 - **Call Convention ID** decompiles every function in every pass of the
   analysis, and waits a minute for one the decompiler never settles:
   ninja's `real_main` with the types of a debug file. `Passes` has it run
@@ -143,6 +145,12 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
   it needs again, with all that they lead to: a function of a Linux module
   takes 0.15 s with the kernel's types in the program, whether it uses them
   or not (12.2). Types nothing in the analysis needs are best added after it.
+- **Where a switch goes**, as `JumpTable.writeOverride` has it, are labels in
+  a namespace of the function, at the jump and each case. The decompiler
+  dies of one it doesn't come to (12.2: the jump was patched, or is behind a
+  call that never returns), whatever the function; `CasesAway` takes them out
+  of the way meanwhile. They go with their function, also when it becomes a
+  thunk, as `fixupFunctionBody` makes one of nothing but a call.
 - **The assembler** takes an instruction's shortest encoding. On x86 a `CALL`,
   `JMP` or `PUSH` of a number so gets the prefix 66h, by which it goes to, or
   pushes, 16 bits: Ghidra shows the whole address, a processor goes

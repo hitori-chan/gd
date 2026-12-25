@@ -50,6 +50,8 @@ public final class Returns {
     private final AddressSetView said, removed;
     private final Set<Function> held = new LinkedHashSet<>();
     private final List<Address> cut = new ArrayList<>();
+    /** The functions there are again. */
+    private final AddressSet made = new AddressSet();
 
     private Returns(Program p, AddressSetView never, AddressSetView back, TaskMonitor m) throws CancelledException {
         this.p = p;
@@ -105,12 +107,18 @@ public final class Returns {
 
     private List<Function> never(Function f, TaskMonitor m) throws CancelledException {
         Kept kept = new Kept(p, m);
+        CasesAway cases = CasesAway.before(p, m);
         f.setNoReturn(true);
         n.end(n.calls(f), m);
         List<Function> also = n.stay(n.callers(f), m);
         for (Function g : Stream.concat(Stream.of(f), also.stream()).toList()) {
             for (Function by : n.callers(g)) if (!also.contains(by) && said.contains(by.getEntryPoint()) && !n.leaves(by, m)) held.add(by);
         }
+        Set<Function> shorter = new LinkedHashSet<>();
+        for (Function g : Stream.concat(Stream.of(f), also.stream()).toList()) {
+            for (Instruction call : n.calls(g)) if (p.getFunctionManager().getFunctionContaining(call.getMinAddress()) instanceof Function by) shorter.add(by);
+        }
+        cases.settle(shorter);
         kept.back();
         return also;
     }
@@ -130,9 +138,14 @@ public final class Returns {
                 if (NoReturn.jumps(call) || last(call, m)) continue;
                 if (call.getFlowOverride() == FlowOverride.CALL_RETURN) call.setFlowOverride(FlowOverride.NONE);
                 Address on = call.getFallThrough();
+                // what `NoReturn.end` left there
+                for (Instruction nop; on != null && (nop = p.getListing().getInstructionAt(on)) != null && Gaps.nop(nop); ) on = nop.getFallThrough();
                 if (on != null && p.getListing().getUndefinedDataAt(on) != null) unread.add(on);
                 Function by = p.getFunctionManager().getFunctionContaining(call.getMinAddress());
-                if (by != null) longer.add(by);
+                if (by == null) continue;
+                // of nothing but that call Ghidra made a thunk
+                if (by.isThunk()) by.setThunkedFunction(null);
+                longer.add(by);
             }
             if (!unread.isEmpty()) read.add(read(unread, m));
             Unwind.fix(p, longer, m);
@@ -148,21 +161,30 @@ public final class Returns {
                 out.add(by);
             }
         }
+        for (AddressSetView more; !(more = CasesAway.back(p, m)).isEmpty(); ) {
+            read.add(more);
+            called(more, m);
+        }
         Followed.follow(p, read, m);
         // the cases of a switch are read by that
         if (!read.isEmpty()) for (Function f : all) called(f.getBody(), m);
+        // as the analysis found of those there were
+        Set<Function> again = new LinkedHashSet<>();
+        p.getFunctionManager().getFunctions(made, true).forEach(again::add);
+        n.stay(again, m);
+        Followed.signatures(p, made, m);
         return out.subList(1, out.size());
     }
 
     /** The function of `call` ends there, whatever it calls: by the tables,
-     *  or as another starts behind it, past the fill. One that nothing leads
-     *  to may be that very code, which someone made a function. */
+     *  as what is behind is no code (PowerPC's traceback table), or as
+     *  another starts there, past the fill. One that nothing leads to may be
+     *  that very code, which someone made a function. */
     private boolean last(Instruction call, TaskMonitor m) throws CancelledException {
         Address a = NoReturn.behind(call);
         Map.Entry<Address, UnwindTable.Entry> in = unwound.floorEntry(call.getMinAddress());
         Address end = in == null ? null : in.getValue().end();
-        if (end != null && call.getMinAddress().compareTo(end) < 0) return a.compareTo(end) >= 0;
-        PseudoDisassembler dis = new PseudoDisassembler(p);
+        if (end != null && call.getMinAddress().compareTo(end) < 0) return a.compareTo(end) >= 0 || at(a) == null;
         while (a != null && p.getMemory().contains(a)) {
             m.checkCancelled();
             if (unwound.containsKey(a)) return true;
@@ -172,17 +194,22 @@ public final class Returns {
                 cut.add(call.getMinAddress());
                 return true;
             }
-            Instruction next = p.getListing().getInstructionAt(a);
-            try {
-                if (next == null) next = dis.disassemble(a);
-            } catch (Exception e) {
-                // no instruction
-            }
+            Instruction next = at(a);
             if (next != null && Gaps.nop(next)) a = next.getMaxAddress().next();
             else if (Unread.filler(p, a)) a = a.addWrap(Unread.alignment(p));
-            else return false;
+            else return next == null;
         }
         return false;
+    }
+
+    /** What `a` is as code, read as such or not; null for none. */
+    private Instruction at(Address a) {
+        Instruction in = p.getListing().getInstructionAt(a);
+        try {
+            return in != null ? in : new PseudoDisassembler(p).disassemble(a);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** The code at `unread` again; what was read. */
@@ -194,8 +221,9 @@ public final class Returns {
     }
 
     /** The functions only `code`, read again, calls, which went with it: but
-     *  for those someone removed. */
+     *  for those someone removed. And its jumps to others. */
     private void called(AddressSetView code, TaskMonitor m) throws CancelledException {
+        Followed.tails(p, code, m);
         Deque<AddressSetView> todo = new ArrayDeque<>(List.of(code));
         while (!todo.isEmpty()) {
             for (Instruction in : p.getListing().getInstructions(todo.poll(), true)) {
@@ -205,7 +233,9 @@ public final class Returns {
                     if (removed.contains(to) || p.getListing().getInstructionAt(to) == null || p.getFunctionManager().getFunctionContaining(to) != null) continue;
                     new CreateFunctionCmd(to).applyTo(p, m);
                     Function f = p.getFunctionManager().getFunctionAt(to);
-                    if (f != null) todo.add(f.getBody());
+                    if (f == null) continue;
+                    made.add(to);
+                    todo.add(f.getBody());
                 }
             }
         }

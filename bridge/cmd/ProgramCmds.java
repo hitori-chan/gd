@@ -19,6 +19,7 @@ import bridge.objc.Prototypes;
 import bridge.objc.Setup;
 import bridge.program.Variadics;
 import bridge.recover.Cases;
+import bridge.recover.CasesAway;
 import bridge.recover.Devices;
 import bridge.recover.GlobalEntries;
 import bridge.recover.Linux;
@@ -159,6 +160,7 @@ public final class ProgramCmds {
                 // import's, whose program goes.
                 if (before != Baseline.NOTHING || !m.isCancelled()) Req.tx(p, "gd functions set by hand", () -> {
                     hand.restore();
+                    CasesAway.after(p, TaskMonitor.DUMMY);
                     Baseline.record(p, before, counts);
                     return null;
                 });

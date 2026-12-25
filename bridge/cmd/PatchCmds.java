@@ -18,6 +18,7 @@ import bridge.Req;
 import bridge.program.Bytes;
 import bridge.program.Names;
 import bridge.program.Rewritten;
+import bridge.recover.CasesAway;
 
 import ghidra.app.plugin.assembler.Assembler;
 import ghidra.app.plugin.assembler.sleigh.sem.AssemblyPatternBlock;
@@ -28,6 +29,7 @@ import ghidra.program.model.address.AddressRange;
 import ghidra.program.model.address.AddressRangeImpl;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
+import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.Program;
 import ghidra.program.database.mem.FileBytes;
@@ -347,6 +349,9 @@ public final class PatchCmds {
         }
         keep(r.p, new AddressSet(addr, addr.add(bytes.length - 1)));
         AddressSetView none = Rewritten.write(r.p, addr, bytes, r.m);
+        List<Function> in = new ArrayList<>();
+        r.p.getFunctionManager().getFunctionsOverlapping(new AddressSet(addr, addr.add(bytes.length - 1))).forEachRemaining(in::add);
+        CasesAway.settle(r.p, in, r.m);
         if (!none.isEmpty()) {
             long n = none.getNumAddresses();
             r.notes.add(n + (n == 1 ? " byte" : " bytes") + " of what was code there " + (n == 1 ? "is" : "are") + " no instruction now, from "

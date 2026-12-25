@@ -139,7 +139,7 @@ public final class FunctionCmds {
         if (end != null && at.size() > 1) throw Err.badArgs("end is one function's");
         if (end != null && end.compareTo(first) < 0) throw Err.badArgs("end " + end + " is before " + first);
         TreeMap<Address, JsonObject> rows = new TreeMap<>();
-        AddressSet read = new AddressSet();
+        AddressSet read = new AddressSet(), made = new AddressSet();
         r.tx(at.size() == 1 ? "Create function at " + first : "Create " + at.size() + " functions from " + first, () -> {
             String why = null;
             for (Address a : at.descendingSet()) {
@@ -152,9 +152,10 @@ public final class FunctionCmds {
                 }
                 // Body: to `end`, else by flow from the entry (null body).
                 CreateFunctionCmd cmd = new CreateFunctionCmd(null, a, end == null ? null : new AddressSet(a, end), SourceType.USER_DEFINED);
-                boolean made = cmd.applyTo(p, r.m);
+                boolean done = cmd.applyTo(p, r.m);
                 Function f = p.getFunctionManager().getFunctionAt(a);
-                if (made && f != null) {
+                if (done && f != null) {
+                    made.add(a);
                     Baseline.ends(p, a, end);
                     rows.put(a, Json.obj("created", Names.qn(f), "address", a));
                 } else {
@@ -168,6 +169,7 @@ public final class FunctionCmds {
                     + rows.firstEntry().getValue().get("error").getAsString()).hint("`gd dis " + first + "` shows what is there");
             }
             Followed.follow(p, read, r.m);
+            Followed.signatures(p, made, r.m);
         });
         JsonArray out = new JsonArray();
         rows.values().forEach(out::add);

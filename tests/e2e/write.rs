@@ -566,9 +566,6 @@ fn patched_arm() {
 
 /// What `patch rm` has to know of the code around: on MIPS, that a branch's
 /// delay slot is its own, and code on words; on Thumb, a switch's table
-/// between the code, and that a stub jumps to what never returns.
-/// What `patch rm` has to know of the code around: on MIPS, that a branch's
-/// delay slot is its own, and code on words; on Thumb, a switch's table
 /// between the code, and that a stub jumps to what never returns. The C of
 /// a function comes though nothing leads to its switch any more.
 fn patched_back() {
@@ -584,6 +581,7 @@ fn patched_back() {
         ("slots", "f", "0x1006e", "ffffffff"),
         ("thumb", "kind", "0x2049a", "00000000"),
         ("thumb", "kind", "0x20498", "ffffffff"),
+        ("thumb", "kind", "0x20498", "7047"),
         ("thumb", "0x20558", "0x20558", "00000000"),
     ] {
         let run = |args: &[&str]| on(name, args);

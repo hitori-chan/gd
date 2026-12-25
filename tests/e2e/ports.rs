@@ -668,6 +668,19 @@ fn threaded() {
         let r = rows(&on("threaded_looped", &["xref", "to", &word]));
         assert!(r.len() == 1 && r[0]["kind"] == "read", "{word}: {r:?}");
     }
+    // Behind a call that never returns, with NOPs between, they are out of
+    // the way of the decompiler, and back, one by another, once it does.
+    let x64 = |args: &[&str]| on("threaded_x64", args);
+    let all = || [&["dec", "0x401000"][..], &["fn", "ls"], &["export"]].map(x64);
+    x64(&["fn", "noret", "entry", "--off"]);
+    x64(&["patch", "asm", "0x401000", "CALL 0x4014f3"]);
+    let were = all();
+    let switches = |c: &str| c.matches("switch(").count();
+    assert_eq!(switches(&were[0]), 70);
+    x64(&["fn", "noret", "entry"]);
+    assert_eq!(switches(&x64(&["dec", "0x401000"])), 0);
+    x64(&["fn", "noret", "entry", "--off"]);
+    assert!(all() == were, "{}", x64(&["fn", "ls"]));
 }
 
 /// A program's first 64 KB are never there under an operating system: a write
@@ -1068,6 +1081,12 @@ fn unwound_parts() {
     }
     let c = on("parts", &["dec", "one"]);
     assert!(c.contains("FUN_00101000(param_1 + "), "{c}");
+    on("parts", &["fn", "noret", "two"]);
+    let cut = on("parts", &["dec", "one"]);
+    assert!(!cut.contains("FUN_00101000("), "{cut}");
+    on("parts", &["fn", "noret", "two", "--off"]);
+    let again = on("parts", &["dec", "one"]);
+    assert_eq!(again, c, "its last jump is a call, read again too");
 
     assert_eq!(d["never_return"], 1, "{d}");
     let never = |f: &str| get(f)["noret"] == true;

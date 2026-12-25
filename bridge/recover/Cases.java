@@ -18,6 +18,7 @@ import ghidra.app.plugin.core.analysis.AutoAnalysisManager;
 import ghidra.app.plugin.core.analysis.ConstantPropagationAnalyzer;
 import ghidra.app.services.AnalysisPriority;
 import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Instruction;
@@ -173,19 +174,29 @@ public final class Cases {
 
     /** `jump`, in `f`, goes to `cases`: `f` has their code. */
     void give(Function f, Instruction jump, List<Address> cases, TaskMonitor m) throws CancelledException {
+        set(f, jump, cases);
+        CreateFunctionCmd.fixupFunctionBody(p, f, m);
+    }
+
+    /** The same, but for `f`'s body; what was read as code. */
+    AddressSet set(Function f, Instruction jump, List<Address> cases) {
+        AddressSet read = new AddressSet();
         ArrayList<Address> to = new ArrayList<>(new LinkedHashSet<>(cases));
         Set<Address> had = of(jump);
         RefType type = follow(to) ? RefType.COMPUTED_JUMP : RefType.UNCONDITIONAL_JUMP;
         for (Address a : to) {
             if (!had.contains(a)) jump.addOperandReference(0, a, type, SourceType.ANALYSIS);
-            if (p.getListing().getInstructionAt(a) == null) new DisassembleCommand(a, null, true).applyTo(p, m);
+            if (p.getListing().getInstructionAt(a) != null) continue;
+            DisassembleCommand code = new DisassembleCommand(a, null, true);
+            code.applyTo(p);
+            read.add(code.getDisassembledAddressSet());
         }
         try {
             new JumpTable(jump.getMinAddress(), to, true, 0).writeOverride(f);
         } catch (Exception ignored) {
             // the references alone give the listing its cases
         }
-        CreateFunctionCmd.fixupFunctionBody(p, f, m);
+        return read;
     }
 
     /** Where `in` goes, as far as the listing knows. */

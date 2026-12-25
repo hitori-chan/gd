@@ -1078,8 +1078,8 @@ an ADDR inside an instruction the comment goes on that, and a note says so.
   what comes after, as far as a longer or shorter instruction moves the
   next one's start. A note says where bytes are left that are no code.
 - `patch rm` restores the instructions with what analysis and you had said
-  of them: references, where a computed call goes, a call that never
-  returns (unless `fn noret --off` has been said of what it calls since).
+  of them: references, where a computed call or a switch goes, a call that
+  never returns (unless `fn noret --off` has been said of what it calls since).
 - Patched instructions next to each other are one range.
 - A patch over data keeps the data's type.
 - `patch nop` assembles a NOP for the address's own mode (ARM or Thumb,

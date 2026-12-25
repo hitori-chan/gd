@@ -184,10 +184,11 @@ public final class GlobalEntries {
     // std r2,24(r1); ld r2,24(r1), right after the call; bctr
     private static final int KEEP = 0xf8410018, RESTORE = 0xe8410018, BCTR = 0x4e800420;
 
-    /** `in` gives the caller its r2 back: part of the call before it. */
-    static boolean restores(Instruction in) {
+    /** What is at `a`, read as code or not, gives the caller its r2 back:
+     *  part of the call before it. */
+    static boolean restores(Program p, Address a) {
         try {
-            return in != null && in.getLength() == 4 && in(in.getProgram()) && in.getInt(0) == RESTORE;
+            return in(p) && p.getMemory().getInt(a) == RESTORE;
         } catch (MemoryAccessException e) {
             return false;
         }

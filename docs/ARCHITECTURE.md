@@ -649,6 +649,7 @@ bridge/recover/    what Ghidra's analysis gets wrong or leaves out
   OpenTables       switches with no check of the index, or one Ghidra can't follow
   Cases            a switch's cases, for the listing and the decompiler, and which Ghidra
                    follows
+  CasesAway        those of a switch nothing leads to any more, till something does
   Step             something of gd's in the midst of Ghidra's analysis
   Pointers         relocated words Ghidra has as bytes
   ComputedJumps    a function's jumps by register, read once for all rounds

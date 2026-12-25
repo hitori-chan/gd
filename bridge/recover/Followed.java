@@ -7,16 +7,23 @@ import bridge.code.Declared;
 
 import ghidra.app.cmd.function.NewFunctionStackAnalysisCmd;
 import ghidra.app.plugin.core.analysis.ConstantPropagationAnalyzer;
+import ghidra.app.plugin.core.analysis.DecompilerCallConventionAnalyzer;
+import ghidra.app.plugin.core.analysis.DecompilerFunctionAnalyzer;
 import ghidra.app.plugin.core.analysis.DecompilerSwitchAnalyzer;
+import ghidra.app.plugin.core.function.SharedReturnAnalyzer;
 import ghidra.app.plugin.core.function.StackVariableAnalyzer;
+import ghidra.app.plugin.core.function.X86FunctionPurgeAnalyzer;
 import ghidra.app.services.AbstractAnalyzer;
 import ghidra.app.util.importer.MessageLog;
 import ghidra.framework.options.Options;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
+import ghidra.program.model.listing.FlowOverride;
 import ghidra.program.model.listing.Function;
+import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.Program;
+import ghidra.program.model.symbol.RefType;
 import ghidra.util.classfinder.ClassSearcher;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
@@ -31,6 +38,7 @@ public final class Followed {
      *  analyzer that is off for the program stays so. */
     public static void follow(Program p, AddressSetView code, TaskMonitor m) throws CancelledException {
         if (code.isEmpty()) return;
+        tails(p, code, m);
         for (Class<? extends AbstractAnalyzer> c : List.of(DecompilerSwitchAnalyzer.class, ConstantPropagationAnalyzer.class)) {
             AbstractAnalyzer a = of(p, c);
             if (on(p, a)) a.added(p, code, m, new MessageLog());
@@ -42,6 +50,29 @@ public final class Followed {
         for (Address a : at.getAddresses(true)) {
             m.checkCancelled();
             Declared.keepingLocals(p.getFunctionManager().getFunctionAt(a), () -> new NewFunctionStackAnalysisCmd(a, true).applyTo(p, m));
+        }
+    }
+
+    /** What the functions at `made` take and return, and how they are called:
+     *  the rest of the analysis says it of those there were. */
+    public static void signatures(Program p, AddressSetView made, TaskMonitor m) throws CancelledException {
+        if (made.isEmpty()) return;
+        for (Class<? extends AbstractAnalyzer> c : List.of(X86FunctionPurgeAnalyzer.class, DecompilerFunctionAnalyzer.class, DecompilerCallConventionAnalyzer.class)) {
+            AbstractAnalyzer a = of(p, c);
+            if (on(p, a)) a.added(p, made, m, new MessageLog());
+        }
+    }
+
+    /** The jumps of `code` to other functions are calls at the end of theirs.
+     *  Ghidra looks for them as it makes the function they go to. */
+    static void tails(Program p, AddressSetView code, TaskMonitor m) throws CancelledException {
+        if (!on(p, of(p, SharedReturnAnalyzer.class))) return;
+        for (Instruction in : p.getListing().getInstructions(code, true)) {
+            m.checkCancelled();
+            if (in.getFlowType() != RefType.UNCONDITIONAL_JUMP || in.getFlowOverride() != FlowOverride.NONE || in.getFlows().length != 1) continue;
+            Function to = p.getFunctionManager().getFunctionAt(in.getFlows()[0]), by = p.getFunctionManager().getFunctionContaining(in.getMinAddress());
+            if (to == null || to.equals(by) || by != null && by.getEntryPoint().equals(in.getMinAddress())) continue;
+            in.setFlowOverride(FlowOverride.CALL_RETURN);
         }
     }
 

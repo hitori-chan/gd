@@ -56,11 +56,12 @@ impl Layer {
             let name = k.as_str();
             let refused = |why: String| {
                 let local = if of_workspace(path) { " --local" } else { "" };
-                Error::hinted(
-                    Code::BadArgs,
-                    format!("{}: {why}", path.display()),
-                    [format!("`gd cfg unset {name}{local}` takes it out")],
-                )
+                let tip = if name.contains('"') {
+                    format!("a setting's name has no quotes: {}", name.replace('"', ""))
+                } else {
+                    format!("`gd cfg unset {name}{local}` takes it out")
+                };
+                Error::hinted(Code::BadArgs, format!("{}: {why}", path.display()), [tip])
             };
             let key = KEYS.iter().find(|k| k.name == name);
             let key = key.ok_or_else(|| refused(unknown(name)))?;
@@ -139,6 +140,8 @@ impl Layer {
 
 fn flatten(prefix: &str, table: toml::Table, out: &mut Vec<(String, toml::Value)>) {
     for (k, v) in table {
+        // `"timeout.call" = …` is one key with a dot in it, not a setting
+        let k = if k.contains('.') { format!("{k:?}") } else { k };
         let name = if prefix.is_empty() {
             k
         } else {

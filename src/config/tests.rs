@@ -130,6 +130,13 @@ fn bad_keys_and_values_rejected() {
     write(&global, "bogus = 1\n");
     let e = load(d.path(), &global, &[]).unwrap_err().to_string();
     assert!(e.contains("unknown setting bogus"), "{e}");
+    write(&global, "\"timeout.call\" = 9\n");
+    let e = load(d.path(), &global, &[]).unwrap_err();
+    assert!(
+        e.to_string().contains("unknown setting \"timeout.call\""),
+        "{e}"
+    );
+    assert_eq!(e.hints(), ["a setting's name has no quotes: timeout.call"]);
     // It can be taken out: a key, not a table of them or an alias.
     write(
         &global,

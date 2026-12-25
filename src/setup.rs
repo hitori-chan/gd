@@ -168,11 +168,12 @@ fn extract(zip: &Path, to: &Path) -> Result<()> {
 mod tests {
     use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
+    use std::path::Path;
 
-    use super::{extract, tag_version};
+    use super::{extract, install_root, tag_version};
 
     /// A zip of `(name, mode)` files in `dir`.
-    fn zip(dir: &std::path::Path, files: &[(&str, u32)]) -> std::path::PathBuf {
+    fn zip(dir: &Path, files: &[(&str, u32)]) -> std::path::PathBuf {
         let path = dir.join("t.zip");
         let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
         for (name, mode) in files {

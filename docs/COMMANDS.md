@@ -27,7 +27,7 @@ rows print as a table.
 | | [undo](#gd-undo), [export](#gd-export) | take writes back; write them as commands |
 | [Tools](#tools) | [diff](#gd-diff) | compare functions, data, programs, kernelcaches |
 | | [java](#gd-java), [script](#gd-script), [batch](#gd-batch) | Java in Ghidra; Ghidra's scripts; many commands in one go |
-| [Setup](#setup) | [cfg](#gd-cfg), [doctor](#gd-doctor), [gui](#gd-gui), [help](#gd-help) | settings; checks; the GUI plugin; help |
+| [Setup](#setup) | [cfg](#gd-cfg), [doctor](#gd-doctor), [setup](#gd-setup), [gui](#gd-gui), [help](#gd-help) | settings; checks; a Ghidra; the GUI plugin; help |
 
 ## Programs
 
@@ -1376,6 +1376,11 @@ failed lines at the end. Ctrl-C stops both.
 Check Ghidra, the JDK, that the bridge compiles, the plugin in Ghidra's
 GUI (`-`: not installed), the running bridges and project locks.
 `--clear-stale` removes locks and endpoint files nothing holds.
+
+### gd setup
+
+Download the latest Ghidra into `~/.local/share/ghidra`, or DIR (`--dir
+DIR`). It is in a gd [built with the feature `setup`](INSTALL.md) only.
 
 ### gd gui
 

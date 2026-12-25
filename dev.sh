@@ -19,8 +19,8 @@ check() {
     cargo fmt --check
     uvx -q ruff@0.17.8 check -q tests docs/img
     uvx -q ruff@0.17.8 format -q --check tests docs/img
-    cargo clippy -q --all-targets --locked -- -D warnings
-    cargo test -q --locked --lib --test docs
+    cargo clippy -q --all-targets --all-features --locked -- -D warnings
+    cargo test -q --all-features --locked --lib --test docs
 }
 
 # set_version FILE LINE: NEW for OLD in FILE's line that LINE (sed) finds

@@ -166,7 +166,7 @@ impl Error {
         let own: &[&str] = match self {
             Error::Wire(w) => return w.hints.clone(),
             Error::GhidraNotFound | Error::GhidraInvalid(_) => {
-                &["GHIDRA_INSTALL_DIR or `gd cfg set install_dir DIR` names one"]
+                &["GD_INSTALL_DIR or `gd cfg set install_dir DIR` names one"]
             }
             Error::JdkNotFound => {
                 &["JAVA_HOME_OVERRIDE in <install>/support/launch.properties picks one"]

@@ -48,11 +48,7 @@ pub fn doctor(app: &App, clear_stale: bool) -> Result<String> {
         "config",
         format!("{}{state}", tilde(global)),
     );
-    let local = app
-        .config
-        .local
-        .as_ref()
-        .map_or("none".into(), |l| tilde(&l.path));
+    let local = app.config.workspace_shown();
     line(&mut out, true, false, "workspace", local);
 
     // Ghidra.

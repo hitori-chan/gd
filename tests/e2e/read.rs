@@ -239,7 +239,7 @@ fn queries() {
     assert!(all.len() > 4, "find str a: {all:?}");
     assert_eq!(search(&["--limit", "2"]), all[..2]);
     // A pipe gets every row; `limit`, set, cuts, and the note says so.
-    let out = gd_in(&ws(), &["fn", "ls"], &[("GHIDRA_LIMIT", "2")]);
+    let out = gd_in(&ws(), &["fn", "ls"], &[("GD_LIMIT", "2")]);
     let err = String::from_utf8_lossy(&out.stderr).into_owned();
     assert_eq!(rows(&ok(&["fn", "ls"], out)).len(), 2);
     assert!(

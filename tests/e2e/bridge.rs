@@ -262,7 +262,7 @@ fn batch_and_formats() {
         gd_in(
             &ws(),
             &["fn", "ls", "-f", "name=compute"],
-            &[("GHIDRA_FORMAT", "auto")],
+            &[("GD_FORMAT", "auto")],
         ),
     );
     assert_eq!(

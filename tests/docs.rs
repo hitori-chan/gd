@@ -88,7 +88,7 @@ fn gd(args: &[&str]) -> String {
         .env("XDG_STATE_HOME", home.join("state"))
         .env("XDG_CACHE_HOME", home.join("cache"))
         .env("XDG_CONFIG_HOME", home.join("config"))
-        .env("GHIDRA_PROJECTS_DIR", home.join("projects"))
+        .env("GD_PROJECTS_DIR", home.join("projects"))
         .output()
         .unwrap();
     assert!(o.status.success(), "gd {args:?}: {o:?}");

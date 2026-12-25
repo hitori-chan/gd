@@ -160,7 +160,7 @@ fn version_key(v: &str) -> Vec<u32> {
 }
 
 /// Resolve the Ghidra install: configured (`install_dir` key, i.e.
-/// `GHIDRA_INSTALL_DIR` or a config file, with its source label) > `ghidra`
+/// `GD_INSTALL_DIR`, `GHIDRA_INSTALL_DIR` or a config file, with its source label) > `ghidra`
 /// launcher on PATH (symlinks resolved) > the install Ghidra last ran from >
 /// well-known locations > newest versioned dir in `/opt`, `~`, `gd setup`'s
 /// dir.

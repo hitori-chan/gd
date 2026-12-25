@@ -106,11 +106,9 @@ fn import(
     entry: &Entry,
     known: Option<&str>,
 ) -> Result<String> {
-    let ws_file = app
-        .ws
-        .file
-        .clone()
-        .unwrap_or_else(|| app.config.cwd().join(workspace::FILE));
+    let ws_file = app.ws.alias_file(app.config.cwd());
+    // one's own file, from now on beside the shared one
+    let own = ws_file.ends_with(workspace::LOCAL) && !ws_file.exists();
     let known = known.or_else(|| app.ws.alias_of(entry)).map(str::to_string);
     let alias = match (&a.name, &known) {
         (Some(n), _) => n.clone(),
@@ -135,9 +133,8 @@ fn import(
         return Err(Error::hinted(
             Code::BadArgs,
             format!(
-                "{alias} already names {} in {}",
-                app.ws.show_entry(other),
-                rel_to_cwd(app, &ws_file)
+                "{alias} already names {} in this workspace",
+                app.ws.show_entry(other)
             ),
             [format!(
                 "gd open {}{part} --name ALIAS imports it under another alias",
@@ -191,7 +188,7 @@ fn import(
         workspace::add(&ws_file, &alias, entry)?;
         crate::used::mark(&project, &alias, Some(&entry.file));
         if known.as_deref() != Some(alias.as_str()) {
-            let ws = workspace::Workspace::load(Some(ws_file.clone()))?;
+            let ws = workspace::Workspace::load(ws_file.parent())?;
             crate::cmds::note(
                 app,
                 &format!(
@@ -199,6 +196,13 @@ fn import(
                     ws.show_entry(entry),
                     rel_to_cwd(app, &ws_file)
                 ),
+            );
+        }
+        if own && ws_file.exists() && !workspace::ignored(&ws_file) {
+            let (shared, own) = (workspace::FILE, workspace::LOCAL);
+            crate::cmds::note(
+                app,
+                &format!("git tracks {shared}, which stays as it is: add {own} to .gitignore"),
             );
         }
         Ok(())

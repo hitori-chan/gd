@@ -47,11 +47,11 @@ gd setup --dir ~/opt
 $ gd doctor
 check           ok  detail
 gd              ok  0.13.0 (bridge api 11)
-config          ok  ~/.config/ghidra/ghidra.toml (not created)
+config          ok  ~/.config/gd/config.toml (not created)
 workspace       ok  none
 ghidra          ok  /opt/ghidra (12.2, PATH ghidra)
 jdk             ok  /usr/lib/jvm/java-27-openjdk (27, from Ghidra launcher)
-bridge compile  ok  /home/me/.local/state/ghidra/cache/91782eb3056f1f5b
+bridge compile  ok  /home/me/.local/state/gd/cache/91782eb3056f1f5b
 gui plugin      -   not installed: gd gui install lets gd work on the project open in Ghidra's GUI
 project locks   ok  no stale locks
 ```
@@ -97,8 +97,8 @@ caches and settings:
 | Directory | Holds |
 |---|---|
 | `~/gd-projects` (`projects_dir`) | the Ghidra projects gd made |
-| `~/.local/state/ghidra` (`$XDG_STATE_HOME/ghidra`) | the bridge builds, compiled scripts, endpoints and logs |
-| `~/.config/ghidra/ghidra.toml` (`$XDG_CONFIG_HOME`) | the global settings |
+| `~/.local/state/gd` (`$XDG_STATE_HOME/gd`) | the bridge builds, compiled scripts, endpoints and logs |
+| `~/.config/gd` (`$XDG_CONFIG_HOME/gd`) | the global settings |
 
-Each workspace also has its `.ghidra.toml`, and a Ghidra from `gd setup` is
-in `~/.local/share/ghidra`.
+Each workspace also has its `.gd.toml` (and `.gd.local.toml`), and a
+Ghidra from `gd setup` is in `~/.local/share/ghidra`.

@@ -103,7 +103,7 @@ Anywhere a command takes ADDR or FUNC:
 
 | Form | Means |
 |---|---|
-| `kext` | an alias in the workspace's `.ghidra.toml` |
+| `kext` | an alias in the workspace's `.gd.toml` |
 | `kexts/AGXG15C_1483.macho` | a binary an alias names |
 | `crackme` | a program of the workspace's project |
 | `old:v1` | the program `v1` of the project `old` |

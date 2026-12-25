@@ -21,7 +21,7 @@ pub struct App {
     pub config: Config,
     /// Resolved projects base dir (env > workspace > global > default).
     pub projects_dir: PathBuf,
-    /// The nearest `.ghidra.toml`'s programs, by alias.
+    /// The workspace's programs, by alias.
     pub ws: Workspace,
     pub tty: bool,
 }
@@ -67,7 +67,7 @@ impl App {
 
     pub fn with_config(cli: Cli, config: Config) -> anyhow::Result<Self> {
         let projects_dir = config.projects_dir();
-        let ws = Workspace::load(config.local.as_ref().map(|l| l.path.clone()))?;
+        let ws = Workspace::load(config.workspace())?;
         Ok(Self {
             cli,
             config,
@@ -89,7 +89,7 @@ impl App {
         Ok(path)
     }
 
-    /// The workspace's project: the `project` setting (GHIDRA_PROJECT, the
+    /// The workspace's project: the `project` setting (GD_PROJECT, the
     /// workspace's, the global file's).
     pub fn project_path(&self) -> anyhow::Result<PathBuf> {
         let name = self.config.project().ok_or_else(|| {
@@ -405,7 +405,7 @@ mod tests {
     use super::*;
 
     fn app(dir: &Path, argv: &str, env: &[(&str, &str)]) -> App {
-        let global = dir.join("cfg/ghidra.toml");
+        let global = dir.join("cfg/config.toml");
         let env: Vec<(String, String)> = env
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
@@ -428,7 +428,7 @@ mod tests {
         std::fs::write(p.join("k.macho"), b"x").unwrap();
         std::fs::write(p.join("other.bin"), b"x").unwrap();
         std::fs::write(
-            p.join(".ghidra.toml"),
+            p.join(".gd.toml"),
             "project = \"agx\"\nprojects_dir = \"/projects\"\n\n[db]\ndefault = \"k\"\nk = \"k.macho\"\nfw = \"fw.bin\"\n",
         )
         .unwrap();
@@ -462,10 +462,8 @@ mod tests {
         );
         assert_eq!(app(p, "info", &[]).implicit_db(), Some("k"));
         assert_eq!(app(p, "-d fw info", &[]).implicit_db(), None);
-        // GHIDRA_PROJECT picks the project; the aliases stay the workspace's
-        let e = app(p, "-d fw info", &[("GHIDRA_PROJECT", "two")])
-            .db()
-            .unwrap();
+        // GD_PROJECT picks the project; the aliases stay the workspace's
+        let e = app(p, "-d fw info", &[("GD_PROJECT", "two")]).db().unwrap();
         assert_eq!(e.project, PathBuf::from("/projects/two"));
     }
 
@@ -483,7 +481,7 @@ mod tests {
         };
         assert_eq!(limit("fn ls", true, &[]), (Some(100), Some(100)));
         assert_eq!(limit("fn ls", false, &[]), (None, None));
-        let set = [("GHIDRA_LIMIT", "7")];
+        let set = [("GD_LIMIT", "7")];
         assert_eq!(limit("fn ls", false, &set), (Some(7), Some(7)));
         assert_eq!(limit("fn ls --limit 0", true, &set), (None, None));
         // what was asked for is shown whole

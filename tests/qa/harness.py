@@ -23,15 +23,15 @@ def _install_dir():
     return {"GHIDRA_INSTALL_DIR": p.stdout.strip()} if p.returncode == 0 and p.stdout.strip() else {}
 
 
-# Isolated: own XDG dirs (global file: $Q/xdg/ghidra/ghidra.toml), own projects.
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("GHIDRA_")}
+# Isolated: own XDG dirs (global file: $Q/xdg/gd/config.toml), own projects.
+ENV = {k: v for k, v in os.environ.items() if not k.startswith(("GD_", "GHIDRA_"))}
 ENV.update(
     _install_dir(),
     XDG_STATE_HOME=os.path.join(Q, "state"),
     XDG_CONFIG_HOME=os.path.join(Q, "xdg"),
     XDG_CACHE_HOME=os.path.join(Q, "cache"),
     XDG_DATA_HOME=os.path.join(Q, "data"),
-    GHIDRA_PROJECTS_DIR=os.path.join(Q, "projects"),
+    GD_PROJECTS_DIR=os.path.join(Q, "projects"),
 )
 RESULTS = []
 

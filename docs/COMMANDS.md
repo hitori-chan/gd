@@ -23,7 +23,7 @@ rows print as a table.
 Import a binary into the workspace's project, or open a program. The
 first time, Ghidra analyses it and gd runs its [recovery
 passes](PASSES.md); the program is recorded in the
-workspace (`.ghidra.toml`).
+workspace (`.gd.toml`).
 
 ```text
 gd open [FILE | ALIAS] [--arch ARCH | --kext BUNDLE | --image IMAGE] [--name ALIAS]
@@ -33,7 +33,7 @@ gd open [FILE | ALIAS] [--arch ARCH | --kext BUNDLE | --image IMAGE] [--name ALI
 
 | Option | Meaning |
 |---|---|
-| `--name ALIAS` | the alias in `.ghidra.toml` and the program's name in the project (default: the file's name without its ending, or with it where another file has that: `tool`, `tool_so`) |
+| `--name ALIAS` | the alias in `.gd.toml` and the program's name in the project (default: the file's name without its ending, or with it where another file has that: `tool`, `tool_so`) |
 | `--arch ARCH` | a fat Mach-O's slice to open (`arm64`, `x86_64`, `arm64e`, …; any case) |
 | `--kext BUNDLE` | a kernelcache's kext to open: its bundle id, or the last part of it (`com.apple.AGXG15C`, `AGXG15C`; any case) |
 | `--image IMAGE` | a dyld shared cache's image to open: its install path, or the last part of it (`/usr/lib/libobjc.A.dylib`, `libobjc.A`, `QuartzCore`; any case) |
@@ -50,7 +50,7 @@ Opening a file an alias already names opens that program.
 
 ```console
 $ gd open AGXG15C_1483.macho --name kext
-[gd] kext = AGXG15C_1483.macho in .ghidra.toml
+[gd] kext = AGXG15C_1483.macho in .gd.toml
 imported kext: AARCH64:LE:64:AppleSilicon, 2713 functions; recovery: 14 functions added, 129 joined, 13 removed, 19 jump tables
 ```
 
@@ -75,7 +75,7 @@ module that comes compressed (`.ko.zst`, `.ko.xz`) is to be unpacked first.
 
 ```console
 $ gd open dm-mod.ko --btf /sys/kernel/btf/vmlinux
-[gd] dm-mod = dm-mod.ko in .ghidra.toml
+[gd] dm-mod = dm-mod.ko in .gd.toml
 imported dm-mod: x86:LE:64:default, 354 functions; recovery: 431 pointers, 1 never return, 24 relocations applied, 62 flows by Linux's tables, 5266 types by BTF, 583 prototypes by BTF, 434 strings
 ```
 
@@ -90,7 +90,7 @@ example and the next leave out the line `imported …`.)
 $ gd open tool
 [gd] tool is a fat Mach-O of x86_64, arm64e: opening x86_64, the first; gd open tool --arch arm64e opens arm64e (alias tool_arm64e)
 $ gd open tool --arch arm64e
-[gd] tool_arm64e = tool (arm64e) in .ghidra.toml
+[gd] tool_arm64e = tool (arm64e) in .gd.toml
 ```
 
 **A kernelcache** (an `MH_FILESET` Mach-O: macOS 11 and iOS 15 on, Apple
@@ -106,7 +106,7 @@ it as one program. `patch export` writes the kext alone.
 
 ```console
 $ gd open kernelcache --kext AGXG15C
-[gd] AGXG15C = kernelcache (com.apple.AGXG15C) in .ghidra.toml
+[gd] AGXG15C = kernelcache (com.apple.AGXG15C) in .gd.toml
 $ gd open kernelcache --kext AGXG15
 error: no kext AGXG15 among the 362 images
   tip: did you mean: com.apple.AGXG15C?
@@ -137,7 +137,7 @@ builder put there for all images: their selectors and class tables, 128 MB
 
 ```console
 $ gd open dyld_shared_cache_arm64e --image MultitouchSupport
-[gd] MultitouchSupport = dyld_shared_cache_arm64e (/System/Library/PrivateFrameworks/MultitouchSupport.framework/Versions/A/MultitouchSupport) in .ghidra.toml
+[gd] MultitouchSupport = dyld_shared_cache_arm64e (/System/Library/PrivateFrameworks/MultitouchSupport.framework/Versions/A/MultitouchSupport) in .gd.toml
 imported MultitouchSupport: AARCH64:LE:64:AppleSilicon, 631 functions; recovery: 7 functions added, 12 joined, 1 jump tables, 30 tail calls out of it
 $ gd open dyld_shared_cache_arm64e --image SwiftUICor
 error: no image SwiftUICor among the 4141 images
@@ -262,7 +262,7 @@ kext  (63700992)  project=kc  used=75 days ago  why=unused 75 days  file=~/kc/ke
 ```
 
 `gd rm`, `gd proj rm` and `gd prune` log each program they delete in
-`~/.local/state/ghidra/deleted.jsonl`: `time`, `command`, `project`,
+`~/.local/state/gd/deleted.jsonl`: `time`, `command`, `project`,
 `program`, `size`, `used`, `why`, and the `file` it was made from.
 
 ## Code

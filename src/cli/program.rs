@@ -10,7 +10,7 @@ pub struct OpenArgs {
     /// program, else the workspace's default)
     #[arg(value_name = "FILE")]
     pub file: Option<PathBuf>,
-    /// Alias in .ghidra.toml, the program's name in the project (default:
+    /// Alias in .gd.toml, the program's name in the project (default:
     /// the file's name)
     #[arg(long, value_name = "ALIAS")]
     pub name: Option<String>,

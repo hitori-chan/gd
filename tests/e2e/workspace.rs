@@ -1,4 +1,4 @@
-//! Where a command finds its program: .ghidra.toml, aliases, settings.
+//! Where a command finds its program: .gd.toml, aliases, settings.
 
 use crate::harness::*;
 
@@ -27,19 +27,19 @@ fn aliases_and_settings() {
         row["value"] == project()
             && row["source"]
                 .as_str()
-                .is_some_and(|s| s.ends_with(".ghidra.toml")),
+                .is_some_and(|s| s.ends_with(".gd.toml")),
         "the project's setting: {row}"
     );
     // A local setting keeps the file's [db]; env wins; no unknown keys.
     in_sub(&["cfg", "set", "limit", "2", "--local"], &[]);
-    let toml = std::fs::read_to_string(ws().join(".ghidra.toml")).unwrap();
+    let toml = std::fs::read_to_string(ws().join(".gd.toml")).unwrap();
     assert!(
         toml.contains("limit = 2") && toml.contains("hello = \"hello\""),
-        ".ghidra.toml: {toml}"
+        ".gd.toml: {toml}"
     );
     assert_eq!(in_sub(&["cfg", "get", "limit"], &[]).trim(), "2");
     assert_eq!(
-        in_sub(&["cfg", "get", "limit"], &[("GHIDRA_LIMIT", "9")]).trim(),
+        in_sub(&["cfg", "get", "limit"], &[("GD_LIMIT", "9")]).trim(),
         "9"
     );
     // A page cut at the limit says so.
@@ -68,7 +68,7 @@ fn aliases_and_settings() {
     );
     // An alias whose program is gone (a workspace file from elsewhere):
     // opened, it is imported again, under that alias.
-    let file = ws().join(".ghidra.toml");
+    let file = ws().join(".gd.toml");
     let toml = std::fs::read_to_string(&file).unwrap();
     std::fs::write(&file, format!("{toml}gone = \"hello\"\n")).unwrap();
     let r = rows(&gd_ok(&["ls", "-f", "missing"]));
@@ -88,11 +88,7 @@ fn aliases_and_settings() {
     let link = base().join("linked");
     std::os::unix::fs::symlink(base().join("projects"), &link).unwrap();
     let args = ["info", "--fields", "program"];
-    let out = gd_in(
-        &ws(),
-        &args,
-        &[("GHIDRA_PROJECTS_DIR", link.to_str().unwrap())],
-    );
+    let out = gd_in(&ws(), &args, &[("GD_PROJECTS_DIR", link.to_str().unwrap())]);
     assert!(
         !String::from_utf8_lossy(&out.stderr).contains("starting the bridge"),
         "the running bridge serves it"
@@ -112,14 +108,14 @@ fn aliases_and_settings() {
     assert!(err.contains("`default` names the default program"), "{err}");
     let (_, err) = gd_err(&["open", "shapes", "--name", "hello"]);
     assert!(
-        err.contains("hello already names hello in .ghidra.toml") && err.contains("--name ALIAS"),
+        err.contains("hello already names hello in this workspace") && err.contains("--name ALIAS"),
         "{err}"
     );
 
     // use: the default program.
     assert_eq!(
         msg("use", &gd_ok(&["use", "hello2"])),
-        "default = hello2 in .ghidra.toml"
+        "default = hello2 in .gd.toml"
     );
     let d = json_obj("info", &gd_ok(&["info", "--fields", "program"]));
     assert_eq!(d["program"], "hello2", "after use: {d}");
@@ -138,12 +134,30 @@ fn aliases_and_settings() {
 
     // rm: the program out of the project, its alias out of the workspace.
     assert_eq!(msg("rm", &gd_ok(&["rm", "hello2"])), "deleted hello2");
-    let toml = std::fs::read_to_string(ws().join(".ghidra.toml")).unwrap();
-    assert!(!toml.contains("hello2"), ".ghidra.toml: {toml}");
+    let toml = std::fs::read_to_string(ws().join(".gd.toml")).unwrap();
+    assert!(!toml.contains("hello2"), ".gd.toml: {toml}");
     assert!(
         !rows(&gd_ok(&["ls"])).iter().any(|r| r["name"] == "hello2"),
         "ls after rm"
     );
+
+    // One's own file beside it takes what is recorded, and the shared one
+    // stays as it is.
+    let own = ws().join(".gd.local.toml");
+    std::fs::write(&own, "").unwrap();
+    gd_ok(&["open", "hello", "--name", "mine", "--no-analyze"]);
+    assert_eq!(
+        msg("use", &gd_ok(&["use", "mine"])),
+        "default = mine in .gd.local.toml"
+    );
+    let said = std::fs::read_to_string(&own).unwrap();
+    assert_eq!(said, "[db]\nmine = \"hello\"\ndefault = \"mine\"\n");
+    let shared = || std::fs::read_to_string(ws().join(".gd.toml")).unwrap();
+    assert_eq!(shared(), toml);
+    assert_eq!(json_obj("info", &gd_ok(&["info"]))["program"], "mine");
+    assert_eq!(msg("rm", &gd_ok(&["rm", "mine"])), "deleted mine");
+    std::fs::remove_file(&own).unwrap();
+    assert_eq!(shared(), toml);
     let p = rows(&gd_ok(&["proj", "ls"]));
     assert!(
         p.len() == 1 && p[0]["name"] == project() && p[0]["programs"] == 1,
@@ -159,17 +173,14 @@ fn dot_paths() {
     let out = gd_in(
         &dir,
         &["open", file.to_str().unwrap()],
-        &[(
-            "GHIDRA_PROJECTS_DIR",
-            base().join(".hidden").to_str().unwrap(),
-        )],
+        &[("GD_PROJECTS_DIR", base().join(".hidden").to_str().unwrap())],
     );
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
         !out.status.success() && err.contains("starting with '.'") && err.contains("projects_dir"),
         "dot path: {err}"
     );
-    assert!(!dir.join(".ghidra.toml").exists(), "nothing recorded");
+    assert!(!dir.join(".gd.toml").exists(), "nothing recorded");
 
     let out = gd_ok(&["cg", "dot"]);
     assert!(
@@ -200,7 +211,7 @@ fn fail_fast() {
         "no workspace: {err}"
     );
     // A settings file with a key gd doesn't know: refused, until it is out.
-    std::fs::write(empty.join(".ghidra.toml"), "limit = 3\n[old]\nkey = 1\n").unwrap();
+    std::fs::write(empty.join(".gd.toml"), "limit = 3\n[old]\nkey = 1\n").unwrap();
     let get = &["cfg", "get", "limit"];
     let out = gd_in(&empty, get, &[]);
     let err = String::from_utf8_lossy(&out.stderr);
@@ -222,7 +233,7 @@ fn prune() {
     let dir = base().join("prune");
     std::fs::create_dir_all(dir.join("projects")).unwrap();
     let projects = dir.join("projects");
-    let env = &[("GHIDRA_PROJECTS_DIR", projects.to_str().unwrap())];
+    let env = &[("GD_PROJECTS_DIR", projects.to_str().unwrap())];
     let there = |args: &[&str]| gd_in(&dir, args, env);
     let run = |args: &[&str]| ok(args, there(args));
     for name in ["stays", "goes", "work"] {
@@ -316,7 +327,7 @@ fn prune() {
         named(&run(&["ls"])).contains(&"stays".to_string()),
         "a file still there keeps its alias"
     );
-    let log = std::fs::read_to_string(base().join("state/ghidra/deleted.jsonl")).unwrap();
+    let log = std::fs::read_to_string(base().join("state/gd/deleted.jsonl")).unwrap();
     let r: Vec<_> = rows(&log)
         .into_iter()
         .filter(|r| r["project"].as_str().is_some_and(|p| p.contains("/prune/")))

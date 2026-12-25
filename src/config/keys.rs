@@ -99,11 +99,10 @@ pub(super) fn unknown(name: &str) -> String {
     format!("unknown key {name} (keys: {})", names.join(", "))
 }
 
-/// `install_dir` → `GHIDRA_INSTALL_DIR`, `timeout.read` →
-/// `GHIDRA_TIMEOUT_READ`.
+/// `limit` → `GD_LIMIT`, `timeout.read` → `GD_TIMEOUT_READ`.
 #[must_use]
 pub fn env_name(key: &str) -> String {
-    format!("GHIDRA_{}", key.to_ascii_uppercase().replace('.', "_"))
+    format!("GD_{}", key.to_ascii_uppercase().replace('.', "_"))
 }
 
 /// Parse a command-line or env string as a value of `kind`.

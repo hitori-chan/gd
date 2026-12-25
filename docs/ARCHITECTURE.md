@@ -35,10 +35,10 @@ gd (Rust, per call)                    Ghidra JVM (resident, one per project)
 ## One call
 
 1. **Resolve the program**: `-d`, else the workspace default
-   (`.ghidra.toml`), to a project and a program name in it
+   (`.gd.toml`), to a project and a program name in it
    (`app.rs`, `workspace.rs`).
 2. **Find the project's bridge**: its endpoint file in
-   `$XDG_STATE_HOME/ghidra/bridge/<sha16(project path)>/`, then a `ping`.
+   `$XDG_STATE_HOME/gd/bridge/<sha16(project path)>/`, then a `ping`.
    A bridge is reused when its process is there, it answers, and its API
    level and source build are this gd's; otherwise it is restarted, its
    programs saved first.
@@ -381,8 +381,12 @@ Made on purpose; change them only with a reason.
 - **A program becomes the default only when the workspace has none.** A
   moved default sends commands without `-d` to a program opened for a
   look.
-- **Settings keep Ghidra's places**: `~/.config/ghidra/ghidra.toml`, a
-  workspace's `.ghidra.toml`, `GHIDRA_*` variables.
+- **What is gd's has gd's name**: `~/.config/gd/config.toml`, a
+  workspace's `.gd.toml`, `~/.local/state/gd`, `GD_*` variables, an
+  export's `.gd`. Of Ghidra's own it reads what Ghidra does:
+  `GHIDRA_INSTALL_DIR`, and the variables for its JVM.
+- **What gd records stays out of a shared file**: where git tracks
+  `.gd.toml`, `open` and `use` write `.gd.local.toml`, read on top of it.
 
 ### Files gd reads itself
 
@@ -506,7 +510,7 @@ src/cli/           clap definitions: mod.rs the commands, program, read, query, 
 src/words/         parsing argv: other tools' words (commands.rs) and flags (flags.rs), the
                    tips under an error
 src/app.rs         App (settings, targets, formats), Session (one bridge connection)
-src/workspace.rs   .ghidra.toml: the project, aliases, the default
+src/workspace.rs   .gd.toml, .gd.local.toml: the project, aliases, the default
 src/used.rs        a program's file and when a command last used it, in its project
 src/fat.rs         a fat Mach-O's slices
 src/macho/         a cache's image: its load commands and symbols; image.rs, by its name, and
@@ -516,7 +520,7 @@ src/dsc/           a dyld shared cache: its files and images; extract.rs, one of
                    its pointers; names.rs, what an image uses of the others
 src/kcdiff/        two kernelcaches: which functions of an image differ (cache.rs reads
                    them, code.rs masks addresses)
-src/config/        settings: GHIDRA_<KEY>, .ghidra.toml, ghidra.toml; keys.rs, those there are;
+src/config/        settings: GD_<KEY>, .gd.local.toml, .gd.toml, config.toml; keys.rs, those there are;
                    layer.rs, one file's; paths.rs
 src/ghidra.rs      Ghidra and JDK discovery
 src/client.rs      the bridge client: calls, timeouts by command, reconnects

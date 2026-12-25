@@ -20,7 +20,7 @@ output; [Commands](COMMANDS.md) every command.
 
 `gd open` analyses a binary once. It keeps the program in a Ghidra
 **project**, and records an **alias** for it in the **workspace**, the
-directory with your `.ghidra.toml`. From then on a command takes the
+directory with your `.gd.toml`. From then on a command takes the
 alias to the program, and asks the **bridge** that has the project open: a
 headless Ghidra. When there is none, gd starts one.
 
@@ -28,7 +28,7 @@ headless Ghidra. When there is none, gd starts one.
 flowchart LR
     C["gd -d kext dec F"] --> A
     subgraph W [your workspace]
-        A["the alias kext,<br>in .ghidra.toml"] --> B["the binary"]
+        A["the alias kext,<br>in .gd.toml"] --> B["the binary"]
     end
     subgraph S [~/gd-projects]
         D[("the Ghidra project,<br>a program in it per alias")]
@@ -59,13 +59,13 @@ records it in the workspace under an alias.
 ```console
 $ gd open kexts/AGXG15C_1483.macho --name kext
 [gd] starting the bridge for agx…
-[gd] kext = kexts/AGXG15C_1483.macho in .ghidra.toml
+[gd] kext = kexts/AGXG15C_1483.macho in .gd.toml
 imported kext: AARCH64:LE:64:AppleSilicon, 2713 functions; recovery: 14 functions added, 129 joined, 13 removed, 19 jump tables
 ```
 
 ## The workspace
 
-`.ghidra.toml`, in the working directory or a parent, names the project
+`.gd.toml`, in the working directory or a parent, names the project
 and maps aliases to binaries:
 
 ```toml
@@ -105,8 +105,12 @@ An alias is the program's name in the project: any that Ghidra takes (no
   found says which program answered.
 - `-d PROJECT:NAME` works from any directory; aliases only under the
   workspace's.
-- The same file takes settings ([Configuration](#configuration)). When
-  gd records a value it changes that value only: comments and order stay.
+- **`.gd.local.toml`** beside `.gd.toml` takes the same keys and wins.
+  When git tracks `.gd.toml`, or the local file exists, `open`, `use`,
+  `rm` and `prune` write there, and the shared file stays as it is. Add it
+  to `.gitignore`.
+- Both take settings ([Configuration](#configuration)). When gd records a
+  value it changes that value only: comments and order stay.
 
 ## Bridges
 
@@ -271,23 +275,22 @@ Ghidra refuses a project path with a part starting with `.`, so
 The first of these that sets a key wins:
 
 1. the command line (`-o`, `--limit`, `--timeout`, `-d`)
-2. the environment: `GHIDRA_` and the key in capitals, `.` as `_`
-   (`GHIDRA_INSTALL_DIR`, the variable Ghidra's own tools read;
-   `GHIDRA_TIMEOUT_READ`)
-3. the workspace file, `.ghidra.toml` in the working directory or a
-   parent
-4. the global file, `$XDG_CONFIG_HOME/ghidra/ghidra.toml`
-   (`~/.config/ghidra/ghidra.toml`, beside Ghidra's own settings)
+2. the environment: `GD_` and the key in capitals, `.` as `_`
+   (`GD_TIMEOUT_READ`)
+3. the workspace, in the working directory or a parent:
+   `.gd.local.toml`, then `.gd.toml`
+4. the global file: `$XDG_CONFIG_HOME/gd/config.toml`
+   (`~/.config/gd/config.toml`)
 5. what gd finds, then the defaults
 
-Both files take the same keys. A path may start with `~` and is relative
+All files take the same keys. A path may start with `~` and is relative
 to the file that holds it.
 
 ```sh
 gd cfg                              # every setting, its value and its source
 gd cfg get install_dir
 gd cfg set install_dir ~/ghidra_12.2_PUBLIC
-gd cfg set limit 200 --local        # in the workspace's .ghidra.toml
+gd cfg set limit 200 --local        # in the workspace's .gd.toml
 gd cfg unset limit --local
 ```
 
@@ -317,7 +320,8 @@ after the other, and it is written whole or not at all.
 
 | Variable | Effect |
 |---|---|
-| `GHIDRA_<KEY>` | a [setting](#settings) |
+| `GD_<KEY>` | a [setting](#settings) |
+| `GHIDRA_INSTALL_DIR` | `install_dir`, where `GD_INSTALL_DIR` isn't set: Ghidra's own tools read it too |
 | `GHIDRA_HEADLESS_MAXMEM`, `GHIDRA_MAXMEM` | the bridge's memory, as `-Xmx` takes it |
 | `GHIDRA_JAVA_OPTIONS`, `GHIDRA_HEADLESS_JAVA_OPTIONS` | more options for its JVM |
 | `JAVA_HOME` | the JDK, when Ghidra's launcher can't run |
@@ -332,7 +336,7 @@ least and 8 at most.
 
 ### Files
 
-Under `$XDG_STATE_HOME/ghidra/` (`~/.local/state/ghidra/`), owner-only:
+Under `$XDG_STATE_HOME/gd/` (`~/.local/state/gd/`), owner-only:
 
 | Path | Holds |
 |---|---|

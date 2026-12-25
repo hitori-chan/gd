@@ -1,7 +1,7 @@
 # End-to-end tests
 
 gd against real Ghidra: a file and a test per subject, each in a scratch
-workspace with a project, a bridge, `XDG_*` and `GHIDRA_PROJECTS_DIR` of its
+workspace with a project, a bridge, `XDG_*` and `GD_PROJECTS_DIR` of its
 own (`harness.rs`). A subject's phases run in order; a failing one is
 reported and the rest still run. The source of each fixture in
 `tests/fixtures` says how it was built. [Contributing](../../CONTRIBUTING.md#test)
@@ -14,7 +14,7 @@ has how to run them.
 | | `unsaved_writes` | `hello`, `shapes`, `pac.o` | writes kept over imports, a failed `--fresh`, room made for others, SIGTERM |
 | | `cut_short` | `shapes` | an import that Ctrl-C or the bridge's death ends: no program, and the next `open` imports the file |
 | | `teardown` | | `proj rm` |
-| `workspace` | `aliases_and_settings` | | `.ghidra.toml` found from a subdirectory, `use`, `ls`, `rm`, aliases |
+| `workspace` | `aliases_and_settings` | | `.gd.toml` found from a subdirectory, `use`, `ls`, `rm`, aliases |
 | | `dot_paths` | | a project path with a part starting with `.` refused before any JVM |
 | | `fail_fast` | | a bad filter, a missing project or workspace: errors with no JVM started |
 | | `prune` | copies of `hello` in a `projects_dir` of their own | `gd prune`: nothing without `--yes` and a terminal, kept what is open, holds work or isn't listed, a project left empty gone but not one with an archive of types, the log; which commands count as a use |

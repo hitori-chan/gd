@@ -52,7 +52,7 @@ fn fat() {
     let err = String::from_utf8_lossy(&out.stderr).into_owned();
     ok(&["open --arch"], out);
     assert!(
-        err.contains("[gd] fat_arm64e = fat.o (arm64e) in .ghidra.toml")
+        err.contains("[gd] fat_arm64e = fat.o (arm64e) in .gd.toml")
             && !err.contains("is a fat Mach-O"),
         "{err}"
     );
@@ -139,7 +139,7 @@ fn kext() {
         "{d}"
     );
     assert!(
-        err.contains("[gd] one = kc_new (com.test.one) in .ghidra.toml"),
+        err.contains("[gd] one = kc_new (com.test.one) in .gd.toml"),
         "{err}"
     );
     let r = rows(&gd_ok(&["ls", "-f", "kext EXISTS"]));
@@ -433,7 +433,7 @@ fn diff_images() {
 
     // By alias: the file it was opened from, a kext's kernelcache too.
     std::fs::write(
-        dir.join(".ghidra.toml"),
+        dir.join(".gd.toml"),
         "[db]\ndefault = \"old\"\nold = \"kc_old\"\n\
          one = { kernelcache = \"kc_new\", kext = \"com.test.one\" }\nhi = \"hello\"\n",
     )
@@ -482,7 +482,7 @@ fn shared_cache() {
     assert!(d["program"] == "libfoo" && d["functions"] == 4, "{d}");
     assert_eq!(d["tail_calls"], 2, "at the end of _foo and -[Foo run]: {d}");
     assert!(
-        err.contains("[gd] libfoo = dsc (/usr/lib/libfoo.dylib) in .ghidra.toml"),
+        err.contains("[gd] libfoo = dsc (/usr/lib/libfoo.dylib) in .gd.toml"),
         "{err}"
     );
     let r = rows(&gd_ok(&["ls", "-f", "image EXISTS"]));

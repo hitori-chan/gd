@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, anyhow};
 use sha2::{Digest, Sha256};
 
-/// gd's state: `$XDG_STATE_HOME/ghidra` (default `~/.local/state/ghidra`).
+/// gd's state: `$XDG_STATE_HOME/gd` (default `~/.local/state/gd`).
 pub fn state_base() -> Result<PathBuf> {
     crate::config::xdg("XDG_STATE_HOME", ".local/state")
-        .map(|d| d.join("ghidra"))
+        .map(|d| d.join("gd"))
         .ok_or_else(|| anyhow!("cannot determine state dir"))
 }
 

@@ -95,7 +95,7 @@ gd open ~/samples/AGXG15C_1483.macho --name kext   # import, analyse, recover: o
 ```
 
 The import makes a Ghidra project named after the directory and records
-the program in `./.ghidra.toml`; later commands find it from there and
+the program in `./.gd.toml`; later commands find it from there and
 its subdirectories (one in a directory anyone may write to, as `/tmp`,
 counts there alone). Analysis takes a minute or two for a 3 MB kext, once;
 then a command takes milliseconds plus Ghidra's work.

@@ -30,7 +30,7 @@ relative one):
 
 ```sh
 export S=$(mktemp -d) GD=$PWD/target/debug/gd
-export XDG_STATE_HOME=$S/state XDG_CONFIG_HOME=$S/config GHIDRA_PROJECTS_DIR=$S/projects
+export XDG_STATE_HOME=$S/state XDG_CONFIG_HOME=$S/config GD_PROJECTS_DIR=$S/projects
 cp tests/fixtures/shapes $S && cd $S && $GD open shapes
 $GD close                       # stops its bridge
 ```
@@ -174,7 +174,7 @@ These hold gd together; a change that breaks one needs a reason in
   and its examples. A second paragraph would switch `--help` to clap's
   long layout (`every_help_is_short` checks).
 - Parse with `cli::parse` or `cli::try_parse_from`.
-- Environment variables are `GHIDRA_*`; names never repeat `gd`.
+- Environment variables are `GD_*`; Ghidra's own keep their names.
 
 ### Rust
 

@@ -67,17 +67,13 @@ pub fn subject(name: &'static str, open: &[&str], phases: &[(&str, fn())]) {
     let run = run_dir();
     let _turn = Turn::take();
     let base = run.join(name);
-    for d in ["projects", "state/ghidra", "xdg/ghidra", name] {
+    for d in ["projects", "state/gd", "xdg/gd", name] {
         std::fs::create_dir_all(base.join(d)).unwrap();
     }
-    std::os::unix::fs::symlink(
-        run.join("state/ghidra/cache"),
-        base.join("state/ghidra/cache"),
-    )
-    .unwrap();
+    std::os::unix::fs::symlink(run.join("state/gd/cache"), base.join("state/gd/cache")).unwrap();
     // Rows the asserts parse; the piped default (compact) is tested where
     // it matters.
-    std::fs::write(base.join("xdg/ghidra/ghidra.toml"), "format = \"jsonl\"\n").unwrap();
+    std::fs::write(base.join("xdg/gd/config.toml"), "format = \"jsonl\"\n").unwrap();
     for f in std::fs::read_dir(fixtures()).unwrap().flatten() {
         std::fs::copy(f.path(), base.join(name).join(f.file_name())).unwrap();
     }
@@ -133,7 +129,7 @@ fn run_dir() -> &'static Path {
     DIR.get_or_init(|| {
         sweep();
         let dir = std::env::temp_dir().join(format!("gd-e2e-{}", std::process::id()));
-        for d in ["projects", "state", "xdg/ghidra"] {
+        for d in ["projects", "state", "xdg/gd"] {
             std::fs::create_dir_all(dir.join(d)).unwrap();
         }
         let out = command(&dir, &dir).arg("doctor").output().unwrap();
@@ -174,7 +170,7 @@ fn sweep() {
 fn endpoints(run: &Path) -> Vec<PathBuf> {
     let dirs = |p: PathBuf| std::fs::read_dir(p).into_iter().flatten().flatten();
     dirs(run.to_path_buf())
-        .flat_map(|subject| dirs(subject.path().join("state/ghidra/bridge")))
+        .flat_map(|subject| dirs(subject.path().join("state/gd/bridge")))
         .map(|b| b.path().join("endpoint"))
         .filter(|p| p.is_file())
         .collect()
@@ -217,15 +213,16 @@ pub fn ghidra(script: &str) -> Command {
 }
 
 /// `cmd` in `dir` with `base` for all it keeps; no inherited
-/// `GHIDRA_*` settings.
+/// `GD_*`/`GHIDRA_*` settings.
 fn scoped(mut cmd: Command, base: &Path, dir: &Path) -> Command {
-    for (k, _) in std::env::vars().filter(|(k, _)| k.starts_with("GHIDRA_")) {
+    for (k, _) in std::env::vars().filter(|(k, _)| k.starts_with("GD_") || k.starts_with("GHIDRA_"))
+    {
         cmd.env_remove(k);
     }
     cmd.current_dir(dir)
         .envs(toolchain().iter().map(|(k, v)| (k.as_str(), v.as_str())))
         .env("GHIDRA_HEADLESS_MAXMEM", HEAP)
-        .env("GHIDRA_PROJECTS_DIR", base.join("projects"))
+        .env("GD_PROJECTS_DIR", base.join("projects"))
         .env("XDG_STATE_HOME", base.join("state"))
         .env("XDG_CONFIG_HOME", base.join("xdg"));
     cmd
@@ -367,7 +364,7 @@ pub fn marker() -> (String, usize) {
 
 /// The (one) live bridge's endpoint file.
 pub fn endpoint_file() -> PathBuf {
-    let root = base().join("state/ghidra/bridge");
+    let root = base().join("state/gd/bridge");
     std::fs::read_dir(&root)
         .unwrap_or_else(|e| panic!("read {}: {e}", root.display()))
         .flatten()

@@ -26,16 +26,16 @@ fn open() {
         "open: {d}"
     );
     assert!(
-        err.contains("[gd] hello = hello in .ghidra.toml"),
+        err.contains("[gd] hello = hello in .gd.toml"),
         "the alias note: {err}"
     );
-    let toml = std::fs::read_to_string(ws().join(".ghidra.toml")).unwrap();
+    let toml = std::fs::read_to_string(ws().join(".gd.toml")).unwrap();
     assert!(
         toml.contains(&format!("project = \"{}\"", project()))
             && toml.contains("[db]")
             && toml.contains("default = \"hello\"")
             && toml.contains("hello = \"hello\""),
-        ".ghidra.toml: {toml}"
+        ".gd.toml: {toml}"
     );
     // Again: the program it made, opened; nothing recorded twice.
     let out = gd(&["open", "hello"]);
@@ -54,7 +54,7 @@ fn second_program() {
     let err = String::from_utf8_lossy(&out.stderr).into_owned();
     let d = json_obj("open --name", &ok(&["open"], out));
     assert_eq!(d["analyzed"], false, "--no-analyze: {d}");
-    assert!(err.contains("hello2 = hello in .ghidra.toml"), "{err}");
+    assert!(err.contains("hello2 = hello in .gd.toml"), "{err}");
     // -d scopes one command; the default stays hello.
     let program = |args: &[&str]| {
         json_obj(

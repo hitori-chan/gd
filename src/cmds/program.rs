@@ -52,7 +52,7 @@ pub fn use_db(app: &App, db: Option<&str>) -> Result<String> {
         });
     };
     let t = app.resolve(db)?;
-    let (Some(alias), Some(file)) = (t.alias.clone(), app.ws.file.as_ref()) else {
+    let Some(alias) = t.alias.clone() else {
         return Err(Error::hinted(
             Code::NotFound,
             format!("{db} is no alias of this workspace"),
@@ -60,10 +60,11 @@ pub fn use_db(app: &App, db: Option<&str>) -> Result<String> {
         )
         .into());
     };
-    workspace::set_default(file, &alias)?;
+    let file = app.ws.alias_file(app.config.cwd());
+    workspace::set_default(&file, &alias)?;
     Ok(message(
         app,
-        &format!("default = {alias} in {}", rel_to_cwd(app, file)),
+        &format!("default = {alias} in {}", rel_to_cwd(app, &file)),
     ))
 }
 
@@ -289,10 +290,18 @@ pub fn rm(app: &App, session: &mut Option<Session>, db: &str, force: bool) -> Re
         )
         .into());
     }
-    if let (Some(alias), Some(file)) = (&t.alias, &app.ws.file) {
-        workspace::remove(file, alias)?;
+    let mut stays = "";
+    if let Some(alias) = &t.alias {
+        workspace::remove(&app.ws.alias_file(app.config.cwd()), alias)?;
+        // in the file git tracks, which gd doesn't change
+        if workspace::Workspace::load(app.config.workspace())?
+            .alias(alias)
+            .is_some()
+        {
+            stays = "; .gd.toml keeps its alias (gd changes .gd.local.toml here)";
+        }
     }
-    Ok(message(app, &format!("deleted {}", t.label())))
+    Ok(message(app, &format!("deleted {}{stays}", t.label())))
 }
 
 pub fn proj(app: &App, cmd: &ProjCmd, full: &Commands) -> Result<String> {

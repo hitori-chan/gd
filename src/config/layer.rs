@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use super::LOCAL_FILE;
 use super::keys::{KEYS, check_kind, display_value, parse_value, spec, unknown};
 use crate::error::{Code, Error, Result};
+use crate::workspace::{FILE, LOCAL};
 
 /// One config file: path + flattened `dotted.key → value` (as written).
 #[derive(Clone, Debug, Default)]
@@ -37,7 +37,7 @@ impl Layer {
         for (k, v) in flat {
             let name = k.as_str();
             let refused = |why: String| {
-                let local = path.file_name().is_some_and(|f| f == LOCAL_FILE);
+                let local = path.file_name().is_some_and(|f| f == FILE || f == LOCAL);
                 let local = if local { " --local" } else { "" };
                 Error::hinted(
                     Code::BadArgs,
@@ -109,9 +109,6 @@ impl Layer {
                 }
                 Ok(())
             })?;
-        }
-        if !had {
-            spec(key)?;
         }
         Ok(had)
     }

@@ -230,8 +230,7 @@ fn delete(app: &App, project: &Path, there: Vec<Gone>, force: bool) -> Vec<Gone>
         if g.gone
             && app.project_path().is_ok_and(|p| p == project)
             && app.ws.alias(&g.program).is_some()
-            && let Some(file) = &app.ws.file
-            && let Err(e) = workspace::remove(file, &g.program)
+            && let Err(e) = workspace::remove(&app.ws.alias_file(app.config.cwd()), &g.program)
         {
             note(app, &format!("{}: {e:#}", g.program));
         }

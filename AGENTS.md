@@ -24,7 +24,7 @@ for older ones, nor for what an older gd left behind.
   without Ghidra and a JDK.
 - Touch a bridge gd didn't start for you, or a project someone else is
   using. Run gd, tests and QA on copies, with `XDG_STATE_HOME`,
-  `XDG_CONFIG_HOME` and `GHIDRA_PROJECTS_DIR` at absolute scratch paths;
+  `XDG_CONFIG_HOME` and `GD_PROJECTS_DIR` at absolute scratch paths;
   `gd status` connects to every bridge in its state directory.
 - Delete a Ghidra project lock gd doesn't own.
 - Run several analyses at once: each Ghidra takes a quarter of the memory

@@ -1,6 +1,6 @@
-//! The workspace: `.ghidra.toml`, found in the current directory or a
-//! parent. Beside settings it names the workspace's Ghidra project, and its
-//! `[db]` table maps aliases to the binaries imported as programs (paths
+//! The workspace: `.gd.toml`, found in the current directory or a parent,
+//! and `.gd.local.toml` beside it, read on top of it. Beside settings they
+//! name the workspace's Ghidra project, and their `[db]` table maps aliases to the binaries imported as programs (paths
 //! relative to the file; the program is named after its alias), or to the
 //! part of one opened by itself:
 //!
@@ -14,19 +14,26 @@
 //! AGXG15C = { kernelcache = "kc", kext = "com.apple.AGXG15C" }
 //! libobjc_A = { cache = "dsc", image = "/usr/lib/libobjc.A.dylib" }
 //! ```
+//!
+//! What `open` and `use` record goes in one of them (`alias_file`): a
+//! `.gd.toml` that git tracks, shared, stays as it is.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use crate::error::{Code, Error, Result};
 
-pub const FILE: &str = crate::config::LOCAL_FILE;
+pub const FILE: &str = ".gd.toml";
+/// One's own part of it, beside `.gd.toml`: the same keys, read on top.
+pub const LOCAL: &str = ".gd.local.toml";
 
 #[derive(Debug, Default)]
 pub struct Workspace {
-    /// The file, if one exists.
-    pub file: Option<PathBuf>,
-    /// alias → what it was imported from, in file order.
+    /// The directory holding its files, if there is one.
+    pub dir: Option<PathBuf>,
+    /// alias → what it was imported from, in file order; one in
+    /// `.gd.local.toml` replaces `.gd.toml`'s of the same name.
     pub dbs: Vec<(String, Entry)>,
     pub default: Option<String>,
 }
@@ -116,15 +123,53 @@ impl Entry {
     }
 }
 
-/// The nearest `.ghidra.toml` at or above `dir`. One in a directory anyone
-/// may write to (`/tmp`) is that directory's alone: it isn't what whoever
-/// works below it meant, and may be someone else's.
+/// The nearest directory at or above `dir` with a workspace file. One
+/// anyone may write to (`/tmp`) counts only as `dir` itself: a file there
+/// isn't what whoever works below it meant, and may be someone else's.
 #[must_use]
 pub fn find(dir: &Path) -> Option<PathBuf> {
     dir.ancestors()
         .filter(|d| *d == dir || !shared(d))
-        .map(|d| d.join(FILE))
-        .find(|f| f.is_file())
+        .find(|d| !files(d).is_empty())
+        .map(Path::to_path_buf)
+}
+
+/// The workspace files in `dir`, `.gd.toml` first.
+#[must_use]
+pub fn files(dir: &Path) -> Vec<PathBuf> {
+    [FILE, LOCAL]
+        .iter()
+        .map(|f| dir.join(f))
+        .filter(|f| f.is_file())
+        .collect()
+}
+
+/// git tracks `file` (false without git, or outside a repository).
+fn tracked(file: &Path) -> bool {
+    git(file, &["ls-files", "--error-unmatch", "--"])
+}
+
+/// git ignores `file` (false without git, or outside a repository).
+#[must_use]
+pub fn ignored(file: &Path) -> bool {
+    git(file, &["check-ignore", "-q", "--"])
+}
+
+/// `git -C DIR ARGS NAME` succeeded, for `file` as DIR/NAME.
+fn git(file: &Path, args: &[&str]) -> bool {
+    let (Some(dir), Some(name)) = (file.parent(), file.file_name()) else {
+        return false;
+    };
+    Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .arg(name)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
 }
 
 fn shared(dir: &Path) -> bool {
@@ -132,16 +177,22 @@ fn shared(dir: &Path) -> bool {
 }
 
 impl Workspace {
-    pub fn load(file: Option<PathBuf>) -> Result<Workspace> {
-        let Some(f) = file else {
-            return Ok(Workspace::default());
-        };
-        let t = read_table(&f)?;
-        let base = f.parent().unwrap_or(Path::new("/")).to_path_buf();
+    /// The workspace in `dir` (None: none): its files' `[db]` tables.
+    pub fn load(dir: Option<&Path>) -> Result<Workspace> {
         let mut ws = Workspace {
-            file: Some(f.clone()),
+            dir: dir.map(Path::to_path_buf),
             ..Workspace::default()
         };
+        for f in dir.map(files).unwrap_or_default() {
+            ws.read(&f)?;
+        }
+        Ok(ws)
+    }
+
+    /// `f`'s `[db]` on top of what is read already.
+    fn read(&mut self, f: &Path) -> Result<()> {
+        let t = read_table(f)?;
+        let base = f.parent().unwrap_or(Path::new("/"));
         let bad = |k: &str| {
             Error::Config(format!(
                 "{}: db.{k} must be a path, {{ file = PATH, arch = ARCH }}, {{ kernelcache = PATH, kext = BUNDLE }} or {{ cache = PATH, image = PATH }}",
@@ -157,14 +208,31 @@ impl Workspace {
                     let name = v.as_str().ok_or_else(|| {
                         Error::Config(format!("{}: db.default must be an alias", f.display()))
                     })?;
-                    ws.default = Some(name.to_string());
-                } else {
-                    let entry = Entry::read(v, &base).ok_or_else(|| bad(k))?;
-                    ws.dbs.push((k.clone(), entry));
+                    self.default = Some(name.to_string());
+                    continue;
+                }
+                let entry = Entry::read(v, base).ok_or_else(|| bad(k))?;
+                match self.dbs.iter_mut().find(|(a, _)| a == k) {
+                    Some(here) => here.1 = entry,
+                    None => self.dbs.push((k.clone(), entry)),
                 }
             }
         }
-        Ok(ws)
+        Ok(())
+    }
+
+    /// The file `open`, `use` and `rm` change: `.gd.local.toml` when it
+    /// exists or git tracks `.gd.toml` (shared, it stays as it is), else
+    /// `.gd.toml`; in `cwd` without a workspace.
+    #[must_use]
+    pub fn alias_file(&self, cwd: &Path) -> PathBuf {
+        let dir = self.dir.as_deref().unwrap_or(cwd);
+        let (shared, local) = (dir.join(FILE), dir.join(LOCAL));
+        if local.is_file() || shared.is_file() && tracked(&shared) {
+            local
+        } else {
+            shared
+        }
     }
 
     #[must_use]
@@ -175,8 +243,7 @@ impl Workspace {
     /// `p` as the file writes it: relative to the workspace, else with `~`.
     #[must_use]
     pub fn show(&self, p: &Path) -> String {
-        let base = self.file.as_deref().and_then(Path::parent);
-        match base.and_then(|b| p.strip_prefix(b).ok()) {
+        match self.dir.as_deref().and_then(|b| p.strip_prefix(b).ok()) {
             Some(rel) => rel.display().to_string(),
             None => crate::config::tilde(p),
         }
@@ -213,14 +280,19 @@ fn read_table(p: &Path) -> Result<toml::Table> {
 }
 
 /// Record `alias = entry` in `file` (creating it), and make it the default
-/// when the file names none.
+/// when the workspace has none.
 pub fn add(file: &Path, alias: &str, entry: &Entry) -> Result<()> {
     let base = file.parent().unwrap_or(Path::new("/"));
     let rel = entry.file.strip_prefix(base).unwrap_or(&entry.file);
     edit(file, |doc| {
+        // as it is by now, in either file
+        let ws = Workspace::load(Some(base))?;
+        if ws.default.is_some() && ws.alias(alias).is_some_and(|e| e.is(entry)) {
+            return Ok(());
+        }
         let db = db_table(file, doc)?;
         // a new file names the default first, as the docs write it
-        if !db.contains_key("default") {
+        if ws.default.is_none() {
             set_value(db, "default", alias);
         }
         set_value(db, alias, entry.value(rel.display().to_string()));
@@ -421,12 +493,69 @@ mod tests {
         let (tmp, work) = (root.path().join("tmp"), root.path().join("tmp/work"));
         std::fs::create_dir_all(work.join("deep")).unwrap();
         std::fs::write(tmp.join(FILE), "").unwrap();
-        assert_eq!(find(&work), Some(tmp.join(FILE)), "one above");
+        assert_eq!(find(&work), Some(tmp.clone()), "one above");
         std::fs::set_permissions(&tmp, PermissionsExt::from_mode(0o1777)).unwrap();
         assert_eq!(find(&work), None);
-        assert_eq!(find(&tmp), Some(tmp.join(FILE)), "in it");
+        assert_eq!(find(&tmp), Some(tmp.clone()), "in it");
         std::fs::write(work.join(FILE), "").unwrap();
-        assert_eq!(find(&work.join("deep")), Some(work.join(FILE)));
+        assert_eq!(find(&work.join("deep")), Some(work.clone()));
+    }
+
+    #[test]
+    fn ones_own_file_is_read_on_top() {
+        let d = tempfile::tempdir().unwrap();
+        let (shared, local) = (d.path().join(FILE), d.path().join(LOCAL));
+        let at = |name: &str| Entry::whole(d.path().join(name));
+        std::fs::write(&shared, "[db]\ndefault = \"a\"\na = \"a1\"\nb = \"b1\"\n").unwrap();
+        std::fs::write(&local, "[db]\na = \"a2\"\nc = \"c2\"\n").unwrap();
+        let ws = || Workspace::load(find(d.path()).as_deref()).unwrap();
+        assert_eq!(
+            ws().dbs,
+            [("a", "a2"), ("b", "b1"), ("c", "c2")].map(|(k, f)| (k.to_string(), at(f)))
+        );
+        // there is a default: one more alias doesn't take its place
+        add(&local, "d", &at("d2")).unwrap();
+        // nor is one written that the other file has
+        std::fs::write(d.path().join("b1"), "").unwrap();
+        add(&local, "b", &at("b1")).unwrap();
+        assert!(!std::fs::read_to_string(&local).unwrap().contains("b1"));
+        assert_eq!(ws().default.as_deref(), Some("a"));
+        set_default(&local, "d").unwrap();
+        assert_eq!(ws().default.as_deref(), Some("d"));
+        assert!(!std::fs::read_to_string(&shared).unwrap().contains("d2"));
+        // it alone is a workspace, too
+        std::fs::remove_file(&shared).unwrap();
+        assert_eq!(ws().dbs.len(), 3);
+    }
+
+    #[test]
+    fn a_file_git_tracks_stays_as_it_is() {
+        let d = tempfile::tempdir().unwrap();
+        let (shared, local) = (d.path().join(FILE), d.path().join(LOCAL));
+        let to = || {
+            let ws = Workspace::load(find(d.path()).as_deref()).unwrap();
+            ws.alias_file(d.path())
+        };
+        let git = |args: &[&str]| {
+            let git = Command::new("git")
+                .arg("-C")
+                .arg(d.path())
+                .args(args)
+                .output();
+            assert!(git.unwrap().status.success(), "git {args:?}");
+        };
+        assert_eq!(to(), shared, "none yet");
+        git(&["init", "-q"]);
+        std::fs::write(&shared, "").unwrap();
+        assert_eq!(to(), shared, "not tracked");
+        git(&["add", FILE]);
+        assert_eq!(to(), local, "tracked");
+        assert!(!ignored(&local));
+        std::fs::write(d.path().join(".gitignore"), format!("{LOCAL}\n")).unwrap();
+        assert!(ignored(&local));
+        git(&["rm", "-q", "--cached", FILE]);
+        std::fs::write(&local, "").unwrap();
+        assert_eq!(to(), local, "it exists");
     }
 
     #[test]
@@ -448,14 +577,14 @@ mod tests {
         ] {
             assert!(got.contains(kept), "{kept:?} in {got}");
         }
-        let ws = Workspace::load(Some(f.clone())).unwrap();
+        let ws = Workspace::load(f.parent()).unwrap();
         assert_eq!(ws.default.as_deref(), Some("fw"));
         assert_eq!(
             ws.alias("kext"),
             Some(&Entry::whole(d.path().join("kexts/a.macho")))
         );
         remove(&f, "fw").unwrap();
-        let ws = Workspace::load(Some(f.clone())).unwrap();
+        let ws = Workspace::load(f.parent()).unwrap();
         assert!(ws.alias("fw").is_none() && ws.default.is_none());
         // a new file: the default first, then the alias
         let g = d.path().join("new").join(FILE);
@@ -475,7 +604,7 @@ mod tests {
                 s.spawn(move || add(f, &format!("p{i}"), &Entry::whole("/x")).unwrap());
             }
         });
-        let ws = Workspace::load(Some(f.clone())).unwrap();
+        let ws = Workspace::load(f.parent()).unwrap();
         assert_eq!(ws.dbs.len(), 8);
         assert!(ws.default.is_some_and(|d| d.starts_with('p')));
         let left: Vec<_> = std::fs::read_dir(d.path()).unwrap().collect();
@@ -565,7 +694,7 @@ mod tests {
             text.ends_with("tool_arm64 = { file = \"tool\", arch = \"arm64\" }\n"),
             "{text}"
         );
-        let ws = Workspace::load(Some(f.clone())).unwrap();
+        let ws = Workspace::load(f.parent()).unwrap();
         assert_eq!(ws.alias("tool_arm64"), Some(&slice("arm64")));
         assert_eq!(ws.alias_of(&slice("arm64")), Some("tool_arm64"));
         assert_eq!(ws.alias_of(&Entry::whole(&tool)), Some("tool"));
@@ -581,7 +710,7 @@ mod tests {
             text.ends_with("one = { kernelcache = \"tool\", kext = \"com.test.one\" }\n"),
             "{text}"
         );
-        let ws = Workspace::load(Some(f.clone())).unwrap();
+        let ws = Workspace::load(f.parent()).unwrap();
         assert_eq!(ws.alias("one"), Some(&kext));
         assert_eq!(kext.field(), Some(("kext", "com.test.one")));
         let image = Entry {
@@ -596,11 +725,11 @@ mod tests {
             ),
             "{text}"
         );
-        let ws = Workspace::load(Some(f.clone())).unwrap();
+        let ws = Workspace::load(f.parent()).unwrap();
         assert_eq!(ws.alias("libobjc_A"), Some(&image));
         assert_eq!(image.field(), Some(("image", "/usr/lib/libobjc.A.dylib")));
         std::fs::write(&f, "[db]\nx = { file = \"tool\" }\n").unwrap();
-        let e = Workspace::load(Some(f)).unwrap_err().to_string();
+        let e = Workspace::load(f.parent()).unwrap_err().to_string();
         assert!(e.contains("db.x must be a path, {"), "{e}");
     }
 }

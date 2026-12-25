@@ -119,9 +119,11 @@ one object; anything else as text.
     (
         "workspace",
         "\
-*.ghidra.toml,* in the working directory or a parent: the workspace's
-Ghidra project, its programs by alias, the default, and settings.
-`gd open` and `gd use` write it.
+*.gd.toml,* in the working directory or a parent: the workspace's Ghidra
+project, its programs by alias, the default, and settings.
+*.gd.local.toml* beside it takes the same keys, read on top. `gd open` and
+`gd use` write .gd.toml, or .gd.local.toml when there is one or git tracks
+.gd.toml.
   `project = \"agx\"`\tthe project, in projects_dir (or a path)
   `[db]`\t
   `default = \"kext\"`\tthe program without -d

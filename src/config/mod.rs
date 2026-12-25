@@ -1,14 +1,13 @@
-//! Configuration: one key set ([`KEYS`]), layered, in Ghidra's own places
-//! and naming.
+//! Configuration: one key set ([`KEYS`]), layered.
 //!
-//! Precedence (highest wins): flag > env (`GHIDRA_<KEY>`, `.` → `_`; e.g.
-//! `GHIDRA_INSTALL_DIR`) > workspace `.ghidra.toml` (nearest at or above the
-//! cwd) > global `$XDG_CONFIG_HOME/ghidra/ghidra.toml` (next to Ghidra's own
-//! settings) > discovery > default.
+//! Precedence (highest wins): flag > env (`GD_<KEY>`, `.` → `_`; e.g.
+//! `GD_TIMEOUT_READ`) > the workspace's `.gd.local.toml`, then `.gd.toml`
+//! (nearest at or above the cwd) > global `$XDG_CONFIG_HOME/gd/config.toml`
+//! > discovery > default.
 //!
-//! Both files take the same keys. Paths expand `~` and resolve relative to
-//! the file that holds them (env paths: the cwd). The workspace file's
-//! `[db]` table is the workspace's programs (`crate::workspace`).
+//! All files take the same keys. Paths expand `~` and resolve relative to
+//! the file that holds them (env paths: the cwd). A workspace file's `[db]`
+//! table is the workspace's programs (`crate::workspace`).
 
 mod keys;
 mod layer;
@@ -21,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::error::{Error, Result};
+use crate::workspace::FILE;
 use keys::{display_value, parse_value};
 use paths::expand;
 
@@ -28,11 +28,9 @@ pub use keys::{KEYS, Key, Kind, env_name, spec};
 pub use layer::Layer;
 pub use paths::{ghidra_settings_dir, refused_part, tilde, xdg};
 
-/// Workspace file, looked up in the cwd and each parent.
-pub const LOCAL_FILE: &str = ".ghidra.toml";
-
-/// Global file, in Ghidra's settings dir ([`ghidra_settings_dir`]).
-pub const GLOBAL_FILE: &str = "ghidra.toml";
+/// What names a Ghidra install to Ghidra's own tools, read for `install_dir`
+/// where `GD_INSTALL_DIR` isn't set.
+const INSTALL_DIR: &str = "GHIDRA_INSTALL_DIR";
 
 /// Where a value came from.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,13 +50,18 @@ impl std::fmt::Display for Source {
     }
 }
 
+/// The files of the workspace `cwd` is in.
+fn workspace_files(cwd: &Path) -> Vec<PathBuf> {
+    crate::workspace::find(cwd).map_or_else(Vec::new, |dir| crate::workspace::files(&dir))
+}
+
 /// The resolved configuration: env + workspace + global layers.
 #[derive(Clone, Debug)]
 pub struct Config {
     /// Key → (env var, value), validated at load.
     env: BTreeMap<String, (String, toml::Value)>,
-    /// Nearest `.ghidra.toml`, if any.
-    pub local: Option<Layer>,
+    /// The workspace's files, the one read on top last.
+    pub local: Vec<Layer>,
     /// The global file (empty when it does not exist).
     pub global: Layer,
     cwd: PathBuf,
@@ -83,7 +86,7 @@ impl Config {
         };
         Ok(Self {
             env: BTreeMap::new(),
-            local: Self::find_local(&cwd).map(layer),
+            local: workspace_files(&cwd).into_iter().map(layer).collect(),
             global: layer(Self::global_path()?),
             cwd,
         })
@@ -97,47 +100,77 @@ impl Config {
     ) -> Result<Self> {
         let mut vars = BTreeMap::new();
         for k in KEYS {
-            let var = env_name(k.name);
-            if let Some(raw) = env(&var) {
+            let mut var = env_name(k.name);
+            let mut raw = env(&var);
+            if raw.is_none() && k.name == "install_dir" {
+                var = INSTALL_DIR.into();
+                raw = env(&var);
+            }
+            if let Some(raw) = raw {
                 let v =
                     parse_value(k.kind, &raw).map_err(|e| Error::Config(format!("{var}: {e}")))?;
                 vars.insert(k.name.to_string(), (var, v));
             }
         }
-        let local = Self::find_local(cwd).map(|p| Layer::read(&p)).transpose()?;
+        let local = workspace_files(cwd);
         Ok(Self {
             env: vars,
-            local,
+            local: local
+                .iter()
+                .map(|p| Layer::read(p))
+                .collect::<Result<_>>()?,
             global: Layer::read(global)?,
             cwd: cwd.to_path_buf(),
         })
     }
 
-    /// `$XDG_CONFIG_HOME/ghidra/ghidra.toml` (default
-    /// `~/.config/ghidra/ghidra.toml`).
+    /// `$XDG_CONFIG_HOME/gd/config.toml` (default `~/.config/gd/config.toml`).
     pub fn global_path() -> Result<PathBuf> {
-        ghidra_settings_dir()
-            .map(|d| d.join(GLOBAL_FILE))
+        xdg("XDG_CONFIG_HOME", ".config")
+            .map(|d| d.join("gd/config.toml"))
             .ok_or_else(|| Error::Config("cannot determine the config dir".into()))
     }
 
-    /// Nearest `.ghidra.toml` at or above `cwd`.
+    /// The directory of the workspace's files.
     #[must_use]
-    pub fn find_local(cwd: &Path) -> Option<PathBuf> {
-        crate::workspace::find(cwd)
+    pub fn workspace(&self) -> Option<&Path> {
+        self.local.first().map(Layer::base)
     }
 
-    /// The layer `cfg set/unset` writes: the nearest `.ghidra.toml` (or a
-    /// new one in the cwd) when `local`, else the global file.
+    /// The workspace's files, for a message.
+    #[must_use]
+    pub fn workspace_shown(&self) -> String {
+        let files: Vec<String> = self.local.iter().map(|l| tilde(&l.path)).collect();
+        if files.is_empty() {
+            "none".into()
+        } else {
+            files.join(" and ")
+        }
+    }
+
+    /// The layer `cfg set` writes: the workspace's `.gd.toml` (or a new one
+    /// in the cwd) when `local`, else the global file.
     #[must_use]
     pub fn writable(&self, local: bool) -> Layer {
         if !local {
             return self.global.clone();
         }
-        self.local.clone().unwrap_or_else(|| Layer {
-            path: self.cwd.join(LOCAL_FILE),
+        let path = self.workspace().unwrap_or(&self.cwd).join(FILE);
+        let there = self.local.iter().find(|l| l.path == path);
+        there.cloned().unwrap_or_else(|| Layer {
+            path,
             values: BTreeMap::new(),
         })
+    }
+
+    /// The layers `cfg unset` takes a key out of: the workspace's files, or
+    /// the global one.
+    #[must_use]
+    pub fn unsettable(&self, local: bool) -> Vec<Layer> {
+        if local && !self.local.is_empty() {
+            return self.local.clone();
+        }
+        vec![self.writable(local)]
     }
 
     /// The working directory this config was loaded for.
@@ -162,13 +195,10 @@ impl Config {
         if let Some((var, v)) = self.env.get(key) {
             return Some((resolve(v, &self.cwd), Source::Env(var.clone())));
         }
-        [self.local.as_ref(), Some(&self.global)]
-            .into_iter()
-            .flatten()
-            .find_map(|l| {
-                l.get(key)
-                    .map(|v| (resolve(v, l.base()), Source::File(l.path.clone())))
-            })
+        self.local.iter().rev().chain([&self.global]).find_map(|l| {
+            l.get(key)
+                .map(|v| (resolve(v, l.base()), Source::File(l.path.clone())))
+        })
     }
 
     /// Effective value as text (with the built-in default) and its source.
@@ -193,7 +223,7 @@ impl Config {
     }
 
     /// A configured path and a label for messages (`install_dir from env
-    /// GHIDRA_INSTALL_DIR`).
+    /// GD_INSTALL_DIR`).
     #[must_use]
     pub fn path(&self, key: &str) -> Option<(PathBuf, String)> {
         self.lookup(key)

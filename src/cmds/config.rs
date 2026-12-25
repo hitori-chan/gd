@@ -72,13 +72,9 @@ pub fn config(app: &App, cmd: Option<&CfgCmd>) -> Result<String> {
             // JAVA_HOME_OVERRIDE, else what its launcher saved or found).
             let (jdk, src) = found(app.jdk().map(|j| (j.home, j.source)));
             out.push_str(&format!("{:kw$}  {jdk:vw$}  {src}\n", "(jdk)"));
-            let local = app
-                .config
-                .local
-                .as_ref()
-                .map_or("none".into(), |l| tilde(&l.path));
+            let local = app.config.workspace_shown();
             out.push_str(&format!(
-                "\nglobal {}, workspace {local}; env GHIDRA_<KEY> (. → _) overrides both\n",
+                "\nglobal {}, workspace {local}; env GD_<KEY> (. → _) overrides them\n",
                 file_state(&app.config.global.path)
             ));
             Ok(out)
@@ -96,11 +92,19 @@ pub fn config(app: &App, cmd: Option<&CfgCmd>) -> Result<String> {
             Ok(format!("{key} = {value} in {}\n", tilde(&layer.path)))
         }
         CfgCmd::Unset { key, local } => {
-            let layer = app.config.writable(*local);
-            if !layer.unset(key)? {
-                return Ok(format!("{key} is not set in {}\n", tilde(&layer.path)));
+            let (mut from, mut all) = (Vec::new(), Vec::new());
+            for layer in app.config.unsettable(*local) {
+                let file = tilde(&layer.path);
+                if layer.unset(key)? {
+                    from.push(file.clone());
+                }
+                all.push(file);
             }
-            Ok(format!("unset {key} in {}\n", tilde(&layer.path)))
+            if from.is_empty() {
+                spec(key)?;
+                return Ok(format!("{key} is not set in {}\n", all.join(" or ")));
+            }
+            Ok(format!("unset {key} in {}\n", from.join(" and ")))
         }
     }
 }

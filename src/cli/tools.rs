@@ -105,7 +105,7 @@ pub enum CfgCmd {
         key: String,
         /// New value
         value: String,
-        /// In the workspace's .ghidra.toml (or a new ./.ghidra.toml)
+        /// In the workspace's .gd.toml (or a new ./.gd.toml)
         #[arg(long)]
         local: bool,
     },
@@ -114,7 +114,7 @@ pub enum CfgCmd {
     Unset {
         /// Setting: install_dir, project, limit, timeout.read, … (gd cfg)
         key: String,
-        /// From the workspace's .ghidra.toml
+        /// From the workspace's files
         #[arg(long)]
         local: bool,
     },

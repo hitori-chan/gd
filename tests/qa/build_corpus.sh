@@ -12,10 +12,10 @@ gd="${QA_BIN:-$repo/target/release/gd}"
 mkdir -p "$Q/bin" "$Q/state" "$Q/projects" "$Q/cache" "$Q/data"
 # Pin the developer's effective Ghidra, then isolate everything else.
 install="$("$gd" cfg get install_dir)"
-unset "${!GHIDRA_@}"
+unset "${!GD_@}" "${!GHIDRA_@}"
 export GHIDRA_INSTALL_DIR="$install" XDG_STATE_HOME="$Q/state" XDG_CONFIG_HOME="$Q/xdg" XDG_CACHE_HOME="$Q/cache" \
-  XDG_DATA_HOME="$Q/data" GHIDRA_PROJECTS_DIR="$Q/projects"
-mkdir -p "$Q/xdg/ghidra"
+  XDG_DATA_HOME="$Q/data" GD_PROJECTS_DIR="$Q/projects"
+mkdir -p "$Q/xdg/gd"
 
 cd "$Q"
 gcc -O0 -w -o bin/corpus_O0 "$here/corpus.c"
@@ -28,7 +28,7 @@ done
 cp /bin/ls bin/ls; cp /usr/bin/bash bin/bash; cp "$(ls /usr/lib/libz.so.1 /usr/lib/x86_64-linux-gnu/libz.so.1 2>/dev/null | head -1)" bin/libz.so.1
 
 # jsonl in a pipe: the checks parse rows (gd's own default there is compact).
-printf 'format = "jsonl"\nlimit = 1000\n' > xdg/ghidra/ghidra.toml
+printf 'format = "jsonl"\nlimit = 1000\n' > xdg/gd/config.toml
 
 # One workspace per project; aliases are the file stems (libz.so.1: libz_so).
 # One project at a time, its bridge closed after: four analysing JVMs at

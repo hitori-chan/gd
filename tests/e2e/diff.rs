@@ -159,7 +159,7 @@ fn two_builds() {
     // answer found again is another file, renamed over the first; one that
     // is read is only touched.
     let kept = || {
-        let dir = base().join("state/ghidra/match");
+        let dir = base().join("state/gd/match");
         let files: Vec<PathBuf> = std::fs::read_dir(&dir)
             .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
             .map(|f| f.unwrap().path())

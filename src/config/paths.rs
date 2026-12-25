@@ -4,7 +4,7 @@ use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
 /// `$XDG_CONFIG_HOME/ghidra` (default `~/.config/ghidra`, on every
-/// platform): Ghidra's user settings dir, shared with gd.
+/// platform): Ghidra's own user settings dir.
 #[must_use]
 pub fn ghidra_settings_dir() -> Option<PathBuf> {
     xdg("XDG_CONFIG_HOME", ".config").map(|d| d.join("ghidra"))

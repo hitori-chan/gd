@@ -143,6 +143,10 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
   it needs again, with all that they lead to: a function of a Linux module
   takes 0.15 s with the kernel's types in the program, whether it uses them
   or not (12.2). Types nothing in the analysis needs are best added after it.
+- **The assembler** takes an instruction's shortest encoding. On x86 a `CALL`,
+  `JMP` or `PUSH` of a number so gets the prefix 66h, by which it goes to, or
+  pushes, 16 bits: Ghidra shows the whole address, a processor goes
+  elsewhere. `Encoding` takes the one without.
 - The names of a program's calling conventions are read when one is first
   asked for, also after an undo, and other threads may look before all are
   there (12.2: `CallingConventionDBAdapterV0.populateCache`, under a shared

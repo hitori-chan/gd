@@ -428,6 +428,22 @@ fn patched_code() {
         "{nops:?}"
     );
     undo("0x4011b3", 13, &were);
+    // A number has the size of the processor's mode: behind the prefix 66h
+    // the shorter `CALL` goes elsewhere.
+    for (insn, bytes) in [
+        ("CALL 0x40116a", "e8c4ffffff"),
+        ("JMP 0x40126a", "e9c4000000"),
+        ("PUSH 0x1234", "6834120000"),
+        ("MOV AX,1", "66b80100"),
+    ] {
+        let d = json_obj("patch asm", &pc(&["patch", "asm", "0x4011a1", insn]));
+        assert!(
+            d["bytes"].as_str().unwrap().starts_with(bytes),
+            "{insn}: {d}"
+        );
+        pc(&["patch", "rm", "0x4011a1", "8"]);
+        assert_eq!(all(), were, "{insn}");
+    }
     // One patch, though a byte between is the file's.
     pc(&["patch", "bytes", "0x4011a9", "be 16 00 00 00 bf 16"]);
     let r = rows(&pc(&["patch", "ls"]));

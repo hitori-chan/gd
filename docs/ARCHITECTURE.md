@@ -604,6 +604,7 @@ bridge/program/    what is in a program, and names for it
   Layout Fields    a type made for one read; bytes as its fields
   InputFile        the input file's bytes, and where they are loaded
   Rewritten        code a patch wrote over: read again, and what was known of it kept
+  Encoding         which of x86's encodings the assembler takes
   Gaps             code no function holds, a run for each function it may be
   Unread           functions in bytes Ghidra never disassembled
   Handlers         exception handlers, which no function has

@@ -7,6 +7,7 @@ import bridge.code.CIndex;
 import bridge.code.KeptC;
 import bridge.golang.GoConventions;
 import bridge.program.Conventions;
+import bridge.program.Encoding;
 
 import ghidra.app.decompiler.DecompInterface;
 import ghidra.app.decompiler.DecompileOptions;
@@ -407,7 +408,10 @@ public final class Programs {
 
     public Assembler assembler(Program p) {
         Open o = of(p);
-        if (o.assembler == null) o.assembler = Assemblers.getAssembler(p);
+        if (o.assembler == null) {
+            boolean x86 = p.getLanguage().getProcessor().toString().equals("x86");
+            o.assembler = x86 ? Assemblers.getAssembler(p, new Encoding()) : Assemblers.getAssembler(p);
+        }
         return o.assembler;
     }
 

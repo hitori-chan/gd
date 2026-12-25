@@ -320,10 +320,7 @@ fn by_words() {
     let were = code();
     on("tables_mips", &["patch", "nop", "0x202e0"]);
     let r = rows(&code());
-    assert!(
-        r.len() == 8 && r[2]["text"].as_str() == Some("nop"),
-        "{r:?}"
-    );
+    assert!(r.len() == 8 && r[2]["mnemonic"] == "nop", "{r:?}");
     on("tables_mips", &["patch", "rm", "0x202e0"]);
     assert_eq!(code(), were);
 }

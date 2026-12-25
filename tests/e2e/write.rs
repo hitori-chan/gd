@@ -350,10 +350,19 @@ fn patched_code() {
         [dis, from, pc(&["dec", "main"])].join("\n")
     };
     let text = |at: &str, n: &str| -> Vec<String> {
-        rows(&pc(&["dis", at, "-n", n, "-o", "jsonl"]))
-            .iter()
-            .map(|r| format!("{} {}", r["address"].as_str().unwrap(), r["text"]))
-            .collect()
+        let line = |r: &Json| {
+            let words = r["operands"].as_array().into_iter().flatten();
+            let operands: Vec<_> = words.filter_map(Json::as_str).collect();
+            let of = |k: &str| r[k].as_str().unwrap().to_string();
+            format!(
+                "{} {} {}",
+                of("address"),
+                of("mnemonic"),
+                operands.join(",")
+            )
+        };
+        let all = rows(&pc(&["dis", at, "-n", n, "-o", "jsonl"]));
+        all.iter().map(line).collect()
     };
     let undo = |at: &str, bytes: u64, were: &str| {
         let d = json_obj("patch rm", &pc(&["patch", "rm", at]));
@@ -367,9 +376,9 @@ fn patched_code() {
     assert_eq!(
         text("main", "3"),
         [
-            r#"004011a1 "MOV EAX,0x48e58948""#,
-            r#"004011a6 "SUB ESP,0x10""#,
-            r#"004011a9 "MOV ESI,0x15""#
+            "004011a1 MOV EAX,0x48e58948",
+            "004011a6 SUB ESP,0x10",
+            "004011a9 MOV ESI,0x15"
         ]
     );
     undo("main", 1, &were);
@@ -377,7 +386,7 @@ fn patched_code() {
     pc(&["patch", "nop", "0x4011b3", "-n", "3"]);
     let nops = text("0x4011b3", "14");
     assert!(
-        nops[..13].iter().all(|i| i.ends_with(r#""NOP""#)) && nops[13].contains("MOV RSI,RAX"),
+        nops[..13].iter().all(|i| i.ends_with(" NOP ")) && nops[13].contains("MOV RSI,RAX"),
         "{nops:?}"
     );
     undo("0x4011b3", 13, &were);
@@ -558,11 +567,12 @@ fn export() {
     // all that was set on it, and so does taking it back.
     let was = ex(&["fn", "get", "compute"]);
     ex(&["patch", "nop", "compute"]);
-    let others: Vec<String> = lines(&ex(&["export"]))
-        .into_iter()
-        .filter(|l| !l.starts_with("patch bytes "))
-        .collect();
-    assert_eq!(others, lines(&first), "patched");
+    let others = |all: &str| -> Vec<String> {
+        let mut all = lines(all);
+        all.retain(|l| !l.starts_with("patch bytes "));
+        all
+    };
+    assert_eq!(others(&ex(&["export"])), others(&first), "patched");
     assert_eq!(ex(&["fn", "get", "compute"]), was, "patched");
     ex(&["patch", "rm", "compute"]);
     assert_eq!(ex(&["export"]), first, "taken back");

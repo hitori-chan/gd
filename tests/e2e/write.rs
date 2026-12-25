@@ -230,6 +230,7 @@ fn mutations() {
         );
     }
     gd_ok(&["type", "rm", "e2e_on", "e2e_two", "e2e_t"]);
+    laid_out();
     // An empty structure, filled member by member.
     gd_ok(&["type", "create", "struct e2e_fwd;"]);
     gd_ok(&["type", "field", "e2e_fwd", "0x8", "p", "char *"]);
@@ -311,6 +312,64 @@ fn mutations() {
         msg("close", &gd_ok(&["close"])),
         format!("closed {} (saved)", project())
     );
+}
+
+/// What C says of a layout, as GCC has it; what gd can't follow is refused.
+fn laid_out() {
+    let create = |c: &str| gd_ok(&["type", "create", c]);
+    let get = |t: &str| gd_ok(&["type", "get", t, "-o", "compact"]);
+    create(
+        "struct __attribute__((packed)) e2e_in { char a; int b; }; // __packed\n\
+         enum __attribute__((__packed__)) e2e_small { SMALL };\n\
+         typedef struct { char a; struct e2e_in b[3]; enum e2e_small s; int c; } \
+         __attribute__((aligned(32))) e2e_out; // both",
+    );
+    let (inner, outer) = (get("e2e_in"), get("e2e_out"));
+    assert!(
+        inner.contains("int b; // 0x1") && inner.contains("size 0x5"),
+        "{inner}"
+    );
+    assert!(
+        outer.contains("s; // 0x10")
+            && outer.contains("int c; // 0x14")
+            && outer.contains("size 0x20"),
+        "{outer}"
+    );
+    let (code, err) = gd_err(&[
+        "type",
+        "create",
+        "struct e2e_no { char a; int b __attribute__((packed)); };",
+    ]);
+    assert!(
+        code == Some(2) && err.contains("reads past `__attribute__((packed))`"),
+        "{code:?} {err}"
+    );
+    // A type without a name doesn't go over another's.
+    create("struct e2e_u { union { int i; char c; } u; int (*f)(int); };");
+    let held = |t: &str| {
+        let d = json_obj(t, &gd_ok(&["type", "get", t, "--json"]));
+        let c = d["c"].as_str().unwrap();
+        let of = |s: &str| {
+            let from = c.find(s).unwrap_or_else(|| panic!("no {s} in {c}"));
+            let name = c[from..].split_whitespace().next().unwrap();
+            get(name)
+        };
+        [of("_union_"), of("_func_")]
+    };
+    let was = held("e2e_u");
+    create("struct e2e_v { union { long i; double c; } u; void (*f)(char *); };");
+    let other = held("e2e_v");
+    assert_eq!(held("e2e_u"), was);
+    assert!(other[0] != was[0] && other[1] != was[1], "{other:?}");
+    gd_ok(&["undo", "-n", "2"]);
+    // A member whose type was deleted in Ghidra's window: its bytes.
+    let gone = "int tx = p.startTransaction(\"t\"); \
+        ((Structure) p.getDataTypeManager().getDataType(\"/e2e_in\"))\
+        .replaceAtOffset(1, BadDataType.dataType, 4, \"b\", null); p.endTransaction(tx, true); 1";
+    gd_ok(&["java", gone]);
+    let work = gd_ok(&["export"]);
+    assert!(work.contains("__at(0x1) undefined1 b[4];"), "{work}");
+    gd_ok(&["undo", "-n", "2"]);
 }
 
 fn project_lock() {

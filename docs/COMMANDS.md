@@ -911,7 +911,9 @@ struct AGXRing {
 }; // size 0x20
 ```
 
-C with several types makes them all, and the reply names them.
+C with several types makes them all, and the reply names them. `packed` and
+`aligned(N)`, as GCC, Clang and MSVC write them, are followed where they are
+said of a structure or union with a name; of a member they are refused.
 
 `type create` also takes the exact form `gd export` writes, one type at a
 time: `struct __fixed(SIZE) NAME { __at(OFFSET) TYPE NAME; … }`.

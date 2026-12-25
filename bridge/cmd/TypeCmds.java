@@ -1,5 +1,6 @@
 package bridge.cmd;
 
+import java.lang.reflect.Field;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -15,6 +16,7 @@ import bridge.Page;
 import bridge.Registry;
 import bridge.Req;
 import bridge.cxx.ClassTypes;
+import bridge.program.Attributes;
 import bridge.program.Bytes;
 import bridge.program.Prog;
 import bridge.program.Resolve;
@@ -142,8 +144,8 @@ public final class TypeCmds {
         return ty + (ty.endsWith("*") ? "" : " ") + name + dims;
     }
 
-    /** A type's size; 0 for an empty structure, which Ghidra says is 1. */
-    /** Null for a function type, and what else has none. */
+    /** A type's size: 0 for an empty structure, which Ghidra says is 1; null
+     *  for a function type, and what else has none. */
     private static Integer size(DataType dt) {
         return dt.isNotYetDefined() ? (Integer) 0 : dt.getLength() < 0 ? null : (Integer) dt.getLength();
     }
@@ -182,18 +184,21 @@ public final class TypeCmds {
             // ours, the undo step is named for the write, and a failure
             // stores nothing.
             return r.note("Create types from C", () -> {
-                CParser parser = parser(dtm, def);
+                Attributes said = new Attributes(def);
+                String c = said.text().stripTrailing();
+                CParser parser = parser(dtm, c);
                 Set<String> before = known(parser).keySet();
                 DataType dt;
                 try {
-                    dt = parser.parse(def.endsWith(";") ? def : def + ";");
+                    dt = parser.parse(c.endsWith(";") ? c : c + ";");
                 } catch (Exception e) {
                     throw Err.badArgs("C parse failed: " + e.getMessage());
                 }
                 if (dt == null || !parser.didParseSucceed()) {
                     throw Err.badArgs("C parse failed: " + parser.getParseMessages());
                 }
-                List<String> made = made(dtm, parser, before, def);
+                said.say(name -> dtm.getDataType(CategoryPath.ROOT, name));
+                List<String> made = made(dtm, parser, before, c);
                 DataType stored = dtm.getDataType(dt.getDataTypePath());
                 JsonObject d = Json.obj("created", (stored != null ? stored : dt).getPathName());
                 if (made.size() > 1) {
@@ -215,8 +220,10 @@ public final class TypeCmds {
     /** A parser of `c` that knows the program's types by their tags. By
      *  itself it looks for `struct S` in `c` alone, and stores an empty S
      *  over the program's. */
-    private static CParser parser(DataTypeManager dtm, String c) {
+    private static CParser parser(DataTypeManager dtm, String c) throws ReflectiveOperationException {
         CParser parser = new CParser(dtm, true, null);
+        count(parser, "cnt", dtm.getCategory(CategoryPath.ROOT));
+        count(parser, "func_cnt", dtm.getCategory(new CategoryPath("/functions")));
         Set<String> used = new HashSet<>(), defined = new HashSet<>();
         for (Matcher m = TAG.matcher(c); m.find(); ) (m.group(2) == null ? used : defined).add(m.group(1));
         used.removeAll(defined);
@@ -231,6 +238,22 @@ public final class TypeCmds {
             }
         }
         return parser;
+    }
+
+    private static final Pattern UNNAMED = Pattern.compile("(?:_struct_|_union_|_func_|enum_)(\\d{1,8})");
+
+    /** A type without a name is `_union_2` to the parser, by `count`, and
+     *  goes over the program's of that name: it counts on from those `in`
+     *  the category there are. */
+    private static void count(CParser parser, String count, Category in) throws ReflectiveOperationException {
+        int last = 0;
+        for (DataType dt : in == null ? new DataType[0] : in.getDataTypes()) {
+            Matcher m = UNNAMED.matcher(dt.getName());
+            if (m.matches()) last = Math.max(last, Integer.parseInt(m.group(1)));
+        }
+        Field f = CParser.class.getDeclaredField(count);
+        f.setAccessible(true);
+        f.setInt(parser, last + 1);
     }
 
     /** An enum's, which may be negative: `-0x1`. */

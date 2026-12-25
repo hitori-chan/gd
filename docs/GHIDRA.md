@@ -171,6 +171,12 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
   `isNotYetDefined()`: grow it from 0. As a member it takes that byte, unless
   it is in an array of length 0.
 
+- **`CParser`** reads past what C says of a layout: `packed` of a structure,
+  `aligned` of anything (12.2). `Attributes` takes both out of the text and
+  sets them on the types. A type without a name it calls `_union_2`, from 1
+  again in each parser, and stores it over the program's of that name:
+  `type create` has it count on.
+
 ## The GUI and modules
 
 - In a GUI, `AutoAnalysisManager.waitForAnalysis` calls itself without end

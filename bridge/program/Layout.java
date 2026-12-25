@@ -142,6 +142,9 @@ public final class Layout implements AutoCloseable {
      *  names it uses as types are looked up here first: the parser would
      *  take any name it doesn't know for an empty structure's. */
     private static DataType inline(Program p, StandAloneDataTypeManager scratch, String c) {
+        Attributes said = new Attributes("typedef " + c + " " + NAME + ";");
+        String whole = said.text();
+        c = whole.substring("typedef ".length(), whole.length() - NAME.length() - 2);
         CParser parser = new CParser(scratch, false, null);
         Set<String> unknown = new LinkedHashSet<>(), defined = new HashSet<>();
         for (Matcher m = Pattern.compile("\\b(?:struct|union|enum)\\s+(\\w+)\\s*\\{").matcher(c); m.find(); ) defined.add(m.group(1));
@@ -170,7 +173,8 @@ public final class Layout implements AutoCloseable {
         }
         DataType t;
         try {
-            t = parser.parse("typedef " + c + " " + NAME + ";");
+            t = parser.parse(whole);
+            said.say(name -> parser.getComposites().get(name));
         } catch (Exception | Error e) {
             t = null;
         }

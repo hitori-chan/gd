@@ -4,6 +4,7 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::fd::AsRawFd;
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -514,4 +515,26 @@ fn a_copy_of_a_project_is_another() {
     );
     let r = p.gd(&["diff", "prog", "--vs", "kext"]);
     assert!(r.err.contains("error: kext is this program"), "{r:?}");
+}
+
+#[test]
+fn a_project_is_deleted_or_an_error() {
+    let p = Place::new();
+    p.has("agx", &["kext"]);
+    let mode = |mode| {
+        let dir = p.at("projects/agx.rep/idata/00");
+        std::fs::set_permissions(dir, PermissionsExt::from_mode(mode)).unwrap();
+    };
+    let rm = || p.gd(&["proj", "rm", "agx", "--force"]);
+    mode(0o500);
+    let r = rm();
+    mode(0o700);
+    assert!(
+        r.code == Some(1) && r.out.is_empty() && r.err.contains("agx.rep: Permission denied"),
+        "{r:?}"
+    );
+    assert!(!p.at("state/gd/deleted.jsonl").exists());
+    // it is still one
+    assert_eq!(rm().out, "deleted project agx\n");
+    assert_eq!(std::fs::read_dir(p.at("projects")).unwrap().count(), 0);
 }

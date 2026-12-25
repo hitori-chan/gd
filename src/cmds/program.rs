@@ -425,12 +425,20 @@ pub(super) fn delete_project(app: &App, path: &Path) -> Result<()> {
             bridge::holder_name(pid)
         ));
     }
-    // Unheld (checked above): a Ghidra project is its .gpr + .rep + locks.
+    // Unheld (checked above): a Ghidra project is its .rep, locks and .gpr.
+    // That last, which makes it one: what stays can be deleted again.
     let (folder, name) = split_project_path(path);
-    for f in ["gpr", "rep", "lock", "lock~"] {
+    for f in ["rep", "lock", "lock~", "gpr"] {
         let p = folder.join(format!("{name}.{f}"));
-        let _ = std::fs::remove_file(&p);
-        let _ = std::fs::remove_dir_all(&p);
+        let gone = match f {
+            "rep" => std::fs::remove_dir_all(&p),
+            _ => std::fs::remove_file(&p),
+        };
+        if let Err(e) = gone
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(anyhow!("cannot delete {}: {e}", tilde(&p)));
+        }
     }
     // Bridge state (endpoint, socket, log) for this project.
     if let Ok(dir) = bridge::state_dir(path) {

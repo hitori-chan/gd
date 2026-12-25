@@ -32,6 +32,9 @@ pub use paths::{ghidra_settings_dir, refused_part, tilde, xdg};
 /// What names a Ghidra install to Ghidra's own tools, read for `install_dir`
 /// where `GD_INSTALL_DIR` isn't set.
 const INSTALL_DIR: &str = "GHIDRA_INSTALL_DIR";
+/// The most seconds the bridge and the decompiler can count: they do in
+/// milliseconds, in an int.
+pub const MAX_SECS: u32 = i32::MAX as u32 / 1000;
 
 /// Where a value came from.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -323,6 +326,6 @@ impl Config {
     /// Ghidra-side decompile limit per function (0 = none).
     #[must_use]
     pub fn decompile_timeout_secs(&self) -> u32 {
-        u32::try_from(self.number("timeout.decompile")).unwrap_or(u32::MAX)
+        self.number("timeout.decompile").min(MAX_SECS.into()) as u32
     }
 }

@@ -16,6 +16,17 @@ fn load(cwd: &Path, global: &Path, env: &[(&str, &str)]) -> Result<Config> {
 }
 
 #[test]
+fn a_decompile_limit_the_bridge_can_count() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("config.toml");
+    for (set, secs) in [("30", 30), ("4000000000", MAX_SECS)] {
+        std::fs::write(&f, format!("[timeout]\ndecompile = {set}\n")).unwrap();
+        let c = load(d.path(), &f, &[]).unwrap();
+        assert_eq!(c.decompile_timeout_secs(), secs);
+    }
+}
+
+#[test]
 fn defaults_without_files() {
     let d = tempfile::tempdir().unwrap();
     let c = load(d.path(), &d.path().join("none/config.toml"), &[]).unwrap();

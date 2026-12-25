@@ -96,35 +96,27 @@ fn render_call_graph(nodes: &[Json], edges: &[Json]) -> String {
     for v in children.values_mut() {
         v.sort();
     }
-    let mut roots: Vec<String> = name_by_id
-        .keys()
-        .filter(|k| !has_parent.contains(*k))
-        .cloned()
-        .collect();
-    if roots.is_empty() {
-        roots = name_by_id.keys().cloned().collect();
-    }
     let mut out = String::new();
     let mut printed: BTreeSet<String> = BTreeSet::new();
-    for root in &roots {
-        if let Some(name) = name_by_id.get(root) {
-            render_node(
-                root,
-                name,
-                &name_by_id,
-                &children,
-                &mut printed,
-                &mut out,
-                0,
-            );
+    // The roots, then what none of them leads to: cycles, and what was too
+    // deep.
+    let (inner, roots): (Vec<_>, Vec<_>) = name_by_id
+        .iter()
+        .partition(|(id, _)| has_parent.contains(*id));
+    for (id, name) in roots.into_iter().chain(inner) {
+        if !printed.contains(id) {
+            render_node(id, name, &name_by_id, &children, &mut printed, &mut out, 0);
         }
     }
     out
 }
 
-/// One node and, the first time it is printed, its callees. A node seen
-/// before (a cycle, or a callee shared in a DAG) prints as `name (…)` and
-/// is not expanded again, so output stays linear in the graph size.
+/// The deepest a node is printed under its callers.
+const DEEPEST: usize = 128;
+
+/// One node and its callees, which are under it once: a node printed
+/// elsewhere (a cycle, a callee shared, one too deep here) is `name (…)`,
+/// so output stays linear in the graph size.
 fn render_node(
     id: &str,
     name: &str,
@@ -134,17 +126,18 @@ fn render_node(
     out: &mut String,
     depth: usize,
 ) {
-    let seen = !printed.insert(id.to_string());
+    let callees = children.get(id).map_or(&[][..], Vec::as_slice);
+    let elsewhere = depth == DEEPEST && !callees.is_empty() || !printed.insert(id.to_string());
     out.push_str(&format!(
         "{}{}{}\n",
         "  ".repeat(depth),
         name,
-        if seen { " (…)" } else { "" }
+        if elsewhere { " (…)" } else { "" }
     ));
-    if seen || depth >= 128 {
+    if elsewhere {
         return;
     }
-    for child in children.get(id).into_iter().flatten() {
+    for child in callees {
         if let Some(cn) = names.get(child) {
             render_node(child, cn, names, children, printed, out, depth + 1);
         }
@@ -217,6 +210,46 @@ mod tests {
         let out = render(&rows, Format::Tree).unwrap();
         assert!(out.contains("main"));
         assert!(out.contains("(…)"), "cycle marker missing:\n{out}");
+    }
+
+    /// `f0`, `f1` and on, by their calls.
+    fn calls(functions: usize, edges: &[(usize, usize)]) -> String {
+        let id = |i: usize| format!("{i:04}");
+        let graph = json!({
+            "nodes": (0..functions)
+                .map(|i| json!({"id": id(i), "name": format!("f{i}")}))
+                .collect::<Vec<_>>(),
+            "edges": edges
+                .iter()
+                .map(|&(from, to)| json!({"from": id(from), "to": id(to)}))
+                .collect::<Vec<_>>(),
+        });
+        render(&[graph], Format::Tree).unwrap()
+    }
+
+    #[test]
+    fn tree_has_every_function() {
+        // two that call each other alone, one that calls itself
+        assert_eq!(
+            calls(5, &[(0, 1), (2, 3), (3, 2), (4, 4)]),
+            "f0\n  f1\nf2\n  f3\n    f2 (…)\nf4\n  f4 (…)\n"
+        );
+        let chain: Vec<_> = (0..299).map(|i| (i, i + 1)).collect();
+        let out = calls(300, &chain);
+        for i in 0..300 {
+            let shown = out.lines().filter(|l| l.trim_start() == format!("f{i}"));
+            assert_eq!(shown.count(), 1, "f{i} in\n{out}");
+        }
+        let cut: Vec<&str> = out.lines().filter(|l| l.ends_with(" (…)")).collect();
+        assert_eq!(
+            cut,
+            [
+                format!("{}f128 (…)", "  ".repeat(DEEPEST)),
+                format!("{}f256 (…)", "  ".repeat(DEEPEST))
+            ]
+        );
+        // the deepest that calls nothing is no cut
+        assert!(!calls(129, &chain[..128]).contains('…'));
     }
 
     #[test]

@@ -691,7 +691,10 @@ largest access; `sizes` when they differ), `reads`, `writes`, `passed`
 (its address given to a function: an object inside this one), `member`
 (when the structure names it), `methods` (how many touch it) and `in` (the
 first three). An Objective-C class has a row for each instance variable it
-declares, with its `type`, whether a method touches it or not.
+declares, with its `type`, whether a method touches it or not. Of several
+classes with one name each has rows of its own, with the `vtable` that
+holds the methods; those of methods in none have no `vtable`, and a note
+names them.
 
 ```console
 $ gd class fields Dev
@@ -710,9 +713,9 @@ of two it is, or that it isn't a virtual one's. For a class without a vtable (an
 abstract one), the rows are its part of the nearest `class` deriving
 from it; it is an error where nothing says which part that is. Of several
 classes with the name (`(anonymous namespace)::Impl` of two files), the rows
-are of each, one after the other, and a note says so. An Objective-C class's `slot` is a selector, `address` its method's,
-and `type` the method's declaration; its categories' methods are among them, its
-superclass's aren't.
+are of each, one after the other, and a note says so. An Objective-C class's
+`slot` is a selector, `address` its method's, and `type` the method's
+declaration; its categories' methods are among them, its superclass's aren't.
 
 ```console
 $ gd class slots Store -f 'slot ~ s'

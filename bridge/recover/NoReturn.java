@@ -172,7 +172,7 @@ public final class NoReturn {
                 Function by = p.getFunctionManager().getFunctionContaining(call.getMinAddress());
                 if (by != null) longer.add(by);
             }
-            if (!unread.isEmpty()) new DisassembleCommand(unread, null, true).applyTo(p, m);
+            if (!unread.isEmpty()) read(unread, m);
             Unwind.fix(p, longer, m);
             for (Function by : callers(f)) {
                 if (!by.hasNoReturn() || !leaves(by, m)) continue;
@@ -181,6 +181,20 @@ public final class NoReturn {
             }
         }
         return out.subList(1, out.size());
+    }
+
+    /** The code at `unread` again, and the functions only it calls, which
+     *  went with it. */
+    private void read(AddressSet unread, TaskMonitor m) throws CancelledException {
+        DisassembleCommand code = new DisassembleCommand(unread, null, true);
+        code.applyTo(p, m);
+        for (Instruction in : p.getListing().getInstructions(code.getDisassembledAddressSet(), true)) {
+            m.checkCancelled();
+            if (!in.getFlowType().isCall()) continue;
+            for (Address to : in.getFlows()) {
+                if (p.getFunctionManager().getFunctionContaining(to) == null && p.getListing().getInstructionAt(to) != null) new CreateFunctionCmd(to).applyTo(p, m);
+            }
+        }
     }
 
     /** The functions with a call of `f`, or a jump there. */
@@ -252,15 +266,17 @@ public final class NoReturn {
     }
 
     /** Where code that ends there leaves alone what it leads to: the tables'
-     *  functions, and those something else refers to as well. Ghidra would
-     *  find that out too, by following each and all it calls, for each call:
-     *  minutes in a Go program, which has no such table. */
+     *  functions, stubs, those with a name of the file's or the user's, and
+     *  those something else refers to as well. Ghidra would find that out
+     *  too, by following each and all it calls, for each call: minutes in a
+     *  Go program, which has no such table. */
     private AddressSet known(TaskMonitor m) throws CancelledException {
         AddressSet out = new AddressSet();
         for (Address a : starts) out.add(a);
         for (Function f : p.getFunctionManager().getFunctions(true)) {
             m.checkCancelled();
-            if (p.getReferenceManager().getReferenceCountTo(f.getEntryPoint()) != 1) out.add(f.getEntryPoint());
+            if (f.isThunk() || f.getSymbol().getSource() != SourceType.DEFAULT
+                || p.getReferenceManager().getReferenceCountTo(f.getEntryPoint()) != 1) out.add(f.getEntryPoint());
         }
         return out;
     }

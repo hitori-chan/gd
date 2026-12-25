@@ -43,8 +43,8 @@ fn scripts() {
     let out = ok(&args, gd_in(&dir, &args, &[]));
     // What the script printed, as printed, on a pipe too.
     assert!(out.starts_with("fns="), "script output: {out}");
-    let long = out.matches('x').count();
-    assert_eq!(long, 70_000, "all of a long line");
+    let long = "x".repeat(70_000);
+    assert!(out.lines().any(|l| l == long), "all of a long line");
     assert!(
         dir.join("written.txt").is_file(),
         "written in the caller's dir"

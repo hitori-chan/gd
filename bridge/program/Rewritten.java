@@ -1,8 +1,12 @@
 package bridge.program;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.Iterator;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -25,6 +29,9 @@ import ghidra.program.model.address.AddressRangeImpl;
 import ghidra.program.model.address.AddressRangeIterator;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
+import ghidra.program.model.listing.Bookmark;
+import ghidra.program.model.listing.BookmarkManager;
+import ghidra.program.model.listing.BookmarkType;
 import ghidra.program.model.listing.FlowOverride;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Instruction;
@@ -57,6 +64,9 @@ public final class Rewritten {
     private static final String WAS = "gd patched code";
 
     private final Program p;
+    /** Where what Ghidra couldn't read was gone to from, in its mark. */
+    private static final Pattern FLOW = Pattern.compile("\\(flow from (\\S+)\\)$");
+
     private final Listing l;
     private final TaskMonitor m;
     private final StringPropertyMap was;
@@ -86,15 +96,31 @@ public final class Rewritten {
      *  isn't read. */
     public static Read write(Program p, Address at, byte[] bytes, TaskMonitor m) throws Exception {
         Rewritten w = new Rewritten(p, m);
-        AddressSet code = w.code(new AddressSet(at, at.add(bytes.length - 1))), anew = new AddressSet();
+        AddressSet range = new AddressSet(at, at.add(bytes.length - 1)), code = w.code(range), anew = new AddressSet();
+        w.unmark(range.union(code));
         for (AddressRange r : code) w.clear(r);
         AddressSet led = code.intersect(w.led);
         code.delete(led);
-        Disassembler.clearBadInstructionErrors(p, led, m);
         p.getMemory().setBytes(at, bytes);
         w.grow(led); // what leads there reads it
         if (!code.isEmpty()) w.read(code, anew);
         return new Read(code, anew, w.ended, w.since);
+    }
+
+    /** Without Ghidra's marks on bytes it read no code from: those in `code`,
+     *  and where that went, which only the comment has. */
+    private void unmark(AddressSetView code) throws CancelledException {
+        Disassembler.clearBadInstructionErrors(p, code, m);
+        BookmarkManager marks = p.getBookmarkManager();
+        List<Bookmark> from = new ArrayList<>();
+        for (Iterator<Bookmark> it = marks.getBookmarksIterator(BookmarkType.ERROR); it.hasNext(); ) {
+            m.checkCancelled();
+            Bookmark b = it.next();
+            if (!b.getCategory().equals(Disassembler.ERROR_BOOKMARK_CATEGORY) || b.getComment() == null) continue;
+            Matcher flow = FLOW.matcher(b.getComment());
+            if (flow.find() && p.getAddressFactory().getAddress(flow.group(1)) instanceof Address a && code.contains(a)) from.add(b);
+        }
+        from.forEach(marks::removeBookmark);
     }
 
     /** Code read by the way, as something leads there again: what was said of

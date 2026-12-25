@@ -157,8 +157,8 @@ public final class Rerouted {
                 r.n.end(r.ended(ended, m), m);
                 if (!since.isEmpty()) r.end(since, m);
                 if (!anew.isEmpty()) r.found(anew, m);
-                if (restores) unused();
                 bodies();
+                if (restores) unused(); // by the references of its code
                 // the cases of a switch, read by that
                 led.add(all().subtract(known));
                 // by now it is known what they call
@@ -186,14 +186,26 @@ public final class Rerouted {
 
     /** Without the variables that Ghidra made for the patch: it makes one
      *  where code refers to the stack. One with a type is someone's. */
-    private void unused() {
+    private void unused() throws CancelledException {
         for (Was w : were) {
-            if (w.f.isDeleted()) continue;
+            if (w.f.isDeleted() || cut(w.f)) continue;
             for (Variable v : w.f.getLocalVariables()) {
                 if (v.isStackVariable() && v.getSource() == SourceType.DEFAULT && v.getComment() == null && Undefined.isUndefined(v.getDataType())
                     && p.getReferenceManager().getReferencesTo(v).length == 0) w.f.removeVariable(v);
             }
         }
+    }
+
+    /** A call ends `f` that has no code behind it now, but bytes that may
+     *  be some: what these refer to stays, for when they are. */
+    private boolean cut(Function f) throws CancelledException {
+        for (Instruction in : p.getListing().getInstructions(f.getBody(), true)) {
+            m.checkCancelled();
+            if (in.getFlowOverride() != FlowOverride.CALL_RETURN) continue;
+            Address a = NoReturn.behind(in);
+            if (p.getListing().getUndefinedDataAt(a) != null && !Unread.filler(p, a)) return true;
+        }
+        return false;
     }
 
     /** `f` has a jump that nobody knows where it goes. */

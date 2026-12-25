@@ -251,10 +251,10 @@ fn import(
         let what = if a.analyze { "analyzed" } else { "opened" };
         return opened(app, &alias, what, &d);
     };
-    let aside = if exists {
+    let (aside, state) = if exists {
         super::export::set_aside(s, &alias)?
     } else {
-        None
+        (None, Json::Null)
     };
     s.client.set_program(None);
     let imported = s.client.call(
@@ -264,6 +264,7 @@ fn import(
             "origin": entry.file.to_string_lossy(),
             "program": alias,
             "replace": exists,
+            "state": state,
             "analyze": !a.no_analyze,
             "recover": !a.no_recover,
             "language": a.language,

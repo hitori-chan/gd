@@ -52,6 +52,10 @@ impl Gone {
             .collect()
     }
 
+    pub fn name(&self) -> &str {
+        &self.program
+    }
+
     fn key(&self) -> (PathBuf, String) {
         (self.project.clone(), self.program.clone())
     }
@@ -243,14 +247,17 @@ fn delete(app: &App, project: &Path, there: Vec<Gone>, force: bool) -> Vec<Gone>
 }
 
 fn delete_program(s: &mut Session, label: &str, program: &str, force: bool) -> Result<()> {
+    let mut state = Json::Null;
     if !force {
         s.client.set_program(Some(program.to_string()));
         let set = super::export::nothing_set(s, label, &format!("gd rm {}", shell_word(label)));
         s.client.set_program(None);
-        set?;
+        state = set?;
     }
-    s.client
-        .call("delete_program", json!({ "program": program }))?;
+    s.client.call(
+        "delete_program",
+        json!({ "program": program, "state": state }),
+    )?;
     Ok(())
 }
 

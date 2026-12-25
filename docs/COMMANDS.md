@@ -222,8 +222,9 @@ project=kext  pid=676190  program=kext  up=12s  ghidra=12.2
 `gd rm DB… [--force]` deletes programs from their projects and their
 aliases from the workspace: all of them, or none when one can't go. One
 that holds work, what [`gd export`](#gd-export) writes, stays unless
-`--force`; the refusal shows its first lines. One that
-[Ghidra's GUI](USAGE.md#ghidras-gui) shows stays in any case.
+`--force`; the refusal shows its first lines. So does one another gd
+writes to in the meantime. One that [Ghidra's GUI](USAGE.md#ghidras-gui)
+shows stays in any case.
 
 ### gd proj
 

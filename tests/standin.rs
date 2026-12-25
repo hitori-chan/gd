@@ -341,6 +341,56 @@ fn what_was_set_outlives_an_import() {
     }
 }
 
+/// What goes is what gd looked at: the bridge refuses when it isn't.
+#[test]
+fn what_goes_is_what_was_looked_at() {
+    let p = Place::new();
+    let refuses = Arc::new(Mutex::new(None::<&str>));
+    let bridge = |project: &str, programs: &[&str]| {
+        let refuses = refuses.clone();
+        p.bridge_by(project, programs, move |cmd, r| {
+            let of = r["prog"].as_str().unwrap_or_default();
+            let changed = *refuses.lock().unwrap() == r["args"]["program"].as_str();
+            match cmd {
+                "annotations" => Say::Data(json!({"rows": [], "state": format!("{of}.7")})),
+                "import" | "delete_program" if changed && r["args"]["check"] != true => Say::No(
+                    "bad_state",
+                    "v1 has changed since gd looked at it: it stays",
+                ),
+                _ => Say::Data(json!({"language": "x86"})),
+            }
+        })
+    };
+    let agx = bridge("agx", &["kext"]);
+    let states = |asked: &Asked, cmd: &str| -> Vec<Json> {
+        let args = asked.args(cmd).into_iter().filter(|a| a["check"] != true);
+        args.map(|a| a["state"].clone()).collect()
+    };
+    p.gd(&["open", "kext", "--fresh"]);
+    assert_eq!(states(&agx, "import"), ["kext.7"]);
+    p.gd(&["rm", "kext"]);
+    p.gd(&["rm", "agx:kext", "--force"]);
+    assert_eq!(
+        states(&agx, "delete_program"),
+        [json!("kext.7"), Json::Null]
+    );
+
+    let old = bridge("old", &["v1", "v2", "v3"]);
+    *refuses.lock().unwrap() = Some("v2");
+    let r = p.gd(&["rm", "old:v1", "old:v2"]);
+    assert!(
+        r.code == Some(1) && r.err.contains("[gd] deleted old:v1") && r.err.contains("it stays"),
+        "{r:?}"
+    );
+    let r = p.gd(&["proj", "rm", "old"]);
+    assert!(r.code == Some(1) && r.err.contains("it stays"), "{r:?}");
+    assert_eq!(
+        states(&old, "delete_program"),
+        ["v1.7", "v2.7", "v1.7", "v2.7"]
+    );
+    assert!(p.at("projects/old.gpr").exists());
+}
+
 #[test]
 fn what_cant_be_read_isnt_replaced() {
     let p = Place::new();

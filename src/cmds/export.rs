@@ -19,7 +19,12 @@ use crate::error::{Code, Error};
 const HEAD: &str = "# gd export of ";
 
 pub fn export(app: &App, s: &mut Session, a: &ExportArgs) -> Result<String> {
-    let (mut rows, mut name, mut sha) = set(s)?;
+    let Set {
+        mut rows,
+        program: mut name,
+        sha256: mut sha,
+        ..
+    } = set(s)?;
     let mut from = None;
     if let Some(other) = &a.for_ {
         let p = matches::pair(app, s, other)?;
@@ -54,12 +59,22 @@ pub fn export(app: &App, s: &mut Session, a: &ExportArgs) -> Result<String> {
     super::mutation_output(app.output_format(None), &doc, &said)
 }
 
-/// What was set in a program: commands as words; its name, and the hash of
-/// its file.
-type Set = (Vec<Vec<String>>, String, String);
+/// What was set in a program: commands as words.
+struct Set {
+    rows: Vec<Vec<String>>,
+    program: String,
+    /// Of its file.
+    sha256: String,
+    state: State,
+}
+
+/// A program's state when gd looked at it, as the bridge names it: `import`
+/// and `delete_program` refuse when it has another by then. Null: whatever
+/// state it has.
+pub type State = Json;
 
 fn set(s: &mut Session) -> Result<Set> {
-    let d = s.client.call("annotations", json!({}))?;
+    let mut d = s.client.call("annotations", json!({}))?;
     let words = |r: &Json| {
         let words = r.as_array().into_iter().flatten();
         words
@@ -68,7 +83,12 @@ fn set(s: &mut Session) -> Result<Set> {
     };
     let rows = d["rows"].as_array().into_iter().flatten().map(words);
     let text = |k: &str| d[k].as_str().unwrap_or("?").to_string();
-    Ok((rows.collect(), text("program"), text("sha256")))
+    Ok(Set {
+        rows: rows.collect(),
+        program: text("program"),
+        sha256: text("sha256"),
+        state: d["state"].take(),
+    })
 }
 
 /// An export's text.
@@ -86,14 +106,14 @@ fn line(row: &[String]) -> String {
     words.join(" ")
 }
 
-/// An error when the program holds what was set by hand, or can't tell:
-/// `rm` (`gd rm kext`) would delete it.
-pub fn nothing_set(s: &mut Session, label: &str, rm: &str) -> Result<()> {
+/// The program's state, in which nothing was set by hand. An error when
+/// something was, or it can't tell: `rm` (`gd rm kext`) would delete it.
+pub fn nothing_set(s: &mut Session, label: &str, rm: &str) -> Result<State> {
     const SHOWN: usize = 3;
     let force = format!("`{rm} --force` deletes it all the same");
     let rows = match set(s) {
-        Ok((rows, ..)) if rows.is_empty() => return Ok(()),
-        Ok((rows, ..)) => rows,
+        Ok(set) if set.rows.is_empty() => return Ok(set.state),
+        Ok(set) => set.rows,
         Err(e) => {
             let why = format!("{label} may hold what you set: {e:#}");
             return Err(Error::hinted(Code::BadState, why, [force]).into());
@@ -119,38 +139,45 @@ pub fn nothing_set(s: &mut Session, label: &str, rm: &str) -> Result<()> {
 /// import replaces it.
 pub struct Aside {
     file: PathBuf,
-    set: Set,
+    rows: Vec<Vec<String>>,
     /// How it comes back.
     back: String,
 }
 
-/// None: nothing was set. What can't be read isn't replaced: an error.
-pub fn set_aside(s: &mut Session, alias: &str) -> Result<Option<Aside>> {
+/// And the state it was in. None: nothing was set. What can't be read isn't
+/// replaced: an error.
+pub fn set_aside(s: &mut Session, alias: &str) -> Result<(Option<Aside>, State)> {
     let word = shell_word(alias);
-    let set = set(s).map_err(|e| {
+    let mut set = set(s).map_err(|e| {
         let why = format!("{alias} isn't replaced: what you set in it can't be read: {e:#}");
         let tip = format!(
             "`gd rm {word} --force` deletes it all the same, and `gd open FILE` then imports the file"
         );
         Error::hinted(Code::BadState, why, [tip])
     })?;
-    let (rows, name, sha) = &set;
+    let state = set.state.take();
+    let (rows, name) = (&set.rows, &set.program);
     if rows.is_empty() {
-        return Ok(None);
+        return Ok((None, state));
     }
     let dir = crate::bridge::state_base()?.join("replaced");
     crate::bridge::private_dir(&dir)?;
     let at = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    let file = write_new(&dir, &format!("{name}-{at}"), &written(rows, name, sha, ""))?;
+    let file = write_new(
+        &dir,
+        &format!("{name}-{at}"),
+        &written(rows, name, &set.sha256, ""),
+    )?;
     let n = rows.len();
     let back = format!(
         "{alias} held {n} setting{}: `gd -d {word} batch {}` sets them again",
         if n == 1 { "" } else { "s" },
         shell_word(&file.to_string_lossy())
     );
-    Ok(Some(Aside { file, set, back }))
+    let rows = set.rows;
+    Ok((Some(Aside { file, rows, back }), state))
 }
 
 impl Aside {
@@ -165,7 +192,7 @@ impl Aside {
         let holds = match imported {
             Err(Error::Wire(e)) if e.from_bridge => {
                 e.code == Code::Cancelled && !e.msg.ends_with(" stays")
-                    || set(s).is_ok_and(|now| now == self.set)
+                    || set(s).is_ok_and(|now| self.rows.iter().all(|r| now.rows.contains(r)))
             }
             _ => false,
         };

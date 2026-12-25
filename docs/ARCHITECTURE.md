@@ -89,6 +89,11 @@ gd (Rust, per call)                    Ghidra JVM (resident, one per project)
 - **Writes** are Ghidra transactions named for what they change (`Set
   comment at 00101139`), so `undo` takes back one write at a time. They
   stay in the bridge until a save: `save`, `close`, or an analysis.
+- **What goes is what gd looked at.** `open --fresh`, `rm`, `proj rm` and
+  `prune` first ask what was set in a program, and send the state it was in
+  along: `import` and `delete_program` refuse (`bad_state`) once it has
+  another, as when a second gd has written to it. With `--force` there is
+  no such question.
 - **An import** runs as `NAME.importing`, and takes its name once it is
   analyzed and saved. One that fails, is cancelled or dies with the bridge
   leaves no program without its analysis that looks like one, and of

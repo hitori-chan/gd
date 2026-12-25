@@ -7,6 +7,7 @@ use serde_json::{Value as Json, json};
 use crate::app::{App, Session, Target};
 use crate::bridge::{self, gpr_path, project_name, split_project_path};
 use crate::cli::{Commands, ProjCmd};
+use crate::cmds::export::State;
 use crate::cmds::{message, object_fields, shell_word};
 use crate::config::tilde;
 use crate::error::{Code, Error};
@@ -288,17 +289,28 @@ pub fn close(app: &App, session: &mut Option<Session>, no_save: bool) -> Result<
 /// of the workspace: all of them, or none when one can't go. One that holds
 /// work goes only with `force`.
 pub fn rm(app: &App, session: &mut Option<Session>, dbs: &[String], force: bool) -> Result<String> {
-    let mut targets: Vec<Target> = Vec::new();
+    let mut targets: Vec<(Target, State)> = Vec::new();
     for db in dbs {
         let t = app.resolve(db)?;
-        let twice = |o: &Target| (&o.project, &o.program) == (&t.project, &t.program);
+        let twice = |(o, _): &(Target, _)| (&o.project, &o.program) == (&t.project, &t.program);
         if !targets.iter().any(twice) {
-            may_go(app, session, db, &t, force)?;
-            targets.push(t);
+            let state = may_go(app, session, db, &t, force)?;
+            targets.push((t, state));
         }
     }
-    let said: Result<Vec<String>> = targets.iter().map(|t| delete(app, session, t)).collect();
-    Ok(message(app, &format!("deleted {}", said?.join(", "))))
+    let mut gone = Vec::new();
+    for (t, state) in targets {
+        match delete(app, session, &t, state) {
+            Ok(label) => gone.push(label),
+            Err(e) => {
+                if !gone.is_empty() {
+                    crate::cmds::note(app, &format!("deleted {}", gone.join(", ")));
+                }
+                return Err(e);
+            }
+        }
+    }
+    Ok(message(app, &format!("deleted {}", gone.join(", "))))
 }
 
 /// The bridge of `t`'s project, when the project has the program.
@@ -317,14 +329,15 @@ fn holding<'a>(
     Ok(Some((s, program)))
 }
 
-/// `db` names a program, which nothing keeps from being deleted.
+/// `db` names a program, which nothing keeps from being deleted in the state
+/// it is in.
 fn may_go(
     app: &App,
     session: &mut Option<Session>,
     db: &str,
     t: &Target,
     force: bool,
-) -> Result<()> {
+) -> Result<State> {
     let Some(name) = &t.program else {
         let what = format!("{db} names a project, not a program");
         let tip = ["`gd proj rm PROJECT` deletes a project"];
@@ -335,15 +348,16 @@ fn may_go(
             // Before advice to use --force: no GUI shows it.
             let check = json!({ "program": program, "check": true });
             s.client.call("delete_program", check)?;
-            if !force {
-                s.client.set_program(Some(program));
-                let label = t.label();
-                super::export::nothing_set(s, &label, &format!("gd rm {}", shell_word(&label)))?;
-                s.client.set_program(None);
+            if force {
+                return Ok(Json::Null);
             }
-            Ok(())
+            s.client.set_program(Some(program));
+            let (label, rm) = (t.label(), format!("gd rm {}", shell_word(&t.label())));
+            let state = super::export::nothing_set(s, &label, &rm)?;
+            s.client.set_program(None);
+            Ok(state)
         }
-        None if t.alias.is_some() => Ok(()), // the alias goes
+        None if t.alias.is_some() => Ok(Json::Null), // the alias goes
         None => {
             let what = format!("no program {name} in {}", project_name(&t.project));
             Err(Error::hinted(Code::NotFound, what, ["`gd ls` lists them"]).into())
@@ -352,11 +366,11 @@ fn may_go(
 }
 
 /// Delete the program and its alias; what to say was deleted.
-fn delete(app: &App, session: &mut Option<Session>, t: &Target) -> Result<String> {
+fn delete(app: &App, session: &mut Option<Session>, t: &Target, state: State) -> Result<String> {
     if let Some((s, program)) = holding(app, session, t)? {
         let had = super::prune::Gone::program(&t.project, &program);
-        s.client
-            .call("delete_program", json!({ "program": program }))?;
+        let which = json!({ "program": program, "state": state });
+        s.client.call("delete_program", which)?;
         crate::used::forget(&t.project, &program);
         super::prune::log("gd rm", &[had]);
     }
@@ -423,19 +437,34 @@ fn proj_rm(app: &App, name: &str, force: bool) -> Result<String> {
         )
         .into());
     }
-    let programs = bridge::project_programs(&path);
-    if !force && !programs.is_empty() {
+    let had = super::prune::Gone::project(&path);
+    if !force && !had.is_empty() {
         let mut s = Session::open(app, path.clone(), None)?;
         let rm = format!("gd proj rm {}", shell_word(name));
-        for p in programs {
-            let program = p.trim_start_matches('/').to_string();
+        let mut states = Vec::new();
+        for program in had.iter().map(super::prune::Gone::name) {
+            s.client.set_program(Some(program.to_string()));
             let label = format!("{name}:{program}");
-            s.client.set_program(Some(program));
-            super::export::nothing_set(&mut s, &label, &rm)?;
+            states.push(super::export::nothing_set(&mut s, &label, &rm)?);
+        }
+        s.client.set_program(None);
+        // Each as it was looked at: what someone has set since stays.
+        for (i, (g, state)) in had.iter().zip(states).enumerate() {
+            let which = json!({ "program": g.name(), "state": state });
+            if let Err(e) = s.client.call("delete_program", which) {
+                super::prune::log("gd proj rm", &had[..i]);
+                return Err(e.into());
+            }
+            crate::used::forget(&path, g.name());
         }
     }
-    let had = super::prune::Gone::project(&path);
-    delete_project(app, &path, || Ok(()))?;
+    delete_project(app, &path, || {
+        let new = bridge::project_programs(&path);
+        match new.first().filter(|_| !force) {
+            Some(p) => Err(anyhow!("{name} has a new program: {}", &p[1..])),
+            None => Ok(()),
+        }
+    })?;
     super::prune::log("gd proj rm", &had);
     Ok(message(
         app,

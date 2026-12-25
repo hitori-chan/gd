@@ -127,8 +127,6 @@ public final class Returns {
     private List<Function> back(Function first, TaskMonitor m) throws CancelledException {
         List<Function> out = new ArrayList<>(List.of(first));
         first.setNoReturn(false);
-        AddressSet read = new AddressSet();
-        Set<Function> all = new LinkedHashSet<>();
         for (int i = 0; i < out.size(); i++) {
             m.checkCancelled();
             Function f = out.get(i);
@@ -145,9 +143,10 @@ public final class Returns {
                 if (by.isThunk()) by.setThunkedFunction(null);
                 longer.add(by);
             }
-            if (!unread.isEmpty()) read.add(read(unread, m));
+            DisassembleCommand code = new DisassembleCommand(unread, null, true);
+            if (!unread.isEmpty()) code.applyTo(p, m);
             Unwind.fix(p, longer, m);
-            all.addAll(longer);
+            if (!unread.isEmpty()) again(code.getDisassembledAddressSet(), m);
             for (Function by : n.callers(f)) {
                 boolean theirs = said.contains(by.getEntryPoint()) || n.back.contains(by.getEntryPoint());
                 if (!by.hasNoReturn() && !theirs || !n.leaves(by, m)) continue;
@@ -159,17 +158,11 @@ public final class Returns {
                 out.add(by);
             }
         }
-        for (AddressSetView more; !(more = CasesAway.back(p, m)).isEmpty(); ) {
-            read.add(more);
-            called(more, m);
-        }
-        Followed.follow(p, read, m);
-        // the cases of a switch are read by that
-        if (!read.isEmpty()) for (Function f : all) called(f.getBody(), m);
+        for (AddressSetView more; !(more = CasesAway.back(p, m)).isEmpty(); ) again(more, m);
         // as the analysis found of those there were
-        Set<Function> again = new LinkedHashSet<>();
-        p.getFunctionManager().getFunctions(made, true).forEach(again::add);
-        n.stay(again, m);
+        Set<Function> there = new LinkedHashSet<>();
+        p.getFunctionManager().getFunctions(made, true).forEach(there::add);
+        n.stay(there, m);
         Followed.signatures(p, made, m);
         return out.subList(1, out.size());
     }
@@ -210,12 +203,22 @@ public final class Returns {
         }
     }
 
-    /** The code at `unread` again; what was read. */
-    private AddressSetView read(AddressSet unread, TaskMonitor m) throws CancelledException {
-        DisassembleCommand code = new DisassembleCommand(unread, null, true);
-        code.applyTo(p, m);
-        called(code.getDisassembledAddressSet(), m);
-        return code.getDisassembledAddressSet();
+    /** What the analysis finds in `code`, read again: functions, where
+     *  switches go, whose cases are read by that, and calls that end it, of
+     *  which Ghidra sees those by an address in the call. */
+    private void again(AddressSetView code, TaskMonitor m) throws CancelledException {
+        called(code, m);
+        Followed.follow(p, code, m);
+        AddressSet all = new AddressSet(code);
+        p.getFunctionManager().getFunctionsOverlapping(code).forEachRemaining(f -> all.add(f.getBody()));
+        called(all, m);
+        List<Instruction> last = new ArrayList<>();
+        for (Instruction in : p.getListing().getInstructions(all, true)) {
+            m.checkCancelled();
+            if (!in.getFlowType().isCall() || !in.hasFallthrough()) continue;
+            for (Address to : in.getFlows()) if (p.getFunctionManager().getFunctionAt(to) instanceof Function f && Prog.thunkBase(f).hasNoReturn()) last.add(in);
+        }
+        n.end(last, m);
     }
 
     /** The functions only `code`, read again, calls, which went with it: but

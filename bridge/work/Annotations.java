@@ -22,7 +22,6 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.data.*;
 import ghidra.program.model.data.Enum;
-import ghidra.program.model.listing.CommentHistory;
 import ghidra.program.model.listing.CommentType;
 import ghidra.program.model.listing.Data;
 import ghidra.program.model.listing.Function;
@@ -246,11 +245,7 @@ public final class Annotations {
             for (CommentType ct : NoteCmds.ALL_COMMENTS) {
                 String c = listing.getComment(ct, a);
                 if (c == null || c.isEmpty()) continue;
-                long last = 0;
-                for (CommentHistory h : listing.getCommentHistory(a, ct)) {
-                    last = Math.max(last, h.getModificationDate().getTime());
-                }
-                if (last == 0 || !byHand.test(last)) continue;
+                if (!Baseline.byHand(listing, a, ct, byHand)) continue;
                 say(List.of("cmt", "set", at(a), "--kind", NoteCmds.kindOf(ct)), List.of(c));
             }
         }

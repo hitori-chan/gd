@@ -84,6 +84,7 @@ public final class CasesAway {
     public AddressSetView settle(Collection<Function> functions) throws CancelledException {
         AddressSet read = new AddressSet();
         for (Function f : functions) {
+            m.checkCancelled();
             if (f.isDeleted()) continue;
             putAway(f);
             read.add(bringBack(f));
@@ -110,6 +111,7 @@ public final class CasesAway {
         AddressSet read = new AddressSet(), of = new AddressSet();
         if (away != null) for (Address a : away.getPropertyIterator()) of.add(s.map.decodeAddress(said(away, a).get("in").getAsLong()));
         for (Address entry : of.getAddresses(true)) {
+            m.checkCancelled();
             if (p.getFunctionManager().getFunctionAt(entry) instanceof Function f) read.add(s.bringBack(f));
         }
         return read;

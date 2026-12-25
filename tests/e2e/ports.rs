@@ -1107,6 +1107,8 @@ fn unwound_parts() {
     on("parts", &["fn", "noret", "two", "--off"]);
     let again = on("parts", &["dec", "one"]);
     assert_eq!(again, c, "its last jump is a call, read again too");
+    let said = on("parts", &["export"]);
+    assert!(!said.contains("try"), "Ghidra's comments, back: {said}");
 
     assert_eq!(d["never_return"], 1, "{d}");
     let never = |f: &str| get(f)["noret"] == true;

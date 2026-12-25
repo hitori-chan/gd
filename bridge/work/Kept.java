@@ -1,11 +1,14 @@
 package bridge.work;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.function.LongPredicate;
 
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressRange;
@@ -86,11 +89,16 @@ public final class Kept {
                 }
             }
         });
+        List<Runnable> theirs = new ArrayList<>(), found = new ArrayList<>();
+        LongPredicate byHand = Baseline.byHand(p);
         comments.forEach((a, c) -> {
             for (CommentType t : CommentType.values()) {
-                if (c.getComment(t) != null && l.getComment(t, a) == null) l.setComment(a, t, c.getComment(t));
+                if (c.getComment(t) == null || l.getComment(t, a) != null) continue;
+                (Baseline.byHand(l, a, t, byHand) ? theirs : found).add(() -> l.setComment(a, t, c.getComment(t)));
             }
         });
+        if (!found.isEmpty()) Baseline.again(p, () -> found.forEach(Runnable::run));
+        theirs.forEach(Runnable::run);
         tags.forEach((a, all) -> all.forEach(tag -> Tags.add(p, a, null, tag)));
         notes.forEach((name, all) -> {
             PropertyMap<?> map = p.getUsrPropertyManager().getPropertyMap(name);

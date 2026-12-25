@@ -1,6 +1,7 @@
 package bridge.work;
 
 import java.util.*;
+import java.util.function.LongPredicate;
 
 import bridge.Err;
 import bridge.program.Names;
@@ -8,7 +9,10 @@ import bridge.program.Names;
 import ghidra.framework.options.Options;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
+import ghidra.program.model.listing.CommentHistory;
+import ghidra.program.model.listing.CommentType;
 import ghidra.program.model.listing.Function;
+import ghidra.program.model.listing.Listing;
 import ghidra.program.model.listing.Parameter;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.listing.Variable;
@@ -53,13 +57,28 @@ public final class Baseline {
         keep(p, PROTOTYPES, b.prototypes, prototypes(p));
         keepComments(p, b.comments);
         Options o = p.getOptions(LIST);
-        String runs = b == NOTHING ? "" : o.getString(RUNS, "");
-        o.setString(RUNS, (runs.isEmpty() ? "" : runs + ",") + b.at + "-" + System.currentTimeMillis());
+        ran(o, b == NOTHING ? "" : o.getString(RUNS, ""), b.at);
         Map<String, Integer> all = b == NOTHING ? new TreeMap<>() : recovered(p);
         found.forEach((what, n) -> all.merge(what, n, Integer::sum));
         List<String> counts = new ArrayList<>();
         all.forEach((what, n) -> counts.add(what + "=" + n));
         o.setString(RECOVERED, String.join(",", counts));
+    }
+
+    /** An analysis ran from `at` till now, after `runs`. */
+    private static void ran(Options o, String runs, long at) {
+        long now = System.currentTimeMillis();
+        o.setString(RUNS, (runs.isEmpty() ? "" : runs + ",") + at + "-" + now);
+        while (System.currentTimeMillis() == now) Thread.onSpinWait(); // what is set next is somebody's
+    }
+
+    /** `set` gives comments again that an analysis made: they stay its (in a
+     *  transaction). */
+    static void again(Program p, Runnable set) {
+        long at = System.currentTimeMillis();
+        set.run();
+        Options o = p.getOptions(LIST);
+        if (recorded(p)) ran(o, o.getString(RUNS, ""), at);
     }
 
     /** `record` for a part of the recovery that ran again by itself, in a
@@ -312,13 +331,23 @@ public final class Baseline {
     }
 
     /** Tells a change made at a time by hand from the analysis's. */
-    static java.util.function.LongPredicate byHand(Program p) {
+    static LongPredicate byHand(Program p) {
         List<long[]> runs = new ArrayList<>();
         for (String r : p.getOptions(LIST).getString(RUNS, "").split(",")) {
             int dash = r.indexOf('-');
             if (dash > 0) runs.add(new long[] {Long.parseLong(r.substring(0, dash)), Long.parseLong(r.substring(dash + 1))});
         }
         return at -> runs.stream().noneMatch(r -> r[0] <= at && at <= r[1]);
+    }
+
+    /** Somebody set the comment `t` at `a`, or the last there was: that it is
+     *  gone is a change too, to none. A loader's has no date. */
+    static boolean byHand(Listing l, Address a, CommentType t, LongPredicate byHand) {
+        long last = 0;
+        for (CommentHistory h : l.getCommentHistory(a, t)) {
+            if (!h.getComments().isEmpty()) last = Math.max(last, h.getModificationDate().getTime());
+        }
+        return last != 0 && byHand.test(last);
     }
 
     public static AddressSet entries(Program p) {

@@ -23,6 +23,13 @@ is no other decompiler:
 - `diff images` pairs an image's functions by rules of its own, simpler
   than `diff prog`'s (`src/matching`): on a stripped kernel half of them
   find no match. The matcher could take its functions from the file.
+- Before a call is known not to return, Ghidra runs on from it into the
+  function behind, whose reads then have references made of the call's
+  arguments (`MOV EDI, [RDI]  ; s_too_many`). They stay: `NoReturn` could
+  take them away as it ends the call, and have that function's found again.
+- In the cases of a switch gd found, `dis` has `[RBP + -0xc]` where the rest
+  of the function has `local_14`: Ghidra looks for what is on the stack
+  before those are read, and not again in a function that has variables.
 - The C of a function in Linux leaves out what only a static key or a fault
   leads to: `dec` says where that is, and doesn't show it.
 

@@ -141,18 +141,22 @@ public final class NoteCmds {
     private static JsonObject commentSet(Req r) throws Exception {
         String text = r.opt("text"), k = r.opt("kind");
         if (r.opt("address") == null || text == null) throw Err.badArgs("address and text required");
-        Address addr = r.memAddr("address");
+        Address asked = r.memAddr("address"), addr = commented(r.p, asked);
         CommentType ct = k == null ? CommentType.EOL : kind(k);
         r.note("Set comment at " + addr, () -> r.p.getListing().setComment(addr, ct, text));
-        Instruction in = r.p.getListing().getInstructionContaining(addr);
-        if (in != null && !in.getAddress().equals(addr)) {
-            r.notes.add(addr + " is inside the instruction at " + in.getAddress() + ": dis shows no comment there, cmt ls does");
-        }
+        if (!addr.equals(asked)) r.notes.add(asked + " is inside the instruction at " + addr + ": the comment is on that");
         return Json.obj("address", addr, "kind", kindOf(ct));
     }
 
+    /** Where a comment on `a` goes: inside an instruction no listing has a
+     *  line for it, so on that. */
+    private static Address commented(Program p, Address a) {
+        Instruction in = p.getListing().getInstructionContaining(a);
+        return in == null ? a : in.getAddress();
+    }
+
     private static JsonObject commentDelete(Req r) throws Exception {
-        Address addr = r.addr("address");
+        Address addr = commented(r.p, r.addr("address"));
         String k = r.opt("kind");
         CommentType[] kinds = k == null ? ALL_COMMENTS : new CommentType[] {kind(k)};
         JsonArray removed = new JsonArray();

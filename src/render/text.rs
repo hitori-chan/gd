@@ -59,7 +59,8 @@ pub(super) fn json_str(v: &Json) -> String {
 }
 
 /// Make text safe for a terminal: control characters (ESC, newlines, C1,
-/// DEL…) from binary-derived strings are shown as escapes instead of being
+/// DEL…), and what turns the text behind it round (U+202E and its like),
+/// from binary-derived strings are shown as escapes instead of being
 /// interpreted — a hostile binary must not drive the user's terminal, and a
 /// newline must not break a table row.
 pub(super) fn escape_controls(s: String) -> String {
@@ -75,8 +76,7 @@ pub(super) fn escape_controls(s: String) -> String {
 /// the binary's words. Its lines and tabs stay.
 #[must_use]
 pub fn printable(text: &str) -> Cow<'_, str> {
-    let obeyed = |c: char| c.is_control() && !matches!(c, '\n' | '\t');
-    if !has_control(text) || !text.contains(obeyed) {
+    if !has_control(text) || !text.contains(|c| obeyed(c) && !matches!(c, '\n' | '\t')) {
         return text.into();
     }
     let mut out = String::with_capacity(text.len() + 8);
@@ -88,19 +88,25 @@ pub fn printable(text: &str) -> Cow<'_, str> {
     out.into()
 }
 
-/// `s` holds a control character (`char::is_control`: C0, DEL, C1). Every
-/// cell goes through this: the bytes are read 16 at a time, without an
-/// early exit, so the compiler makes SIMD compares of them; only text with
-/// a byte that may start one (below 0x20, 0x7F, or 0xC2, C1's lead byte,
-/// also Latin-1 letters') is read char by char.
+/// A terminal does something at `c`: a control character (C0, DEL, C1), or
+/// one that sets the direction of the text behind it.
+fn obeyed(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// `s` holds a character that is `obeyed`. Every cell goes through this: the
+/// bytes are read 16 at a time, without an early exit, so the compiler makes
+/// SIMD compares of them; only text with a byte that may start one (below
+/// 0x20, 0x7F, or the lead bytes 0xC2, also Latin-1 letters', and 0xE2, also
+/// dashes') is read char by char.
 fn has_control(s: &str) -> bool {
-    let suspect = |b: u8| (b < 0x20) | (b == 0x7f) | (b == 0xc2);
+    let suspect = |b: u8| (b < 0x20) | (b == 0x7f) | (b == 0xc2) | (b == 0xe2);
     let (chunks, rest) = s.as_bytes().as_chunks::<16>();
     let maybe = chunks
         .iter()
         .any(|c| c.iter().fold(false, |any, &b| any | suspect(b)))
         || rest.iter().any(|&b| suspect(b));
-    maybe && s.chars().any(char::is_control)
+    maybe && s.chars().any(obeyed)
 }
 
 /// `s` appended to `out`, its control characters escaped
@@ -117,6 +123,9 @@ fn push_escaped(out: &mut String, s: &str) {
             '\t' => out.push_str("\\t"),
             c if c.is_control() => {
                 let _ = write!(out, "\\x{:02x}", u32::from(c));
+            }
+            c if obeyed(c) => {
+                let _ = write!(out, "\\u{:04x}", u32::from(c));
             }
             c => out.push(c),
         }
@@ -215,6 +224,10 @@ mod tests {
             ("a\tb\n\n", "a\tb\n\n"),
             ("/* \x1b[2J */\n\tx\r\n", "/* \\x1b[2J */\n\tx\\r\n"),
             ("caf\u{e9} \u{9b}31m", "caf\u{e9} \\x9b31m"),
+            (
+                "a \u{2014} b \u{202e}c\u{2069}",
+                "a \u{2014} b \\u202ec\\u2069",
+            ),
         ] {
             assert_eq!(printable(text), shown);
         }

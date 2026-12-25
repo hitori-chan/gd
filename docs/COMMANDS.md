@@ -1032,9 +1032,8 @@ iVar2  type=int  kind=local  storage=w0:4
 | `gd cmt rm ADDR [--kind K]` | remove the comments at ADDR, or one kind |
 
 Kinds: `line` (end of line, the default), `repeatable`, `func` (above the
-function, in its C too), `dec` (above the line, in the C too), `post`. A
-comment inside an instruction is kept, but `dis` has no line for it: a note
-says so.
+function, in its C too), `dec` (above the line, in the C too), `post`. For
+an ADDR inside an instruction the comment goes on that, and a note says so.
 
 ### gd tag
 

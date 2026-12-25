@@ -87,7 +87,7 @@ fn mutations() {
             .unwrap()),
         "comment at {second}: {r}"
     );
-    // Inside an instruction, `dis` has no line for one: kept, and said.
+    // Inside an instruction `dis` has no line for one: on that, and said.
     let inside = format!("{second}+1");
     let out = gd(&["cmt", "set", &inside, "inside comment"]);
     let note = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -95,9 +95,9 @@ fn mutations() {
         out.status.success() && note.contains("inside the instruction at"),
         "cmt set {inside}: {note}"
     );
-    assert!(!gd_ok(&["dis", "main"]).contains("inside comment"));
-    first_row(&gd_ok(&["cmt", "ls", "inside comment"]));
+    assert!(gd_ok(&["dis", "main"]).contains("inside comment"));
     gd_ok(&["cmt", "rm", &inside]);
+    assert!(!gd_ok(&["cmt", "ls"]).contains("inside comment"));
     // xref targets are literal: an address inside main is not main.
     let count = |args: &[&str]| -> u64 {
         gd_ok(&[args, &["--count"]].concat())

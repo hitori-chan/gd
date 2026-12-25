@@ -257,9 +257,9 @@ crash log, a `find` hit or a `dis` line gives:
 ```console
 $ gd dec --at fffffe0008e852cc -C 1
 // AGXArmFirmware::bootFirmware @ fffffe0008e852a0
-   19    *pAVar5 = (AGXArmFirmware)0;
->  20    iVar2 = (**(code **)(**(long **)(this + 0x15f8) + 0x888))
-   21                      (*(long **)(this + 0x15f8),*(undefined8 *)(this + 0x1618));
+   20    *puVar6 = 0;
+>  21    iVar2 = (**(code **)(**(long **)&this->field_0x15f8 + 0x888))
+   22                      (*(long **)&this->field_0x15f8,*(undefined8 *)&this->field_0x1618);
 ```
 
 `--addr` prints each line's address in front of it. A list of functions
@@ -272,9 +272,9 @@ holding it, its block and file offset, the value there, its references:
 ```console
 $ gd addr fffffe0007c4e0b0 -o table
 fffffe0007c4e0b0  AGXAcceleratorG15X::vtable+0x10
-  block    __const+0xb6d0  r--  file 0xd4a20
+  block    __const+0xb6d0  r--  file 0xd27d0
   data     pointer @ fffffe0007c4e0b0 = fffffe0008ea3a14 -> AGXAcceleratorG15X::~AGXAcceleratorG15X
-  symbol   PTR_~AGXAcceleratorG15X_fffffe0007c4e0b0
+  symbol   AGXAcceleratorG15X::vftable
   refs_to  1
 ```
 
@@ -298,15 +298,18 @@ method at that slot:
 
 ```console
 $ gd xref to AGXArmFirmware::bootFirmware
-[gd] 19 calls through the same slot left out: their PAC discriminator names another method
-from=fffffe0007fb9360  loc=AGXArmFirmwareASC::vtable+0x1a0  kind=data  vtable=AGXArmFirmwareASC::vtable  slot=0x190
-from=fffffe0008b623b0  loc=AGXAccelerator::createHardwareMappingsAndBootFirmware+0x720  kind=computed_call  slot=0x190  disc=0xb2c6  method=AGXFirmware::bootFirmware
+[gd] 20 calls through the same slot left out: their PAC discriminator names another method
+from=fffffe0007c468c8  loc=AGXArmFirmware::vtable+0x1a0  kind=data  vtable=AGXArmFirmware::vtable  slot=0x190
+…
+from=fffffe0008e2d88c  loc=AGXAccelerator::systemDidWake+0x144  kind=computed_call  slot=0x190  disc=0xb2c6  method=AGXFirmware::bootFirmware
+from=fffffe0008e4019c  loc=AGXAccelerator::createHardwareMappingsAndBootFirmware+0x764  kind=computed_call  slot=0x190  disc=0xb2c6  method=AGXFirmware::bootFirmware
 ```
 
 The data references are the vtables holding it. A slot is its offset
 from the vtable's address point, two words past the vtable's start (where
 `loc` counts from): on 64-bit, `Foo::vtable+0x1a0` is slot 0x190, the
-constant in `(*(code **)(*this + 0x190))`.
+constant in the C of a call on an object whose class isn't known:
+`(**(code **)(*p + 0x190))(p)`.
 
 ## Work with C++ classes
 
@@ -631,7 +634,7 @@ $ gd type field AGXAccelerator 0x550 fw 'AGXFirmware *'
 AGXAccelerator+0x550: AGXFirmware * fw
 $ gd dec AGXAccelerator::systemDidWake --grep 'fw,'
 // AGXAccelerator::systemDidWake @ fffffe0008e2d748
-   16      (**(code **)(*(long *)this->fw + 0x350))(this->fw,1);
+   15      (*this->fw->vtbl->enableGFXPower)(this->fw,true);
 ```
 
 `fn mem` rows then carry `field=AGXAccelerator.fw`, and `gd xref to

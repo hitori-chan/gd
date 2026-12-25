@@ -17,6 +17,9 @@ pub fn diff(app: &App, s: &mut Session, cmd: &DiffCmd, full: &Commands) -> Resul
             Some(n) => tree::diff_tree(app, s, a, n, full),
             None => diff_functions(app, s, a),
         },
+        DiffCmd::Data(a) if a.vs.is_none() && a.vs_addr.is_none() => {
+            Err(Error::Usage("diff data needs --vs OTHER or --vs-addr ADDR".into()).into())
+        }
         DiffCmd::Data(a) if a.as_.is_some() => diff_values(app, s, a, full),
         DiffCmd::Data(a) => diff_data(app, s, a, full),
         DiffCmd::Addr { targets, vs, .. } => moved::diff_addresses(app, s, targets, vs, full),
@@ -52,9 +55,6 @@ fn diff_programs(app: &App, s: &mut Session, other: &str, full: &Commands) -> Re
 /// The runs of bytes that differ in LEN bytes at ADDR, here and in --vs
 /// (or at --vs-addr): offset, address, size, both sides' bytes.
 fn diff_data(app: &App, s: &mut Session, a: &DiffDataArgs, full: &Commands) -> Result<String> {
-    if a.vs.is_none() && a.vs_addr.is_none() {
-        return Err(Error::Usage("diff data needs --vs OTHER or --vs-addr ADDR".into()).into());
-    }
     let read = |s: &mut Session, at: &str| -> Result<(String, Vec<u8>)> {
         let d = s
             .client

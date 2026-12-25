@@ -572,3 +572,16 @@ fn a_bridge_that_hangs_is_listed() {
     );
     assert!(started.elapsed() < Duration::from_secs(60));
 }
+
+#[test]
+fn diff_data_has_another_side() {
+    let p = Place::new();
+    p.bridge("agx", &["kext"], |_| Say::Data(json!({})));
+    for how in [&[][..], &["--as", "ptr"]] {
+        let r = p.gd(&[&["diff", "data", "ops", "0x40"], how].concat());
+        assert!(
+            r.code == Some(2) && r.err.contains("needs --vs OTHER or --vs-addr ADDR"),
+            "{how:?}: {r:?}"
+        );
+    }
+}

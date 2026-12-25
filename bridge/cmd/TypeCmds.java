@@ -348,7 +348,8 @@ public final class TypeCmds {
         String name = r.opt("name");
         DataType dt = r.own("name");
         r.tx("Delete type " + name, () -> {
-            if (!r.p.getDataTypeManager().remove(dt)) throw Err.badArgs(name + " is Ghidra's own type: it stays");
+            // a program that uses one has a copy, which could go
+            if (dt instanceof BuiltInDataType || !r.p.getDataTypeManager().remove(dt)) throw Err.badArgs(name + " is Ghidra's own type: it stays");
         });
         return Json.obj("deleted", name);
     }

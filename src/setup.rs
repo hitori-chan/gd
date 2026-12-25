@@ -9,7 +9,9 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use zip::ZipArchive;
 
+use crate::app::App;
 use crate::cli::SetupArgs;
+use crate::ghidra::Ghidra;
 
 fn install_root(dir: Option<&Path>) -> Result<PathBuf> {
     // absolute: a setting's path is relative to the settings file
@@ -59,12 +61,35 @@ fn tag_version(tag: &str) -> Option<String> {
         .then(|| v.to_string())
 }
 
-pub fn run(a: &SetupArgs) -> Result<String> {
-    run_impl(a).context("setup failed")?;
+pub fn run(app: &App, a: &SetupArgs) -> Result<String> {
+    run_impl(app, a).context("setup failed")?;
     Ok(String::new())
 }
 
-fn run_impl(a: &SetupArgs) -> Result<()> {
+/// What is left to do for gd to run the Ghidra in `target`; `found`: the one
+/// it finds now.
+fn next_step(target: &Path, found: Option<&Ghidra>) -> String {
+    let same = |g: &Ghidra| {
+        let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.into());
+        real(&g.dir) == real(target)
+    };
+    let set = format!(
+        "gd cfg set install_dir {}",
+        crate::cmds::shell_word(&target.to_string_lossy())
+    );
+    match found {
+        Some(g) if same(g) => "gd finds it by itself (check: `gd doctor`)".into(),
+        Some(g) => format!(
+            "gd runs another, {} ({}, {}): `{set}` has it run this one",
+            g.dir.display(),
+            g.version,
+            g.source
+        ),
+        None => format!("next: `{set}`"),
+    }
+}
+
+fn run_impl(app: &App, a: &SetupArgs) -> Result<()> {
     let rel = latest_release()?;
     let version = tag_version(&rel.tag_name)
         .ok_or_else(|| anyhow!("unexpected release tag: {}", rel.tag_name))?;
@@ -98,16 +123,8 @@ fn run_impl(a: &SetupArgs) -> Result<()> {
         println!("installed Ghidra {version} → {}", target.display());
     }
 
-    // Discovery scans the default dir; a custom --dir must be configured.
-    if a.dir.is_some() {
-        println!(
-            "next: `gd cfg set install_dir {}`",
-            crate::cmds::shell_word(&target.to_string_lossy())
-        );
-    } else {
-        println!("gd finds it automatically (check: `gd doctor`)");
-    }
-    let jdk = crate::ghidra::Ghidra::detect(&target).map(|g| crate::ghidra::resolve_jdk(&g));
+    println!("{}", next_step(&target, app.ghidra().ok().as_ref()));
+    let jdk = Ghidra::detect(&target).map(|g| crate::ghidra::resolve_jdk(&g));
     if !matches!(jdk, Some(Ok(_))) {
         println!(
             "no full JDK {} or later found: install one, or set \
@@ -170,7 +187,8 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
 
-    use super::{extract, install_root, tag_version};
+    use super::{extract, install_root, next_step, tag_version};
+    use crate::ghidra::Ghidra;
 
     /// A zip of `(name, mode)` files in `dir`.
     fn zip(dir: &Path, files: &[(&str, u32)]) -> std::path::PathBuf {
@@ -206,6 +224,26 @@ mod tests {
         let to = dir.path().join("in/out");
         assert!(extract(&zip(dir.path(), &files), &to).is_err());
         assert!(!dir.path().join("evil").exists() && !dir.path().join("in/evil").exists());
+    }
+
+    #[test]
+    fn the_last_line_names_the_ghidra_that_runs() {
+        let ghidra = |dir: &str| Ghidra {
+            dir: dir.into(),
+            version: "12.2".into(),
+            source: "PATH ghidra".into(),
+        };
+        let line = |found: Option<Ghidra>| next_step(Path::new("/a b/ghidra"), found.as_ref());
+        assert_eq!(
+            line(Some(ghidra("/a b/ghidra"))),
+            "gd finds it by itself (check: `gd doctor`)"
+        );
+        assert_eq!(
+            line(Some(ghidra("/opt/ghidra"))),
+            "gd runs another, /opt/ghidra (12.2, PATH ghidra): \
+             `gd cfg set install_dir '/a b/ghidra'` has it run this one"
+        );
+        assert_eq!(line(None), "next: `gd cfg set install_dir '/a b/ghidra'`");
     }
 
     #[test]

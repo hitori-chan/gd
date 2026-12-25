@@ -40,7 +40,8 @@ use process::Bridge;
 use process::pid_alive;
 pub use process::process_is_bridge;
 pub use state::{
-    Scratch, endpoint_path, matches_dir, private_dir, project_hash, state_base, state_dir,
+    Scratch, endpoint_path, matches_dir, open_private_append, private_dir, project_hash,
+    state_base, state_dir,
 };
 
 /// The bridge's launcher class.

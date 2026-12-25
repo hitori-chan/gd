@@ -9,7 +9,8 @@ use super::text::{display_into, is_blank, json_str, push_number, same_keys, unio
 /// One line per row. Primary fields (address, name, size, value) first, in
 /// that order; remaining fields as `k=v`, blank ones skipped. Rows with no
 /// primary fields fall back to pure `k=v` (no key is printed twice).
-pub(super) fn render_compact(rows: &[Json]) -> String {
+/// `as_is`: all in the rows' own order, which `--fields` gave them.
+pub(super) fn render_compact(rows: &[Json], as_is: bool) -> String {
     const PRIMARY: [&str; 4] = ["address", "name", "size", "value"];
     if rows.is_empty() {
         return "no results\n".into();
@@ -30,21 +31,27 @@ pub(super) fn render_compact(rows: &[Json]) -> String {
         // bare: what a row is (its address, its name) and what it holds; a
         // row that is neither (an xref's) has all keyed
         let lead = map.contains_key("address") || map.contains_key("name");
-        if lead {
+        let bare = |out: &mut String, k: &str, v: &Json| match (k, v) {
+            ("size", Json::Number(n)) => {
+                let _ = write!(out, "({n})");
+            }
+            _ => display_into(out, v),
+        };
+        if lead && !as_is {
             for k in PRIMARY {
                 if let Some(v) = map.get(k) {
                     part(&mut out);
-                    match (k, v) {
-                        ("size", Json::Number(n)) => {
-                            let _ = write!(out, "({n})");
-                        }
-                        _ => display_into(&mut out, v),
-                    }
+                    bare(&mut out, k, v);
                 }
             }
         }
         for (k, v) in map {
-            if !(lead && PRIMARY.contains(&k.as_str())) && !is_blank(v) {
+            if lead && PRIMARY.contains(&k.as_str()) {
+                if as_is {
+                    part(&mut out);
+                    bare(&mut out, k, v);
+                }
+            } else if !is_blank(v) {
                 part(&mut out);
                 out.push_str(k);
                 out.push('=');
@@ -56,16 +63,21 @@ pub(super) fn render_compact(rows: &[Json]) -> String {
     out
 }
 
-pub(super) fn render_delimited(rows: &[Json], d: char) -> String {
+pub(super) fn render_delimited(rows: &[Json], asked: &[String], d: char) -> String {
     if rows.is_empty() {
         return String::new();
     }
-    let keys = union_keys(rows);
+    let keys = if asked.is_empty() {
+        union_keys(rows)
+    } else {
+        asked.to_vec() // one that no row has too: a script counts on its place
+    };
     if keys.is_empty() {
         return String::new();
     }
     let sep = d.to_string();
-    let mut out = keys.join(&sep);
+    let head: Vec<String> = keys.iter().map(|k| csv_text(k.clone(), d)).collect();
+    let mut out = head.join(&sep);
     out.push('\n');
     let cell = |out: &mut String, v: Option<&Json>| match v {
         None => {}
@@ -107,8 +119,12 @@ fn csv_cell(v: &Json, d: char) -> String {
             .join(";"),
         other => json_str(other),
     };
-    // RFC 4180: quote when the cell holds the delimiter, a quote, or a
-    // newline; double any embedded quotes.
+    csv_text(s, d)
+}
+
+/// RFC 4180: in quotes when it holds the delimiter, a quote or a newline,
+/// the quotes in it doubled.
+fn csv_text(s: String, d: char) -> String {
     if s.contains(d) || s.contains('"') || s.contains('\n') || s.contains('\r') {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {
@@ -171,6 +187,9 @@ mod tests {
         let out = render(&rows, Format::Tsv).unwrap();
         let line = out.lines().nth(1).unwrap();
         assert_eq!(line, "\"x\ty\"\tplain");
+        // a script's own column names too
+        let out = render(&[json!({"a,b": 1, "c\"d": 2})], Format::Csv).unwrap();
+        assert_eq!(out, "\"a,b\",\"c\"\"d\"\n1,2\n");
     }
 
     #[test]

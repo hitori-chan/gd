@@ -362,7 +362,7 @@ fn a_sort_between_kinds_and_within_them() {
 fn columns_kept_and_dropped() {
     let row = || json!({"a": 1, "b": 2, "c": 3});
     for (fields, want) in [
-        ("c, a,,nosuch", r#"{"c":3,"a":1}"#),
+        ("c, a,,nosuch,c", r#"{"c":3,"a":1}"#),
         ("-a, c", r#"{"b":2}"#),
         ("-a,-c", r#"{"b":2}"#),
         ("-nosuch", r#"{"a":1,"b":2,"c":3}"#),

@@ -24,10 +24,15 @@ pub fn matches_dir() -> Result<PathBuf> {
     Ok(state_base()?.join("match"))
 }
 
-/// Create `dir` (and parents) and restrict it to the owner: it holds the
-/// control socket, the endpoint token, build scratch and the bridge log.
+/// Create `dir` and those above it that are missing, the owner's alone: it
+/// holds the control socket, the endpoint token, build scratch and the
+/// bridge log.
 pub fn private_dir(dir: &Path) -> Result<()> {
-    std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+    let mut made = std::fs::DirBuilder::new();
+    made.recursive(true);
+    std::os::unix::fs::DirBuilderExt::mode(&mut made, 0o700);
+    made.create(dir)
+        .with_context(|| format!("create {}", dir.display()))?;
     std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))
         .with_context(|| format!("chmod 700 {}", dir.display()))?;
     Ok(())
@@ -132,7 +137,7 @@ pub fn bridge_log_path(dir: &Path) -> PathBuf {
 }
 
 /// Open `path` for appending, owner-only.
-pub(super) fn open_private_append(path: &Path) -> Result<std::fs::File> {
+pub fn open_private_append(path: &Path) -> Result<std::fs::File> {
     let mut o = std::fs::OpenOptions::new();
     o.create(true).append(true);
     std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
@@ -176,6 +181,24 @@ mod tests {
         std::fs::create_dir(real.join("projects")).unwrap();
         assert_eq!(project_hash(&link.join("projects/p")), first);
         assert_eq!(project_hash(&real.join("projects/p")), first);
+    }
+
+    #[test]
+    fn state_is_the_owners_alone() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("gd/bridge/x");
+        private_dir(&dir).unwrap();
+        let log = d.path().join("gd/deleted.jsonl");
+        open_private_append(&log).unwrap();
+        let mode = |p: &Path| {
+            let mode = std::fs::metadata(p).unwrap().permissions();
+            std::os::unix::fs::PermissionsExt::mode(&mode) & 0o777
+        };
+        assert_eq!(mode(&log), 0o600);
+        // those made on the way too
+        for dir in dir.ancestors().take(3) {
+            assert_eq!(mode(dir), 0o700, "{}", dir.display());
+        }
     }
 
     #[test]

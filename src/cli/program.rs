@@ -39,7 +39,8 @@ pub struct OpenArgs {
     /// Analyze the program again
     #[arg(long, conflicts_with = "no_analyze")]
     pub analyze: bool,
-    /// Import the file again, replacing the program and its annotations
+    /// Import the file again and replace the program; what you had set in it
+    /// goes to a file first, for `gd batch`
     #[arg(long)]
     pub fresh: bool,
     /// A Ghidra language (ARM:LE:32:v8; x86:LE:64:default:gcc with its

@@ -217,7 +217,8 @@ pub enum Commands {
         /// Bring back what the last undo reverted
         #[arg(long)]
         redo: bool,
-        /// List the writes since the program opened, newest first
+        /// List the writes since the program opened or was last saved, newest
+        /// first
         #[arg(long, conflicts_with = "redo")]
         list: bool,
     },

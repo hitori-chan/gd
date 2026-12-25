@@ -11,12 +11,12 @@ const LEADING: [&str; 2] = ["address", "name"];
 
 /// Aligned columns under a header, two spaces apart; numeric columns are
 /// right-aligned. Deterministic.
-pub(super) fn render_table(rows: &[Json]) -> String {
+pub(super) fn render_table(rows: &[Json], asked: &[String]) -> String {
     if rows.is_empty() {
         return "no results\n".into();
     }
     let mut out = String::new();
-    write_table(&mut out, rows, term_width(), "");
+    write_table(&mut out, rows, asked, term_width(), "");
     out
 }
 
@@ -36,6 +36,7 @@ pub fn render_object(map: &serde_json::Map<String, Json>) -> String {
                 write_table(
                     &mut out,
                     items,
+                    &[],
                     term_width().map(|w| w.saturating_sub(2)),
                     "  ",
                 );
@@ -63,15 +64,18 @@ pub fn render_object(map: &serde_json::Map<String, Json>) -> String {
     out
 }
 
-/// Columns for human layouts: `address`, `name`, then the rows' own field
-/// order (first seen); a column blank in every row is dropped.
-fn human_columns(rows: &[Json]) -> Vec<String> {
-    let keys = union_keys(rows);
+/// Columns for human layouts: those `asked` for, or `address`, `name`, then
+/// the rows' own field order (first seen); a column blank in every row is
+/// dropped.
+fn human_columns(rows: &[Json], asked: &[String]) -> Vec<String> {
     let filled = |k: &String| {
         rows.iter()
             .any(|r| r.get(k.as_str()).is_some_and(|v| !is_blank(v)))
     };
-    let (mut cols, rest): (Vec<String>, Vec<String>) = keys
+    if !asked.is_empty() {
+        return asked.iter().filter(|k| filled(k)).cloned().collect();
+    }
+    let (mut cols, rest): (Vec<String>, Vec<String>) = union_keys(rows)
         .into_iter()
         .filter(filled)
         .partition(|k| LEADING.contains(&k.as_str()));
@@ -83,8 +87,14 @@ fn human_columns(rows: &[Json]) -> Vec<String> {
 /// The table's lines, each after `indent`, appended to `out`; `max`: fit
 /// that many columns. Every cell's text goes in one buffer, its end and
 /// width beside it: no allocation per cell or line.
-fn write_table(out: &mut String, rows: &[Json], max: Option<usize>, indent: &str) {
-    let cols = human_columns(rows);
+fn write_table(
+    out: &mut String,
+    rows: &[Json],
+    asked: &[String],
+    max: Option<usize>,
+    indent: &str,
+) {
+    let cols = human_columns(rows, asked);
     let objects: Vec<&serde_json::Map<String, Json>> =
         rows.iter().filter_map(Json::as_object).collect();
     let numeric: Vec<bool> = cols
@@ -161,7 +171,7 @@ fn write_table(out: &mut String, rows: &[Json], max: Option<usize>, indent: &str
 #[cfg(test)]
 fn table_lines(rows: &[Json], max: Option<usize>) -> Vec<String> {
     let mut out = String::new();
-    write_table(&mut out, rows, max, "");
+    write_table(&mut out, rows, &[], max, "");
     out.lines().map(str::to_string).collect()
 }
 

@@ -91,10 +91,16 @@ impl Format {
 
 /// The rows as text.
 pub fn render(rows: &[Json], format: Format) -> Result<String> {
+    render_fields(rows, &[], format)
+}
+
+/// The rows as text; `asked`: the fields of `--fields`, whose order the
+/// columns have (empty: the rows' own).
+pub fn render_fields(rows: &[Json], asked: &[String], format: Format) -> Result<String> {
     let json = |e: serde_json::Error| Error::Other(format!("write JSON: {e}"));
     Ok(match format {
-        Format::Table => table::render_table(rows),
-        Format::Compact => rows::render_compact(rows),
+        Format::Table => table::render_table(rows, asked),
+        Format::Compact => rows::render_compact(rows, !asked.is_empty()),
         Format::Json => serde_json::to_string_pretty(rows).map_err(json)? + "\n",
         Format::Jsonl => {
             let mut out = Vec::new();
@@ -104,8 +110,8 @@ pub fn render(rows: &[Json], format: Format) -> Result<String> {
             }
             String::from_utf8(out).map_err(|e| Error::Other(format!("write JSON: {e}")))?
         }
-        Format::Csv => rows::render_delimited(rows, ','),
-        Format::Tsv => rows::render_delimited(rows, '\t'),
+        Format::Csv => rows::render_delimited(rows, asked, ','),
+        Format::Tsv => rows::render_delimited(rows, asked, '\t'),
         Format::Ids => rows::render_ids(rows),
         Format::Tree => graph::render_tree(rows)?,
         Format::C => code::render_c(rows),
@@ -159,6 +165,30 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn asked_fields_keep_their_order() {
+        // as `--fields` leaves the rows: one lacks the first field
+        let rows = [
+            json!({"name": "f", "address": "10"}),
+            json!({"thunk": true, "name": "g", "address": "20"}),
+        ];
+        let asked = ["thunk", "name", "address", "nowhere"].map(String::from);
+        let out = |f| render_fields(&rows, &asked, f).unwrap();
+        assert_eq!(
+            out(Format::Csv),
+            "thunk,name,address,nowhere\n,f,10,\ntrue,g,20,\n"
+        );
+        assert_eq!(
+            out(Format::Table),
+            "thunk  name  address\n       f     10\ntrue   g     20\n"
+        );
+        assert_eq!(out(Format::Compact), "f  10\nthunk=true  g  20\n");
+        assert_eq!(
+            render(&rows, Format::Compact).unwrap(),
+            "10  f\n20  g  thunk=true\n"
+        );
     }
 
     #[test]

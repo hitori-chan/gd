@@ -10,13 +10,14 @@ fn main() {
     let mut names = Vec::new();
     sources(&dir, "", &mut names);
     names.sort();
+    // by the crate's own path as it compiles: two checkouts may share a target
+    // directory, and with it this file
     let mut out = String::from("pub const BRIDGE_SOURCES: &[(&str, &str)] = &[\n");
     for n in &names {
-        let path = dir.join(n);
+        let path = format!("/bridge/{n}");
         writeln!(
             out,
-            "    ({n:?}, include_str!({:?})),",
-            path.display().to_string()
+            "    ({n:?}, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), {path:?}))),"
         )
         .unwrap();
     }

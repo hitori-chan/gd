@@ -285,12 +285,9 @@ pub(super) fn log(command: &str, gone: &[Gone]) {
         }
         lines.push_str(&format!("{l}\n"));
     }
-    let file = std::fs::File::options()
-        .create(true)
-        .append(true)
-        .open(dir.join("deleted.jsonl"));
+    let file = bridge::open_private_append(&dir.join("deleted.jsonl"));
     // what was deleted is, with a line in the log or without
-    let _ = file.and_then(|mut f| f.write_all(lines.as_bytes()));
+    let _ = file.and_then(|mut f| Ok(f.write_all(lines.as_bytes())?));
 }
 
 fn programs(n: usize) -> String {

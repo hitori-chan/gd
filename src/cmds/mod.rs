@@ -34,7 +34,7 @@ use serde_json::Value as Json;
 
 use crate::app::{App, Session};
 use crate::cli::{Commands, DiffCmd, ScriptCmd};
-use crate::plan::{Plan, Post, fetch_to_value};
+use crate::plan::{Columns, Plan, Post, fetch_to_value};
 use crate::render::Format;
 use anyhow::{Context, Result, anyhow};
 
@@ -49,7 +49,7 @@ fn finish(app: &App, post: Post, data: Json, fmt: Format) -> Result<String> {
     }
     let more = data.get("truncated") == Some(&Json::Bool(true));
     let rows = rows_of(data);
-    let count_only = post.count_only;
+    let (count_only, asked) = (post.count_only, post.asked());
     let rows = post.kept(rows, more, app.cli.quiet)?;
     if count_only {
         return Ok(format!("{}\n", rows.len()));
@@ -64,7 +64,7 @@ fn finish(app: &App, post: Post, data: Json, fmt: Format) -> Result<String> {
             &format!("no rows in {d}, the workspace default (-d picks another program)"),
         );
     }
-    Ok(crate::render::render(&rows, fmt)?)
+    Ok(crate::render::render_fields(&rows, &asked, fmt)?)
 }
 
 /// A list command: `cmd` with the plan's paging and filter plus `extra`,
@@ -168,9 +168,16 @@ pub fn object(app: &App, v: &Json) -> Result<String> {
 
 /// `object` with `--fields` applied.
 pub fn object_fields(app: &App, v: &Json, fields: Option<&str>) -> Result<String> {
-    match fields {
-        Some(f) => object(app, &crate::plan::project_object(v.clone(), f)?),
-        None => object(app, v),
+    let Some(f) = fields else {
+        return object(app, v);
+    };
+    let v = crate::plan::project_object(v.clone(), f)?;
+    match app.output_format(None) {
+        fmt @ (Format::Csv | Format::Tsv) => {
+            let columns = Columns::parse(f)?;
+            Ok(crate::render::render_fields(&[v], columns.asked(), fmt)?)
+        }
+        _ => object(app, &v),
     }
 }
 
@@ -278,7 +285,7 @@ pub fn run(app: &App, session: &mut Option<Session>, command: &Commands) -> Resu
         Commands::Doctor { clear_stale } => doctor::doctor(app, *clear_stale),
         Commands::Gui { cmd } => gui::gui(app, cmd),
         #[cfg(feature = "setup")]
-        Commands::Setup(a) => crate::setup::run(a),
+        Commands::Setup(a) => crate::setup::run(app, a),
         Commands::Help { topic } => Ok(help::help(topic)?),
     }
 }

@@ -98,7 +98,7 @@ question](docs/GUIDE.md#which-command).
 |---|---|
 | [Install](docs/INSTALL.md) | requirements, building, Ghidra's GUI, upgrading |
 | [Guide](docs/GUIDE.md) | reverse engineering by task, with examples |
-| [Usage](docs/USAGE.md) | programs, bridges, settings, when something fails |
+| [Usage](docs/USAGE.md) | programs, Ghidra processes, settings, when something fails |
 | [Commands](docs/COMMANDS.md) | every command, its options and fields |
 | [Syntax](docs/SYNTAX.md) | targets, filters, output formats, exit codes |
 

@@ -472,7 +472,7 @@ Until then `class external` lists nothing, and says so on stderr.
 
 A kernel keeps the names of its system calls and mach traps, by number.
 At import the handlers get them (`_read`), and a comment; a routine of a
-MIG subsystem has no name there, and gets a comment with its message ID.
+MIG subsystem (Mach's generated message handlers) has no name there, and gets a comment with its message ID.
 One handler for many numbers (`nosys`) has them all in its comment, and a
 name only when they share it.
 
@@ -844,7 +844,7 @@ gd diff images AGXG15C --vs kernelcache_new -d kernelcache  # one's functions
 ```sh
 gd patch bytes main+0x10 '20 00 80 52'
 gd patch nop main+0x20 -n 2
-gd patch asm main+0x10 'mov w0, #1; ret'
+gd patch asm main+0x10 'mov w0,#0x1; ret'
 gd patch ls
 gd patch rm main+0x10                        # revert one
 gd patch export patched.bin                  # the original file, patches applied

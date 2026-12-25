@@ -588,6 +588,7 @@ bridge/program/    what is in a program, and names for it
   Registers        what registers hold along straight-line code, from its p-code
   Layout Fields    a type made for one read; bytes as its fields
   InputFile        the input file's bytes, and where they are loaded
+  Rewritten        code a patch wrote over: read again, and what was known of it kept
   Gaps             code no function holds, a run for each function it may be
   Unread           functions in bytes Ghidra never disassembled
   Handlers         exception handlers, which no function has
@@ -624,6 +625,8 @@ bridge/recover/    what Ghidra's analysis gets wrong or leaves out
   Fill             the `int3`s between a 32-bit Windows program's functions
   Tails            functions that are only jumped to, on ARM
   NoReturn         calls that don't return, by where the next function starts
+  Returns          what someone says of one: `fn noret`, and `--off`
+  Followed         what Ghidra finds by following code, for code read when no analysis runs
   Needs            the registers code needs from what came before it
   Switches         code that goes on with another stack, and so returns after all
   JumpTables       arm64e's switches

@@ -3,8 +3,8 @@
 As of 2026-12-25 (gd 0.13.0).
 
 **What gd is for sets what goes in it.** It is a command line for Ghidra:
-it asks Ghidra, and prints what Ghidra knows in a form a shell and an
-agent can use. It is no other decompiler:
+it asks Ghidra, and prints what Ghidra knows in a form a shell can use. It
+is no other decompiler:
 
 - C that reads badly is Ghidra's to improve.
 - A [recovery pass](PASSES.md) earns its place where an answer would be
@@ -51,7 +51,7 @@ agent can use. It is no other decompiler:
 |---|---|
 | running or emulating a function | another tool's work; `mem read` and `gd java` give a harness its bytes and addresses |
 | older versions of Ghidra or the JDK | each has faults of its own to work around, and the [notes](GHIDRA.md) are checked against one |
-| an MCP server, a query language | a call takes 8 ms, so the shell is the join; a server's list of tools costs an agent context even unused |
+| an MCP server, a query language | a call takes 8 ms, so the shell is the join |
 | BinDiff for `diff prog` | gd [matches two builds itself](RESEARCH.md#matching-two-builds), with nothing to install or export |
 | jobs that go on in the background | a command waits for its job and Ctrl-C cancels it; the shell has `&` |
 | a cap on what goes into a pipe | a cut goes unseen in `\| grep` |

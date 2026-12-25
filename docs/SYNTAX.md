@@ -95,6 +95,15 @@ Anywhere a command takes ADDR or FUNC:
 | `save:`, `sel_save:` | an Objective-C selector: the messages with it |
 | `'-[NSString length]'` | a method of another image: the messages that may reach it |
 
+`xref to` alone also takes memory, for its reads and writes:
+
+| Form | Means |
+|---|---|
+| `AGXAccelerator.fw` | a structure's member, in every function |
+| `'*(g + 0x10)'`, `'*(*(g + 0x10) + 4)'` | what a global points to, written as `dec` prints it |
+| `'g_recs[3]'`, `'g_recs[$k]'` | an element of an array, or any element |
+| `'*($p + 0x280)'` | that offset from any pointer |
+
 ## Programs
 
 `-d DB` names the program a command works on, and `--vs` (`mem read --in`,
@@ -242,8 +251,8 @@ What the rows hold:
   tables, and references from unwind tables; `--all` brings strings and
   comments back. `fn ls` leaves out Ghidra's stand-ins for imports in its
   EXTERNAL block and marks the PLT stubs `import`. `type ls` shows the
-  program's own types (`--all`: also built-ins, arrays, pointers and the
-  loader's).
+  program's own types (`--all`: also built-ins, arrays, pointers, the
+  loader's and the unwind tables').
 
 > [!IMPORTANT]
 > stderr carries only notes that change what an answer means: a list cut

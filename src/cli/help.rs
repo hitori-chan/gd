@@ -248,7 +248,7 @@ pub(super) const EXAMPLES: &[(&str, &[(&str, &str)])] = &[
         &[
             ("gd patch nop 401234", "NOP one instruction"),
             ("gd patch bytes main+0x10 '20 00 80 52'", "write bytes"),
-            ("gd patch asm main+0x10 'mov w0, #1'", "assemble"),
+            ("gd patch asm main+0x10 'mov w0,#0x1'", "assemble"),
             ("gd patch export patched.bin", "the binary with the patches"),
         ],
     ),

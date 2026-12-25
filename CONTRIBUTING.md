@@ -185,8 +185,8 @@ These hold gd together; a change that breaks one needs a reason in
 ### Java
 
 - Package `bridge` and one below it per area
-  ([layout](docs/ARCHITECTURE.md#source-layout)), one concern per file (up to
-  about 450 lines), the standard library, Ghidra and Gson only.
+  ([layout](docs/ARCHITECTURE.md#source-layout)), one concern per file,
+  the standard library, Ghidra and Gson only.
 - `*Cmds.register(Registry)` lists a class's commands. A handler is
   `static JsonObject x(Req r)`, reads its arguments with
   `r.str/opt/integer/bool/strs` and `r.addr/function/functionExact/symbol/type`,

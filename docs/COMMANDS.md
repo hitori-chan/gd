@@ -167,6 +167,8 @@ references (slower).
 | `file`, `sha256` | the workspace's file for it, and the hash of what was imported |
 | `file_missing` | that file isn't there any more |
 | `analyzed` | `false` of a program imported with `--no-analyze`: `gd open DB --analyze` analyses it |
+| `entry_points` | where execution may start: the file's entry, and what it exports |
+| `data_items`, `comments`, `xrefs` | with `--stats`: how many there are |
 | `relocations_left` | relocations of an object file Ghidra can't apply, by type: the code there has wrong addresses, and `dis` marks each |
 | `recovered` | what the recovery passes found, by count (`strings_added`: those Ghidra's search leaves out), and in a Go program the functions gd named by Go's table of them where Ghidra has no reader for it (`go_functions`), the parameters (`go_prototypes`) and field tags (`go_tags`) it set, in a Rust one its literals (`rust_literals`) |
 
@@ -419,7 +421,9 @@ made.
 The analysis finds most functions that never return, but nothing in a
 Windows program shows it of an import. `fn noret` ends the code of the
 callers at the call (`--off`: it goes on), and what then never returns
-either, or does, follows:
+either, or does, follows, but for functions you said it of yourself.
+Comments in the code behind the call stay, and so do functions there that
+you made, named or changed:
 
 ```console
 $ gd fn noret note
@@ -601,6 +605,8 @@ Describe addresses: each one a row, or a block of lines on a terminal.
 | `data`, `data_address`, `value`, `target` | the data item there, its value; a pointer's `target` |
 | `vtable`, `slot` | a C++ vtable's slot |
 | `symbol`, `labels` | the name exactly there, and the labels when there are several |
+| `points_to` | an address that the bytes there hold, where no data item is, with its `target` |
+| `code_address`, `value_address`, `data_path` | where the instruction or the value covering it starts, when not there; the value's place in its structure or array |
 | `kind`, `source`, `mangled`, `export` | that name's: what [`sym ls`](#gd-sym) says of it, and who gave it (`IMPORTED`: the file; `ANALYSIS`; `USER_DEFINED`) |
 | `refs_to` | how many references it has (none from file metadata) |
 
@@ -900,7 +906,7 @@ and `struct __fixed(SIZE) NAME;` makes one only when there is none.
 | `gd find sysreg REG [--read\|--write]` | the reads and writes of an ARM64 system register |
 | `gd find calls FUNC [--args]` | the calls of a function: direct, through stubs, virtual, Objective-C messages; `--args` adds what each passes |
 | `gd find c PATTERN [--regex]` | lines of the functions' decompiled C; with `--timeout SECS`, those found by then, the likely functions first |
-| `gd find crypto` | crypto and checksum constants (SHA, MD5, AES, CRC, Blowfish, TEA, ChaCha, Base64), endian-aware, and functions named for crypto |
+| `gd find crypto` | crypto and checksum constants (SHA, MD5, AES, CRC, Blowfish, TEA, ChaCha, Base64), endian-aware, and functions named for crypto: `algorithm`, `kind` (`constant`, `name`), `function`, `used_by` |
 
 `find str` rows are `address`, `value`, `size` and `encoding` (`utf-16`,
 `utf-32`; none for 8 bits). One marked `undefined` is text no string is
@@ -1053,7 +1059,7 @@ says so.
   next one's start. A note says where bytes are left that are no code.
 - `patch rm` restores the instructions with what analysis and you had said
   of them: references, where a computed call goes, a call that never
-  returns.
+  returns (unless `fn noret --off` has been said of what it calls since).
 - Patched instructions next to each other are one range.
 - A patch over data keeps the data's type.
 - `patch nop` assembles a NOP for the address's own mode (ARM or Thumb,

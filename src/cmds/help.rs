@@ -21,6 +21,7 @@ const TOPICS: &[(&str, &str)] = &[
   `main`, `Foo::bar`\ta name as gd prints it, exactly
   `_ZN3Foo3barEv`\ta mangled name
   `FUN_00401000`, `DAT_…`\tGhidra's made-up names
+  '`\"power-gate\"`'\ta string, by its text
   `main+0x2c`, `Foo::vtable+8`\tany of these plus an offset
   '`-[Store save:]`'\tan Objective-C method; `+[…]`: the class's own
 Every `loc` gd prints goes back in. A name that matches nothing lists the
@@ -30,6 +31,11 @@ close ones (`tip: did you mean …`).
   `Base::method`\ta method no function has (pure virtual)
   `save:`, `sel_save:`\tthe messages with that selector
   '`-[NSString length]`'\ta method of another image: what may reach it
+*Memory,* in `xref to`: its reads and writes
+  `AGXAccelerator.fw`\ta structure's member
+  '`*(g + 0x10)`'\twhat a global points to, as `dec` prints it
+  '`g_recs[$k]`'\tany element of an array; `g_recs[3]`: one
+  '`*($p + 0x280)`'\tthat offset from any pointer
 *Types:* C type strings: `int`, `char *`, `uint[8]`, `struct foo *`
 *Other side* (`diff --vs`, `xref to --in`, `mem read --in`,
 `export --for`): as -d takes it

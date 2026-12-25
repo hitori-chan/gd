@@ -1,2 +1,4 @@
 target/
+.gd.toml
+.gd.local.toml
 __pycache__/

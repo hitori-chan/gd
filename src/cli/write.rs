@@ -209,7 +209,7 @@ pub enum PatchCmd {
         #[arg(short = 'n', value_name = "N", default_value_t = 1)]
         num: usize,
     },
-    /// Assemble instructions at ADDR, NOPs after: "mov w0, #1; ret"
+    /// Assemble instructions at ADDR, NOPs after: "mov w0,#0x1; ret"
     Asm {
         /// An address or name (gd help targets)
         #[arg(value_name = "ADDR")]

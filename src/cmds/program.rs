@@ -417,7 +417,7 @@ fn proj_rm(app: &App, name: &str, force: bool) -> Result<String> {
 /// Ghidra's files of the project, and gd's.
 pub(super) fn delete_project(app: &App, path: &Path) -> Result<()> {
     // Stops a running bridge and kills an orphaned one holding the lock.
-    bridge::stop(path, &app.config, true)?;
+    bridge::stop_with(path, &app.config, true, false)?;
     if let Some(pid) = bridge::project_lock_holder(path) {
         return Err(anyhow!(
             "project {} is open in another Ghidra ({}); close it first",

@@ -208,7 +208,7 @@ The workspace's programs, then the project's others.
 | Command | Does |
 |---|---|
 | `gd save` | save the program |
-| `gd close [--no-save]` | save the project's programs (or drop what changed since the last save, which stops a busy or stuck bridge, too) and stop its bridge; when one can't be saved, say why and leave the bridge running; refused of a project open in [Ghidra's GUI](USAGE.md#ghidras-gui) |
+| `gd close [--no-save]` | save the project's programs (or drop what changed since the last save, which stops a busy or stuck bridge, too) and stop its bridge; when one can't be saved, say why and leave the bridge running; one that doesn't answer is terminated, which saves too, and it is an error when that didn't save everything; refused of a project open in [Ghidra's GUI](USAGE.md#ghidras-gui) |
 | `gd status` | the running bridges: `project`, `pid`, `program`, `also` (other programs open), `up`, `ghidra`; `gui` when it is Ghidra's GUI; of a busy one, `busy` (the command it runs), `for` how long, `doing` (what it is at, and how far), `client` (the pid of the gd that asked) and how many are `queued` |
 
 ```console

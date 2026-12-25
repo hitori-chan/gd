@@ -381,11 +381,13 @@ pub fn stop(project_path: &Path, config: &Config, quiet: bool) -> Result<()> {
 /// saved (or, not `save`, at once), then wait for it to exit. A bridge that
 /// can't save says why and keeps running. One that doesn't answer, or whose
 /// endpoint is lost while it still holds the project, is terminated: it
-/// saves on SIGTERM, and is killed past `timeout.shutdown`. A Ghidra GUI is
-/// left alone, which is an error.
+/// saves on SIGTERM, and is killed past `timeout.shutdown`. An error, too,
+/// when that didn't save everything. A Ghidra GUI is left alone, which is an
+/// error.
 pub fn stop_with(project_path: &Path, config: &Config, quiet: bool, save: bool) -> Result<()> {
     not_in_gui(project_path)?;
     let dir = state_dir(project_path)?;
+    let mut lost = None;
     if let Some((bridge, ef)) = running(project_path, &dir)? {
         let pid = bridge.pid();
         let grace = config.shutdown_timeout();
@@ -421,7 +423,13 @@ pub fn stop_with(project_path: &Path, config: &Config, quiet: bool, save: bool) 
                 quiet,
                 &format!("terminating bridge pid {pid}, which does not answer…"),
             );
-            bridge.terminate(grace)
+            let ended = bridge.terminate(grace);
+            if !ended {
+                lost = Some(format!("bridge pid {pid} did not end, and was killed"));
+            } else if !saved_all(&dir, pid) {
+                lost = Some(format!("bridge pid {pid} ended with changes unsaved"));
+            }
+            ended || bridge.kill()
         } else {
             bridge.kill()
         };
@@ -432,7 +440,27 @@ pub fn stop_with(project_path: &Path, config: &Config, quiet: bool, save: bool) 
         }
     }
     cleanup_endpoint_files(&dir, project_path)?;
-    Ok(())
+    let Some(how) = lost else { return Ok(()) };
+    Err(Error::hinted(
+        Code::Io,
+        format!("{how}: what was written since the last save may be lost"),
+        [
+            "the next command starts another bridge, on the last save".to_string(),
+            format!(
+                "its log: {}",
+                crate::config::tilde(&state::bridge_log_path(&dir))
+            ),
+        ],
+    )
+    .into())
+}
+
+/// Whether the bridge `pid`, which ended on SIGTERM, saved its programs:
+/// its last act is to remove its endpoint, and it logs what it can't save.
+fn saved_all(dir: &Path, pid: u32) -> bool {
+    let log = std::fs::read(state::bridge_log_path(dir)).unwrap_or_default();
+    let unsaved = String::from_utf8_lossy(&log).contains("bridge: not everything is saved");
+    !unsaved && EndpointFile::read(&endpoint_path(dir)).is_none_or(|ef| ef.pid != pid)
 }
 
 /// An error for a path Ghidra refuses, said before a JVM starts for it.

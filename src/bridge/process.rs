@@ -158,12 +158,12 @@ impl Bridge {
         self.0.gone_by(Deadline::after(grace))
     }
 
-    /// Ask it to end, which it does by itself once its programs are saved;
-    /// kill it when `grace` was not enough. Whether it is gone.
+    /// Ask it to end, which it does by itself once its programs are saved:
+    /// whether it has, `grace` at most later.
     #[must_use]
     pub fn terminate(&self, grace: Option<Duration>) -> bool {
         self.0.signal(libc::SIGTERM, To::Itself);
-        self.wait_gone(grace) || self.kill()
+        self.wait_gone(grace)
     }
 
     /// Kill it, and the decompilers it started. Whether it is gone.

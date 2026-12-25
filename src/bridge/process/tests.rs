@@ -162,7 +162,7 @@ fn one_that_does_not_end_is_killed_with_its_group() {
     let (p, decompiler) = (Ends(child), said(&decompiler));
     let b = Bridge::open(p.0.id()).unwrap().unwrap();
     assert!(!decompiler.exited());
-    assert!(b.terminate(Some(MOMENT)));
+    assert!(!b.terminate(Some(MOMENT)) && b.kill());
     assert!(decompiler.gone_by(within(LONG)));
 }
 

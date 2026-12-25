@@ -3,9 +3,11 @@
 //! comes, a failure in the middle, a process that won't end. No Ghidra.
 
 use std::io::{BufRead, BufReader, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixListener;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -82,6 +84,10 @@ impl Place {
         }
     }
 
+    fn publish(&self, project: &str, endpoint: &Json) {
+        self.file(self.state(project).join("endpoint"), &endpoint.to_string());
+    }
+
     /// A bridge of `project`, which has these programs: `answer` is what it
     /// says to each command, but for those that ask how it is.
     fn bridge(
@@ -97,8 +103,7 @@ impl Place {
         // a GUI's: any process can be one
         let endpoint =
             json!({"pid": std::process::id(), "api": api, "socket": socket, "gui": true});
-        let file = self.state(project).join("endpoint");
-        self.file(file, &endpoint.to_string());
+        self.publish(project, &endpoint);
         let (answer, asked) = (Arc::new(answer), Asked::default());
         let log = asked.clone();
         std::thread::spawn(move || {
@@ -290,4 +295,77 @@ fn what_cant_be_read_isnt_replaced() {
         "{r:?}"
     );
     assert_eq!(asked.count("import"), 0);
+}
+
+/// A bridge that answers nothing and holds the project, as a shell that
+/// does `on_term` when it is terminated.
+fn hung(p: &Place, project: &str, on_term: &str) -> Child {
+    let lock = std::fs::File::create(p.at(format!("projects/{project}.lock~"))).unwrap();
+    let mut sh = Command::new("sh");
+    sh.args(["-c", &format!("trap '{on_term}' TERM; echo; read x")])
+        .arg("bridge.Main")
+        .arg(p.state(project))
+        .current_dir(p.state(project))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped());
+    // SAFETY: system calls, on a descriptor that is open there too.
+    unsafe {
+        let mut whole: libc::flock = std::mem::zeroed();
+        whole.l_type = libc::F_WRLCK as _;
+        sh.pre_exec(move || {
+            let fd = lock.as_raw_fd();
+            if libc::fcntl(fd, libc::F_SETLK, &raw const whole) != 0
+                || libc::fcntl(fd, libc::F_SETFD, 0) != 0
+            {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = sh.spawn().unwrap();
+    // its trap is set
+    let mut line = String::new();
+    BufReader::new(child.stdout.as_mut().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    p.publish(
+        project,
+        &json!({"pid": child.id(), "api": 0, "socket": "/nothing"}),
+    );
+    child
+}
+
+#[test]
+fn closed_is_saved_or_an_error() {
+    let log = "echo bridge: not everything is saved: disk full >bridge.log;";
+    for (on_term, lost) in [
+        ("rm endpoint; exit", None),
+        (
+            &format!("{log} rm endpoint; exit"),
+            Some("ended with changes unsaved"),
+        ),
+        ("exit", Some("ended with changes unsaved")),
+        ("", Some("did not end, and was killed")),
+    ] {
+        let p = Place::new();
+        p.file("ws/.gd.toml", &format!("timeout.shutdown = 1\n{WORKSPACE}"));
+        p.has("agx", &["kext"]);
+        std::fs::create_dir_all(p.state("agx")).unwrap();
+        let mut bridge = hung(&p, "agx", on_term);
+        let r = p.gd(&["close"]);
+        // it is no more, saved or not
+        assert!(bridge.try_wait().unwrap().is_some(), "{on_term}: {r:?}");
+        assert!(!p.state("agx").join("endpoint").exists(), "{on_term}");
+        match lost {
+            None => assert_eq!(
+                (r.code, &*r.out),
+                (Some(0), "closed agx (saved)\n"),
+                "{r:?}"
+            ),
+            Some(how) => assert!(
+                r.code == Some(1) && r.out.is_empty() && r.err.contains(how),
+                "{on_term}: {r:?}"
+            ),
+        }
+    }
 }

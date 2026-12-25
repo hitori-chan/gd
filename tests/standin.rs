@@ -103,6 +103,16 @@ impl Place {
         programs: &[&str],
         answer: impl Fn(&str) -> Say + Send + Sync + 'static,
     ) -> Asked {
+        self.bridge_by(project, programs, move |cmd, _| answer(cmd))
+    }
+
+    /// One whose answers go by the whole request too.
+    fn bridge_by(
+        &self,
+        project: &str,
+        programs: &[&str],
+        answer: impl Fn(&str, &Json) -> Say + Send + Sync + 'static,
+    ) -> Asked {
         self.has(project, programs);
         let socket = self.at(format!("{project}.s"));
         let listener = UnixListener::bind(&socket).unwrap();
@@ -121,8 +131,8 @@ impl Place {
                         let request: Json = serde_json::from_str(&line).unwrap();
                         let build = gd::bridge::source_build_id();
                         let cmd = request["cmd"].as_str().unwrap();
-                        log.0.lock().unwrap().push(cmd.to_string());
-                        let mut reply = match (answer(cmd), cmd) {
+                        log.0.lock().unwrap().push(request.clone());
+                        let mut reply = match (answer(cmd, &request), cmd) {
                             (Say::Never, _) => continue,
                             (_, "ping") => {
                                 json!({"ok": true, "data": {"api": api, "build": build}})
@@ -131,6 +141,9 @@ impl Place {
                             (Say::Data(d), _) => json!({"ok": true, "data": d}),
                             (Say::Fail(msg), _) => {
                                 json!({"ok": false, "err": {"code": "internal", "msg": msg}})
+                            }
+                            (Say::No(code, msg), _) => {
+                                json!({"ok": false, "err": {"code": code, "msg": msg}})
                             }
                         };
                         reply["id"] = request["id"].clone();
@@ -148,14 +161,20 @@ impl Place {
     }
 }
 
-/// The commands a stand-in was asked.
+/// The requests a stand-in got.
 #[derive(Clone, Default)]
-struct Asked(Arc<Mutex<Vec<String>>>);
+struct Asked(Arc<Mutex<Vec<Json>>>);
 
 impl Asked {
-    fn count(&self, cmd: &str) -> usize {
+    /// What `cmd` was sent with, each time.
+    fn args(&self, cmd: &str) -> Vec<Json> {
         let all = self.0.lock().unwrap();
-        all.iter().filter(|c| *c == cmd).count()
+        let of = all.iter().filter(|r| r["cmd"] == cmd);
+        of.map(|r| r["args"].clone()).collect()
+    }
+
+    fn count(&self, cmd: &str) -> usize {
+        self.args(cmd).len()
     }
 }
 
@@ -163,6 +182,8 @@ impl Asked {
 enum Say {
     Data(Json),
     Fail(&'static str),
+    /// An error, by its code.
+    No(&'static str, &'static str),
     /// Nothing, however long one waits.
     Never,
 }
@@ -249,7 +270,8 @@ fn what_was_set_outlives_an_import() {
     let none = || Say::Data(json!({"rows": []}));
     // what is set after the import, what that says, whether the file stays
     type Answer = fn() -> Say;
-    let cases: [(Answer, Answer, bool); 5] = [
+    let gone = || Say::Fail("interrupted");
+    let cases: [(Answer, Answer, bool); 8] = [
         (none, || Say::Data(json!({"language": "x86"})), true),
         (set, || Say::Fail("no loader"), false),
         // replaced, and then something failed
@@ -257,6 +279,27 @@ fn what_was_set_outlives_an_import() {
         (|| Say::Fail("no memory"), || Say::Fail("no memory"), true),
         // it goes on in the bridge
         (set, || Say::Never, true),
+        // after Ctrl-C gd asks nothing more: the bridge's word is enough
+        (
+            gone,
+            || Say::No("cancelled", "job 1 (import) cancelled: kext is as it was"),
+            false,
+        ),
+        (
+            gone,
+            || Say::No("cancelled", "job 1 (import) cancelled before it started"),
+            false,
+        ),
+        (
+            none,
+            || {
+                Say::No(
+                    "cancelled",
+                    "job 1 (import) cancelled, but what it had changed by then stays",
+                )
+            },
+            true,
+        ),
     ];
     for (i, (then, import, stays)) in cases.into_iter().enumerate() {
         let p = Place::new();

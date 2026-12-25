@@ -158,9 +158,18 @@ impl Aside {
     /// the bridge says the import failed and the program still holds it all.
     /// Else it may be the only copy (a reply that didn't come says nothing
     /// of the import, which may go on): where it is, `-q` or not.
+    ///
+    /// A cancelled job leaves the program as it was, or its error says what
+    /// stays; after Ctrl-C there is no asking.
     pub fn end(self, s: &mut Session, imported: &crate::Result<Json>) {
-        let failed = matches!(imported, Err(Error::Wire(e)) if e.from_bridge);
-        if failed && set(s).is_ok_and(|now| now == self.set) {
+        let holds = match imported {
+            Err(Error::Wire(e)) if e.from_bridge => {
+                e.code == Code::Cancelled && !e.msg.ends_with(" stays")
+                    || set(s).is_ok_and(|now| now == self.set)
+            }
+            _ => false,
+        };
+        if holds {
             let _ = std::fs::remove_file(self.file);
         } else {
             crate::notes::note(false, &self.back);

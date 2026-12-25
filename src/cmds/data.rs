@@ -324,7 +324,7 @@ pub fn type_(app: &App, s: &mut Session, cmd: &TypeCmd, full: &Commands) -> Resu
                 .iter()
                 .filter_map(|t| t.get("c").and_then(Json::as_str))
                 .collect();
-            Ok(format!("{}\n", c.join("\n\n")))
+            Ok(crate::render::printable(&c.join("\n\n")).into_owned() + "\n")
         }
         TypeCmd::Create { definition, file } => {
             let c = match (definition.as_deref(), file) {

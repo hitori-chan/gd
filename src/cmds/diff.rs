@@ -8,7 +8,7 @@ use crate::app::{App, Session};
 use crate::cli::{Commands, DiffCmd, DiffDataArgs, DiffFnArgs};
 use crate::cmds::{matches, message, moved, note, on_other, rows, tree};
 use crate::error::Error;
-use crate::render::Format;
+use crate::render::{Format, printable};
 use crate::textdiff::{self, Op};
 
 pub fn diff(app: &App, s: &mut Session, cmd: &DiffCmd, full: &Commands) -> Result<String> {
@@ -303,18 +303,19 @@ fn diff_functions(app: &App, s: &mut Session, a: &DiffFnArgs) -> Result<String> 
         side_a.label(),
         side_b.label()
     );
+    let summary = printable(&summary);
     if a.stat {
-        return Ok(summary);
+        return Ok(summary.into_owned());
     }
     if added == 0 && removed == 0 {
         return Ok(format!("identical: {summary}"));
     }
     let mut out = format!("--- {}\n+++ {}\n", side_a.label(), side_b.label());
     for l in hunks {
-        out.push_str(&crate::render::printable(&l));
+        out.push_str(&l);
         out.push('\n');
     }
-    Ok(out)
+    Ok(printable(&out).into_owned())
 }
 
 /// Mask what a relink or a new version changes without changing logic:

@@ -79,16 +79,22 @@ pub(crate) fn defined(d: &[u8], at: usize) -> impl Iterator<Item = Symbol<'_>> {
         })
 }
 
+/// The longest name of a symbol that is read: the longest of the 500,000 in a
+/// kernelcache of Apple's has 1,524 bytes. In a damaged file each may name the
+/// rest of one long text: together, the square of the file's size.
+const LONGEST: usize = 1 << 12;
+
 /// The entries of the symbol table the LC_SYMTAB at `off` names, each with
-/// its name.
+/// its name; those with one over `LONGEST` are left out.
 pub(crate) fn nlists(d: &[u8], off: usize) -> impl Iterator<Item = (&[u8; 16], &[u8])> {
     let (symbols, count) = (u32_le(d, off + 8) as usize, u32_le(d, off + 12) as usize);
     let (names, size) = (u32_le(d, off + 16) as usize, u32_le(d, off + 20) as usize);
     let names = d.get(names..names.saturating_add(size)).unwrap_or(&[]);
     let table = d.get(symbols..).unwrap_or(&[]).as_chunks::<16>().0;
-    table.iter().take(count).map(move |n| {
+    table.iter().take(count).filter_map(move |n| {
         let name = names.get(u32_le(n, 0) as usize..).unwrap_or(&[]);
-        (n, until_nul(name))
+        let name = until_nul(&name[..name.len().min(LONGEST + 1)]);
+        (name.len() <= LONGEST).then_some((n, name))
     })
 }
 
@@ -139,4 +145,37 @@ pub(crate) fn sections(d: &[u8], s: &Segment) -> impl Iterator<Item = usize> + u
     let count = (u32_le(d, s.command + 64) as usize).min((size - 72) / 80);
     let first = s.command + 72;
     (0..count).map(move |i| first + 80 * i)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_text_of_the_files_length_is_no_name() {
+        // a string table of one long text, and a symbol at each of its ends
+        let long = 20_000;
+        let ends = [long, LONGEST + 1, LONGEST, 4, 0];
+        let mut d = vec![0u8; 0x100];
+        for (at, v) in [
+            (0, MH_MAGIC_64),
+            (16, 1),
+            (32, LC_SYMTAB),
+            (36, 24),
+            (40, 0x80), // symoff
+            (44, ends.len() as u32),
+            (48, 0x100), // stroff
+            (52, long as u32),
+        ] {
+            d[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        for (i, end) in ends.into_iter().enumerate() {
+            let at = 0x80 + 16 * i;
+            d[at..at + 4].copy_from_slice(&((long - end) as u32).to_le_bytes());
+            d[at + 4] = 0x0f;
+        }
+        d.extend(std::iter::repeat_n(b'a', long));
+        let lengths = |d: &[u8]| -> Vec<usize> { defined(d, 0).map(|s| s.name.len()).collect() };
+        assert_eq!(lengths(&d), [LONGEST, 4]);
+    }
 }

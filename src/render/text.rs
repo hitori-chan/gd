@@ -1,0 +1,210 @@
+//! Values as text: numbers, strings, terminal controls, widths.
+
+use std::fmt::Write as _;
+
+use serde_json::Value as Json;
+
+/// Column set: union of keys in first-seen order (heterogeneous rows keep
+/// all columns).
+pub(super) fn union_keys(rows: &[Json]) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut last: Option<&serde_json::Map<String, Json>> = None;
+    for r in rows {
+        if let Json::Object(map) = r {
+            // most rows have the fields of the one before: nothing to hash
+            if last.is_some_and(|l| same_keys(l.keys(), map)) {
+                continue;
+            }
+            for k in map.keys() {
+                if seen.insert(k.as_str()) {
+                    keys.push(k.clone());
+                }
+            }
+            last = Some(map);
+        }
+    }
+    keys
+}
+
+/// `map` has these keys, in this order, and no others.
+pub(super) fn same_keys<'a>(
+    keys: impl ExactSizeIterator<Item = &'a String>,
+    map: &serde_json::Map<String, Json>,
+) -> bool {
+    keys.len() == map.len() && keys.eq(map.keys())
+}
+
+/// `n` spaces appended to `out`.
+pub(super) fn push_spaces(out: &mut String, mut n: usize) {
+    const SPACES: &str = "                                                                ";
+    while n > 0 {
+        let k = n.min(SPACES.len());
+        out.push_str(&SPACES[..k]);
+        n -= k;
+    }
+}
+
+/// A value as plain text, for a cell; a list reads `[a, b]`.
+pub(super) fn json_str(v: &Json) -> String {
+    match v {
+        Json::String(s) => s.clone(),
+        Json::Array(items) => {
+            let items: Vec<String> = items.iter().map(json_str).collect();
+            format!("[{}]", items.join(", "))
+        }
+        other => other.to_string(),
+    }
+}
+
+/// Make text safe for a terminal: control characters (ESC, newlines, C1,
+/// DEL…) from binary-derived strings are shown as escapes instead of being
+/// interpreted — a hostile binary must not drive the user's terminal, and a
+/// newline must not break a table row.
+pub(super) fn escape_controls(s: String) -> String {
+    if !has_control(&s) {
+        return s;
+    }
+    let mut out = String::with_capacity(s.len() + 8);
+    push_escaped(&mut out, &s);
+    out
+}
+
+/// `s` holds a control character (`char::is_control`: C0, DEL, C1). Every
+/// cell goes through this: the bytes are read 16 at a time, without an
+/// early exit, so the compiler makes SIMD compares of them; only text with
+/// a byte that may start one (below 0x20, 0x7F, or 0xC2, C1's lead byte,
+/// also Latin-1 letters') is read char by char.
+fn has_control(s: &str) -> bool {
+    let suspect = |b: u8| (b < 0x20) | (b == 0x7f) | (b == 0xc2);
+    let (chunks, rest) = s.as_bytes().as_chunks::<16>();
+    let maybe = chunks
+        .iter()
+        .any(|c| c.iter().fold(false, |any, &b| any | suspect(b)))
+        || rest.iter().any(|&b| suspect(b));
+    maybe && s.chars().any(char::is_control)
+}
+
+/// `s` appended to `out`, its control characters escaped
+/// (`escape_controls`).
+fn push_escaped(out: &mut String, s: &str) {
+    if !has_control(s) {
+        out.push_str(s);
+        return;
+    }
+    for c in s.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => {
+                let _ = write!(out, "\\x{:02x}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+}
+
+/// Cell text for human (terminal) formats; a list reads `a, b`; an object,
+/// by what names it (`loc`, `name` or `address`: a reference reads
+/// `main+0x1c`), else as `k=v` pairs.
+pub(super) fn display(v: &Json) -> String {
+    let mut s = String::new();
+    display_into(&mut s, v);
+    s
+}
+
+/// A JSON number as serde_json prints it; integers without `fmt`.
+pub(super) fn push_number(out: &mut String, n: &serde_json::Number) {
+    if let Some(u) = n.as_u64() {
+        out.push_str(u.format_into(&mut core::fmt::NumBuffer::new()));
+    } else if let Some(i) = n.as_i64() {
+        out.push_str(i.format_into(&mut core::fmt::NumBuffer::new()));
+    } else {
+        let _ = write!(out, "{n}");
+    }
+}
+
+/// `display`, appended to `out`.
+pub(super) fn display_into(out: &mut String, v: &Json) {
+    match v {
+        Json::Array(a) => {
+            for (i, x) in a.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                display_into(out, x);
+            }
+        }
+        Json::Object(m) => {
+            if let Some(v) = ["loc", "name", "address"]
+                .iter()
+                .find_map(|k| m.get(*k).filter(|v| !is_blank(v)))
+            {
+                display_into(out, v);
+                return;
+            }
+            for (i, (k, v)) in m.iter().filter(|(_, v)| !is_blank(v)).enumerate() {
+                if i > 0 {
+                    out.push(' ');
+                }
+                out.push_str(k);
+                out.push('=');
+                display_into(out, v);
+            }
+        }
+        Json::String(s) => push_escaped(out, s),
+        Json::Number(n) => push_number(out, n),
+        Json::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Json::Null => out.push_str("null"),
+    }
+}
+
+/// Nothing worth a cell.
+pub(crate) fn is_blank(v: &Json) -> bool {
+    match v {
+        Json::Null => true,
+        Json::String(s) => s.is_empty(),
+        Json::Array(a) => a.is_empty(),
+        Json::Object(m) => m.is_empty(),
+        _ => false,
+    }
+}
+
+/// Display width (chars, not bytes, so non-ASCII text aligns).
+pub(super) fn width(s: &str) -> usize {
+    s.chars().count()
+}
+
+/// `s` cut to `w` columns, the cut marked with `…`.
+pub(super) fn clip(s: &str, w: usize) -> String {
+    if width(s) <= w {
+        return s.to_string();
+    }
+    let mut out: String = s.chars().take(w.saturating_sub(1)).collect();
+    out.push('…');
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn values_as_plain_text() {
+        for (v, text, blank) in [
+            (json!(null), "null", true),
+            (json!(""), "", true),
+            (json!([]), "[]", true),
+            (json!({}), "{}", true),
+            (json!(false), "false", false),
+            (json!(0), "0", false),
+            (json!("a \"b\""), "a \"b\"", false),
+            (json!([1, "a", ["b", null]]), "[1, a, [b, null]]", false),
+            (json!({"a": ["b"]}), r#"{"a":["b"]}"#, false),
+        ] {
+            assert_eq!((json_str(&v).as_str(), is_blank(&v)), (text, blank));
+        }
+    }
+}

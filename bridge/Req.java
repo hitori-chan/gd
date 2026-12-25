@@ -1,0 +1,277 @@
+package bridge;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Callable;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import bridge.program.Prog;
+import bridge.program.Resolve;
+import bridge.program.Revision;
+
+import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressSet;
+import ghidra.program.model.address.AddressSetView;
+import ghidra.program.model.data.DataType;
+import ghidra.program.model.data.Structure;
+import ghidra.program.model.listing.Function;
+import ghidra.program.model.listing.Program;
+import ghidra.program.model.symbol.Symbol;
+import ghidra.util.exception.CancelledException;
+import ghidra.util.task.TaskMonitor;
+
+/** One lane request: its program, arguments and job monitor. Created only on
+ *  the lane, so a handler holding a Req is on the lane. */
+public final class Req {
+    @FunctionalInterface
+    public interface Body {
+        void run() throws Exception;
+    }
+
+    public final Programs programs;
+    /** The request's `prog` (null: the current program). */
+    public final String prog;
+    public final JsonObject a;
+    public final TaskMonitor m;
+    /** The target program; set before a `Registry.prog` handler runs. */
+    public Program p;
+    /** Said to the caller beside the reply (`notes`): a guess it made, or
+     *  why an answer may be missing something. */
+    public final List<String> notes = new ArrayList<>();
+
+    Req(Programs programs, String prog, JsonObject args, TaskMonitor m) {
+        this.programs = programs;
+        this.prog = prog;
+        this.a = args;
+        this.m = m;
+    }
+
+    /** Resolve (and probe) the target program. */
+    public Program bind() {
+        return p = programs.get(prog);
+    }
+
+    public void checkCancelled() throws CancelledException {
+        m.checkCancelled();
+    }
+
+    // ── arguments ──────────────────────────────────────────────────────────
+
+    private JsonElement prim(String key) {
+        JsonElement e = a.get(key);
+        return e != null && e.isJsonPrimitive() ? e : null;
+    }
+
+    /** An optional string arg (null when absent). */
+    public String opt(String key) {
+        JsonElement e = prim(key);
+        return e == null ? null : e.getAsString();
+    }
+
+    /** A required string arg: bad_args "<key> required" when absent. */
+    public String str(String key) {
+        String v = opt(key);
+        if (v == null) throw Err.badArgs(key + " required");
+        return v;
+    }
+
+    public Integer integerOrNull(String key) {
+        JsonElement e = prim(key);
+        try {
+            return e == null ? null : e.getAsInt();
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    public int integer(String key, int dflt) {
+        Integer v = integerOrNull(key);
+        return v == null ? dflt : v;
+    }
+
+    public boolean bool(String key, boolean dflt) {
+        JsonElement e = prim(key);
+        try {
+            return e == null ? dflt : e.getAsBoolean();
+        } catch (Exception ex) {
+            return dflt;
+        }
+    }
+
+    /** A string-array arg (null when absent). */
+    public String[] strs(String key) {
+        JsonElement e = a.get(key);
+        if (e == null || !e.isJsonArray()) return null;
+        List<String> out = new ArrayList<>();
+        for (JsonElement x : e.getAsJsonArray()) if (x.isJsonPrimitive()) out.add(x.getAsString());
+        return out.toArray(new String[0]);
+    }
+
+    /** List row cap: absent → `def`; ≤ 0 → unlimited (the client sends 0
+     *  when it needs every row: sort/count/--limit 0). */
+    public int limit(int def) {
+        int l = integer("limit", def);
+        return l <= 0 ? Integer.MAX_VALUE : l;
+    }
+
+    public Page page(int defLimit) {
+        return new Page(this, defLimit);
+    }
+
+    /** `start`/`end` as an address range (null when neither is given). */
+    public AddressSetView range() {
+        String s = opt("start"), e = opt("end");
+        if (s == null && e == null) return null;
+        return new AddressSet(s == null ? Prog.ramMin(p) : Resolve.addr(p, s), e == null ? Prog.ramMax(p) : Resolve.addr(p, e));
+    }
+
+    // ── targets ────────────────────────────────────────────────────────────
+
+    /** The address arg `key` (bad_args when absent; a name nothing has names
+     *  close ones). */
+    public Address addr(String key) {
+        return addrOf(opt(key));
+    }
+
+    /** addr for a token. */
+    public Address addrOf(String t) {
+        Address a = Resolve.addr(p, t);
+        oneOf(t, a);
+        return a;
+    }
+
+    /** Says that `a`, which `t` names, is one of several: good enough to
+     *  read, not to write. */
+    public void oneOf(String t, Address a) {
+        List<String> others = Resolve.others(p, t, a);
+        if (others.isEmpty()) return;
+        String is = Resolve.said(p, t, a), more = others.size() > 4 ? ", …" : "", all = String.join(", ", others.subList(0, Math.min(4, others.size()))) + more;
+        note(others.size() + 1 + " have the name " + t + ": this is " + is + ", not " + all);
+        guessed = Err.badArgs(others.size() + 1 + " have the name '" + t + "': " + is + ", " + all).hint("use one with its parameters, or an address");
+    }
+
+    /** addr, which must be in the program's memory (an edit there would
+     *  attach to nothing). */
+    public Address memAddr(String key) {
+        return inMemory(addr(key));
+    }
+
+    private void note(String text) {
+        if (!notes.contains(text)) notes.add(text);
+    }
+
+    /** What refuses a write: a target of its that was taken for another. */
+    private Err guessed;
+
+    /** `a`, or the only address in memory it may be written for
+     *  (Resolve.meant), with a note: good enough to read, not to write. */
+    public Address meant(Address a) {
+        if (p.getMemory().contains(a) || !a.isLoadedMemoryAddress()) return a;
+        Set<Address> full = Resolve.meant(p, a);
+        if (full.size() != 1) return a;
+        guessed = Resolve.notInMemory(p, a);
+        Address one = full.iterator().next();
+        note(a + " is not in memory: taken for " + one);
+        return one;
+    }
+
+    /** `meant`, which must be in memory. */
+    public Address inMemory(Address a) {
+        Address one = meant(a);
+        if (!p.getMemory().contains(one)) throw Resolve.notInMemory(p, one);
+        return one;
+    }
+
+    /** The function arg `key` (an address or an exact name), or
+     *  not_found. */
+    public Function function(String key) {
+        return functionOf(str(key));
+    }
+
+    /** function for a token. One of several with the name: the others are
+     *  said. */
+    public Function functionOf(String t) {
+        if (Resolve.isNumericAddr(t) && Resolve.function(p, t) == null) {
+            Address a = Resolve.addr(p, t), one = meant(a);
+            if (!one.equals(a)) return Resolve.functionFor(p, one.toString());
+        }
+        Function f = Resolve.functionFor(p, t);
+        if (!f.isExternal()) oneOf(t, f.getEntryPoint());
+        return f;
+    }
+
+    /** The function arg `key` for mutations: an address or an exact,
+     *  unambiguous name. */
+    public Function functionExact(String key) {
+        return Resolve.functionExact(p, opt(key));
+    }
+
+    public Symbol symbol(String key) {
+        String t = opt(key);
+        Symbol s = Resolve.symbol(p, t);
+        if (s == null) throw t == null ? Err.badArgs(key + " required") : Resolve.nothing(p, t);
+        if (!s.isExternal()) oneOf(t, s.getAddress());
+        return s;
+    }
+
+    /** The type arg `key`; not_found "<what> not found: name". */
+    public DataType type(String key, String what) {
+        return Resolve.type(p, opt(key), what);
+    }
+
+    public Structure struct(String key) {
+        return Resolve.struct(p, opt(key));
+    }
+
+    // ── transactions ───────────────────────────────────────────────────────
+
+    /** Run `body` in a transaction on the target program: commit on success,
+     *  roll back on any Throwable (Errors included), then rethrow. */
+    public <T> T tx(String name, Callable<T> body) throws Exception {
+        if (guessed != null) throw guessed;
+        return tx(p, name, body);
+    }
+
+    public void tx(String name, Body body) throws Exception {
+        tx(name, () -> {
+            body.run();
+            return null;
+        });
+    }
+
+    /** A write of a comment, a tag, a variable or a type: what is worked
+     *  out from the code and its names stays ({@link Revision}). */
+    public <T> T note(String name, Callable<T> body) throws Exception {
+        long before = Revision.of(p);
+        T out = tx(name, body);
+        Revision.note(p, before);
+        return out;
+    }
+
+    public void note(String name, Body body) throws Exception {
+        note(name, () -> {
+            body.run();
+            return null;
+        });
+    }
+
+    public static <T> T tx(Program p, String name, Callable<T> body) throws Exception {
+        int id = p.startTransaction(name);
+        T r;
+        try {
+            r = body.call();
+        } catch (Throwable t) {
+            try {
+                p.endTransaction(id, false);
+            } catch (RuntimeException e) {
+                t.addSuppressed(e); // what went wrong first says why
+            }
+            throw t;
+        }
+        p.endTransaction(id, true);
+        return r;
+    }
+}

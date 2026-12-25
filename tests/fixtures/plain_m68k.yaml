@@ -1,0 +1,19 @@
+# second: move.l 4(sp),d0; bfextu d0{8:8},d0; rts. A ColdFire has no bfextu.
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2MSB
+  Type:    ET_REL
+  Machine: EM_68K
+Sections:
+  - Name:         .text
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_EXECINSTR ]
+    AddressAlign: 4
+    Content:      202f0004e9c002084e75
+Symbols:
+  - Name:    second
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
+    Size:    10

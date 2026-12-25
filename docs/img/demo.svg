@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="824" height="622" viewBox="0 0 824 622" role="img" aria-label="gd">
+<title>gd</title>
+<style>
+text { font: 13px ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  white-space: pre; fill: #c9d1d9; }
+.prompt { fill: #7ee787; } .cmd { fill: #ffffff; font-weight: 600; } .bar { fill: #8b949e; }
+</style>
+<rect x=".5" y=".5" width="823" height="621" rx="10" fill="#0d1117" stroke="#30363d"/>
+<circle cx="22" cy="20" r="6" fill="#ff5f57"/>
+<circle cx="42" cy="20" r="6" fill="#febc2e"/>
+<circle cx="62" cy="20" r="6" fill="#28c840"/>
+<text x="412.0" y="24.5" class="bar" text-anchor="middle">gd</text>
+<text x="22.0" y="57" class="prompt" textLength="7.8" xml:space="preserve">$</text>
+<text x="37.6" y="57" class="cmd" textLength="491.4" xml:space="preserve">gd cg callers AGXFirmware::changePowerStateTo --depth 2 -o tree</text>
+<text x="22.0" y="77" class="out" textLength="670.8" xml:space="preserve">AGXAccelerator::ensurePoweredHardware (fffffe0008b4e6e0)  at fffffe0008b4e794  virtual</text>
+<text x="37.6" y="97" class="out" textLength="616.2" xml:space="preserve">AGXAccelerator::notifyFirmware (fffffe0008b6687c)  at fffffe0008b668e0  virtual</text>
+<text x="37.6" y="117" class="out" textLength="624.0" xml:space="preserve">AGXAccelerator::submitTAChannel (fffffe0008b66eb8)  at fffffe0008b66f14  virtual</text>
+<text x="37.6" y="137" class="out" textLength="624.0" xml:space="preserve">AGXAccelerator::submit3DChannel (fffffe0008b67040)  at fffffe0008b670a4  virtual</text>
+<text x="37.6" y="157" class="out" textLength="624.0" xml:space="preserve">AGXAccelerator::submitCLChannel (fffffe0008b671d8)  at fffffe0008b67234  virtual</text>
+<text x="37.6" y="177" class="out" textLength="655.2" xml:space="preserve">AGXAccelerator::submitDeviceControl (fffffe0008b67360)  at fffffe0008b673b8  virtual</text>
+<text x="22.0" y="197" class="out" textLength="694.2" xml:space="preserve">AGXAccelerator::idleStaticPowerOffEnable (fffffe0008b63474)  at fffffe0008b635a8  virtual</text>
+<text x="22.0" y="217" class="out" textLength="780.0" xml:space="preserve">AGXAccelerator::idleStaticPowerOffTimerEventHandler (fffffe0008b6472c)  at fffffe0008b6482c  virtual</text>
+<text x="22.0" y="237" class="out" textLength="733.2" xml:space="preserve">AGXAccelerator::staticPowerStateChangeRequest (fffffe0008b66350)  at fffffe0008b663bc  virtual</text>
+<text x="22.0" y="277" class="prompt" textLength="7.8" xml:space="preserve">$</text>
+<text x="37.6" y="277" class="cmd" textLength="413.4" xml:space="preserve">gd type field AGXAccelerator 0x578 fw 'AGXFirmware *'</text>
+<text x="22.0" y="297" class="out" textLength="296.4" xml:space="preserve">AGXAccelerator+0x578: AGXFirmware * fw</text>
+<text x="22.0" y="337" class="prompt" textLength="7.8" xml:space="preserve">$</text>
+<text x="37.6" y="337" class="cmd" textLength="592.8" xml:space="preserve">gd dec AGXAccelerator::createHardwareMappingsAndBootFirmware --lines 167:172</text>
+<text x="22.0" y="357" class="out" textLength="585.0" xml:space="preserve">// AGXAccelerator::createHardwareMappingsAndBootFirmware @ fffffe0008b61c90</text>
+<text x="37.6" y="377" class="out" textLength="421.2" xml:space="preserve">167        (*this-&gt;vtbl-&gt;enableInterrupts)(this,true);</text>
+<text x="37.6" y="397" class="out" textLength="475.8" xml:space="preserve">168        uVar6 = (*this-&gt;fw-&gt;vtbl-&gt;bootFirmware)(this-&gt;fw);</text>
+<text x="37.6" y="417" class="out" textLength="257.4" xml:space="preserve">169        if ((int)uVar6 != 0) {</text>
+<text x="37.6" y="437" class="out" textLength="397.8" xml:space="preserve">170          (*this-&gt;vtbl-&gt;postBootFirmware)(this);</text>
+<text x="37.6" y="457" class="out" textLength="273.0" xml:space="preserve">171          this-&gt;field_0x640 = 1;</text>
+<text x="37.6" y="477" class="out" textLength="93.6" xml:space="preserve">172        }</text>
+<text x="22.0" y="517" class="prompt" textLength="7.8" xml:space="preserve">$</text>
+<text x="37.6" y="517" class="cmd" textLength="358.8" xml:space="preserve">gd xref to AGXAccelerator.fw -f 'kind = write'</text>
+<text x="22.0" y="537" class="out" textLength="507.0" xml:space="preserve">from              loc                           kind   line  text</text>
+<text x="22.0" y="557" class="out" textLength="694.2" xml:space="preserve">fffffe0008b5ac90  AGXAccelerator::stop+0x1030   write   381  this-&gt;fw = (AGXFirmware *)0;</text>
+<text x="22.0" y="577" class="out" textLength="624.0" xml:space="preserve">fffffe0008b5c2f4  AGXAccelerator::start+0xde8   write   691  this-&gt;fw = pAVar30;</text>
+<text x="22.0" y="597" class="out" textLength="694.2" xml:space="preserve">fffffe0008b60090  AGXAccelerator::start+0x4b84  write  2210  this-&gt;fw = (AGXFirmware *)0;</text>
+</svg>

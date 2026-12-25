@@ -1,0 +1,529 @@
+//! What changes a program, outlives its bridge, and is exported.
+
+use std::process::Stdio;
+
+use serde_json::{Value as Json, json};
+
+use crate::harness::*;
+
+#[test]
+fn write() {
+    subject(
+        "write",
+        &["hello"],
+        phases![mutations, project_lock, binary_export, export],
+    );
+}
+
+fn mutations() {
+    json_obj("tag add", &gd_ok(&["tag", "add", "main", "e2e-tag"]));
+    let r = rows(&gd_ok(&["tag", "ls"]));
+    assert!(
+        r.iter()
+            .any(|r| r["loc"] == "main" && r["tags"].to_string().contains("e2e-tag")),
+        "tag ls: {r:?}"
+    );
+    assert!(
+        gd_ok(&["tag", "ls", "e2e-tag"]).contains("\"main\""),
+        "tag ls TAG lists its functions"
+    );
+    assert!(gd_ok(&["tag", "ls", "no-such-tag"]).trim().is_empty());
+    // An address that is no function's start: an instruction, data.
+    gd_ok(&["tag", "add", "main+4", "e2e-tag", "e2e-too"]);
+    gd_ok(&["tag", "add", "0x404010", "e2e-data"]);
+    let tagged = || -> Vec<String> {
+        let r = rows(&gd_ok(&["tag", "ls"]));
+        let row = |r: &Json| format!("{} {}", r["loc"].as_str().unwrap_or(""), r["tags"]);
+        r.iter().map(row).collect()
+    };
+    let all = tagged();
+    assert!(
+        all.contains(&r#"main ["e2e-tag"]"#.to_string())
+            && all.contains(&r#"main+0x4 ["e2e-tag","e2e-too"]"#.to_string())
+            && all.len() == 3,
+        "tag ls: {all:?}"
+    );
+    gd_ok(&["tag", "rm", "main+4", "e2e-tag"]);
+    assert!(tagged().contains(&r#"main+0x4 ["e2e-too"]"#.to_string()));
+    gd_ok(&["tag", "rm", "main+4"]);
+    gd_ok(&["tag", "rm", "0x404010"]);
+    assert_eq!(tagged(), [r#"main ["e2e-tag"]"#]);
+    let out = gd_ok(&["cg", "callees", "main", "-o", "json"]);
+    let v: Json = serde_json::from_str(&out).unwrap();
+    assert!(
+        v.as_array()
+            .is_some_and(|c| c.iter().any(|r| r["name"] == "compute")),
+        "cg callees: {out}"
+    );
+    let v: Json = serde_json::from_str(&gd_ok(&["info", "--stats", "--json"])).unwrap();
+    assert!(
+        v["xrefs"].as_u64() > Some(0) && v["compiler"].is_string(),
+        "info --stats: {v}"
+    );
+
+    json_obj("cmt set", &gd_ok(&["cmt", "set", "main", "e2e comment"]));
+    let r = first_row(&gd_ok(&["cmt", "ls", "e2e comment"]));
+    assert_eq!(r["function"], "main", "cmt ls: {r}");
+    // `name+0x…` is an address, never snapped to the function entry.
+    let r = rows(&gd_ok(&["dis", "main", "-n", "2", "-o", "jsonl"]));
+    let second = format!(
+        "main+{:#x}",
+        hex(r[1]["address"].as_str().unwrap()) - hex(r[0]["address"].as_str().unwrap())
+    );
+    gd_ok(&["cmt", "set", &second, "offset comment"]);
+    let r = first_row(&gd_ok(&["cmt", "ls", "offset comment"]));
+    assert_eq!(
+        hex(r["address"].as_str().unwrap()),
+        hex(first_row(&gd_ok(&["addr", &second]))["address"]
+            .as_str()
+            .unwrap()),
+        "comment at {second}: {r}"
+    );
+    // Inside an instruction, `dis` has no line for one: kept, and said.
+    let inside = format!("{second}+1");
+    let out = gd(&["cmt", "set", &inside, "inside comment"]);
+    let note = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(
+        out.status.success() && note.contains("inside the instruction at"),
+        "cmt set {inside}: {note}"
+    );
+    assert!(!gd_ok(&["dis", "main"]).contains("inside comment"));
+    first_row(&gd_ok(&["cmt", "ls", "inside comment"]));
+    gd_ok(&["cmt", "rm", &inside]);
+    // xref targets are literal: an address inside main is not main.
+    let count = |args: &[&str]| -> u64 {
+        gd_ok(&[args, &["--count"]].concat())
+            .trim()
+            .parse()
+            .unwrap()
+    };
+    assert!(count(&["xref", "to", "main"]) > 0, "main has referrers");
+    assert_eq!(count(&["xref", "to", &second]), 0, "{second} is not main");
+
+    // Undo takes back the last write; redo makes it again.
+    gd_ok(&["cmt", "set", "compute", "undo me"]);
+    assert!(!rows(&gd_ok(&["undo", "--list"])).is_empty(), "undo --list");
+    gd_ok(&["undo"]);
+    assert!(gd_ok(&["cmt", "ls", "undo me"]).trim().is_empty(), "undone");
+    gd_ok(&["undo", "--redo"]);
+    assert!(
+        gd_ok(&["cmt", "ls", "undo me"]).contains("compute"),
+        "redone"
+    );
+
+    // Locals: rename and retype.
+    let param = rows(&gd_ok(&["lvar", "ls", "compute"]))
+        .into_iter()
+        .find(|v| v["kind"] == "arg")
+        .and_then(|v| v["name"].as_str().map(str::to_string))
+        .expect("an argument");
+    gd_ok(&["lvar", "rename", "compute", &param, "e2e_count"]);
+    gd_ok(&["lvar", "retype", "compute", "e2e_count", "int"]);
+    let v = rows(&gd_ok(&["lvar", "ls", "compute"]))
+        .into_iter()
+        .find(|v| v["name"] == "e2e_count")
+        .unwrap_or_default();
+    assert_eq!(v["type"], "int", "lvar rename + retype: {v}");
+    assert!(gd_ok(&["dec", "compute"]).contains("e2e_count"));
+
+    // A comment on one stays through what else is set of it.
+    let comment = |var: &str| {
+        let all = rows(&gd_ok(&["lvar", "ls", "compute"]));
+        let v = all.into_iter().find(|v| v["name"] == var);
+        v.map_or(Json::Null, |v| v["comment"].clone())
+    };
+    gd_ok(&["lvar", "cmt", "compute", "a1", "how many\nthere are"]);
+    gd_ok(&["lvar", "cmt", "compute", "uVar1", "the sum"]);
+    let c = gd_ok(&["dec", "compute", "-o", "c"]);
+    for (line, note) in [
+        ("e2e_count", ")  // e2e_count: how many there are"),
+        (" uVar1", ";  // the sum"),
+    ] {
+        let has = |l: &str| l.contains(line) && l.ends_with(note);
+        assert!(c.lines().any(has), "{note} in\n{c}");
+    }
+    let found = gd_ok(&["find", "c", "the sum"]);
+    assert!(found.contains("compute"), "find c: {found}");
+    gd_ok(&["lvar", "rename", "compute", "uVar1", "e2e_sum"]);
+    gd_ok(&["lvar", "retype", "compute", "e2e_sum", "uint"]);
+    assert_eq!(comment("e2e_sum"), "the sum");
+    gd_ok(&["lvar", "rename", "compute", "a1", "e2e_n"]);
+    assert_eq!(comment("e2e_n"), "how many\nthere are");
+    gd_ok(&["type", "apply", "compute", "int compute(int e2e_n, int b)"]);
+    assert_eq!(comment("e2e_n"), "how many\nthere are", "a prototype");
+    gd_ok(&["lvar", "cmt", "compute", "e2e_sum", ""]);
+    assert_eq!(comment("e2e_sum"), Json::Null, "removed");
+    let (code, err) = gd_err(&["lvar", "cmt", "compute", "e2e_sum", ""]);
+    assert!(code == Some(1) && err.contains("has no comment"), "{err}");
+
+    // Types: expressions, C typedefs, enums with hex values, structs.
+    gd_ok(&["type", "create", "uint[8]"]);
+    gd_ok(&["type", "create", "typedef unsigned int e2e_word;"]);
+    let t = json_obj("type get", &gd_ok(&["type", "get", "e2e_word"]));
+    assert!(t.to_string().contains("typedef"), "typedef from C: {t}");
+    let out = gd_ok(&[
+        "type",
+        "create",
+        "enum e2e_flags { A = 0x10, B = 0x20 };",
+        "-o",
+        "compact",
+    ]);
+    assert_eq!(out.trim(), "created e2e_flags", "type create: {out}");
+    let t = json_obj("type get", &gd_ok(&["type", "get", "e2e_flags"]));
+    assert_eq!(t["values"], json!({"A": 16, "B": 32}), "enum values: {t}");
+    gd_ok(&["type", "create", "struct e2e_s { int a; char *b; };"]);
+    // A member at an offset: the C struct's layout fixed first.
+    gd_ok(&["type", "field", "e2e_s", "0x10", "extra", "int"]);
+    let c = gd_ok(&["type", "get", "e2e_s", "-o", "compact"]);
+    assert!(
+        c.contains("int extra; // 0x10") && c.contains("}; // size 0x14"),
+        "type get, C:\n{c}"
+    );
+    gd_ok(&["type", "field", "e2e_s", "0x10", "--rm"]);
+    // C naming a type of the program's by its tag uses it as it is.
+    gd_ok(&[
+        "type",
+        "create",
+        "struct e2e_h { struct e2e_s s; enum e2e_flags f; struct e2e_new *n; };",
+    ]);
+    let c = gd_ok(&[
+        "type",
+        "get",
+        "e2e_s",
+        "e2e_flags",
+        "e2e_h",
+        "-o",
+        "compact",
+    ]);
+    assert!(
+        c.contains("int a; // 0x0") && c.contains("A = 0x10") && c.contains("e2e_flags f; // 0x14"),
+        "types named by their tags:\n{c}"
+    );
+    gd_ok(&["type", "rm", "e2e_h", "e2e_new"]);
+    // Each type it makes is said, and none it only uses.
+    let several = "typedef struct e2e_s e2e_t; enum e2e_on { ON }; struct e2e_two { e2e_t t; enum e2e_on on; e2e_word w; };";
+    let d = json_obj("type create", &gd_ok(&["type", "create", several]));
+    assert_eq!(
+        d["created"],
+        json!(["/e2e_t", "/e2e_on", "/e2e_two"]),
+        "{d}"
+    );
+    gd_ok(&["type", "rm", "e2e_two", "e2e_on", "e2e_t"]);
+    // An empty structure, filled member by member.
+    gd_ok(&["type", "create", "struct e2e_fwd;"]);
+    gd_ok(&["type", "field", "e2e_fwd", "0x8", "p", "char *"]);
+    let c = gd_ok(&["type", "get", "e2e_fwd", "-o", "compact"]);
+    assert!(
+        c.contains("char *p; // 0x8") && c.contains("}; // size 0x10"),
+        "type field on an empty structure:\n{c}"
+    );
+    // Undo steps name what they changed.
+    let r = first_row(&gd_ok(&["undo", "--list"]));
+    assert_eq!(r["write"], "Set member e2e_fwd+0x8", "undo --list: {r}");
+    // A prototype applies to the function (add: main does not call it,
+    // so later diffs of main see no change).
+    let out = gd_ok(&[
+        "type",
+        "apply",
+        "add",
+        "int add(const struct e2e_s *s, int b)",
+    ]);
+    assert!(out.contains("e2e_s *"), "struct in a signature: {out}");
+    // A calling convention in a prototype; one the program lacks is named.
+    gd_ok(&[
+        "type",
+        "apply",
+        "add",
+        "int __stdcall add(const struct e2e_s *s, int b)",
+    ]);
+    let f = json_obj("fn get", &gd_ok(&["fn", "get", "add"]));
+    assert_eq!(f["calling"], "__stdcall", "fn get: {f}");
+    let (code, err) = gd_err(&["type", "apply", "add", "int __nocc add(int a, int b)"]);
+    assert!(
+        code == Some(2)
+            && err.contains("tip: calling conventions here:")
+            && err.contains("__stdcall"),
+        "unknown convention: {err}"
+    );
+    // A name nothing has is not found, with the names close to it.
+    let (code, err) = gd_err(&["sym", "rename", "comput", "e2e_x"]);
+    assert!(
+        code == Some(1)
+            && err.contains("nothing named 'comput'")
+            && err.contains("did you mean: compute?"),
+        "sym rename on a missing name: {err}"
+    );
+    let out = gd_ok(&["type", "ls", "--limit", "0"]);
+    assert!(
+        out.contains("\"e2e_s\"") && !out.contains("uint[8]"),
+        "type ls:\n{out}"
+    );
+    assert!(gd_ok(&["type", "ls", "--all", "--limit", "0"]).contains("uint[8]"));
+
+    // Patch the marker's first byte ('g' → 'q'), save, close: it stays.
+    let (addr, _) = marker();
+    json_obj("patch bytes", &gd_ok(&["patch", "bytes", &addr, "71"]));
+    assert!(gd_ok(&["mem", "read", &addr, "1"]).contains("71"));
+    let r = rows(&gd_ok(&["patch", "ls"]));
+    assert!(
+        r.len() == 1 && hex(r[0]["address"].as_str().unwrap()) == hex(&addr),
+        "patch ls: {r:?}"
+    );
+    json_obj("save", &gd_ok(&["save"]));
+    assert_eq!(
+        msg("close", &gd_ok(&["close"])),
+        format!("closed {} (saved)", project())
+    );
+}
+
+fn project_lock() {
+    // A project another Ghidra holds is refused, its lock never deleted:
+    // this process takes Ghidra's POSIX record lock on `<name>.lock~`.
+    use std::os::fd::AsRawFd;
+    let lock_path = base().join("projects").join(format!("{}.lock~", project()));
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)
+        .unwrap();
+    let mut fl: libc::flock = unsafe { std::mem::zeroed() };
+    fl.l_type = libc::F_WRLCK as _;
+    fl.l_whence = libc::SEEK_SET as _;
+    assert_eq!(
+        unsafe { libc::fcntl(lock.as_raw_fd(), libc::F_SETLK, &fl) },
+        0,
+        "take the test lock"
+    );
+    let (_, err) = gd_err(&["fn", "ls", "--count"]);
+    assert!(
+        err.contains(&format!("locked by pid {}", std::process::id()))
+            && err.contains("tip: another Ghidra holds it"),
+        "the lock's holder: {err}"
+    );
+    assert!(lock_path.exists(), "a held lock is never deleted");
+    drop(lock);
+
+    // A new bridge: what was saved is there.
+    let (addr, _) = marker();
+    assert!(gd_ok(&["tag", "ls", "e2e-tag"]).contains("main"), "tag");
+    assert!(
+        gd_ok(&["cmt", "ls", "e2e comment"]).contains("main"),
+        "comment"
+    );
+    assert!(gd_ok(&["mem", "read", &addr, "1"]).contains("71"), "patch");
+}
+
+fn binary_export() {
+    // The imported file with the patches applied.
+    let (_, offset) = marker();
+    let original = std::fs::read(ws().join("hello")).unwrap();
+    let exported = base().join("export.bin");
+    let d = json_obj(
+        "patch export",
+        &gd_ok(&["patch", "export", exported.to_str().unwrap()]),
+    );
+    assert_eq!(d["patches"], 1, "patch export: {d}");
+    let bytes = std::fs::read(&exported).unwrap();
+    assert_eq!(bytes.len(), original.len(), "the file's size");
+    let differ: Vec<usize> = (0..bytes.len())
+        .filter(|&i| bytes[i] != original[i])
+        .collect();
+    assert_eq!(differ, [offset], "only the patched byte differs");
+    assert_eq!(bytes[offset], 0x71);
+}
+
+/// `export`: what was set, as commands that set it again.
+fn export() {
+    gd_ok(&["open", "hello", "--name", "ex"]);
+    let ex = |args: &[&str]| gd_ok(&[&["-d", "ex"], args].concat());
+    let lines = |text: &str| -> Vec<String> { text.lines().map(str::to_string).collect() };
+    let none = ex(&["export"]);
+    assert!(
+        none.starts_with("# gd export of ex (sha256 ") && lines(&none).len() == 1,
+        "an untouched program: {none}"
+    );
+    let add = ex(&["fn", "ls", "add", "-o", "ids"]).trim().to_string();
+    let msg_fn = ex(&["fn", "ls", "msg", "-o", "ids"]).trim().to_string();
+    let glob = ex(&[
+        "mem",
+        "map",
+        "-f",
+        "name = \".data\"",
+        "--fields",
+        "start",
+        "-o",
+        "ids",
+    ]);
+    for args in [
+        &["patch", "bytes", &msg_fn, "9090"][..],
+        &["fn", "rm", "register_tm_clones"],
+        &["fn", "rm", "frame_dummy"], // a thunk of it, which stayed
+        &["fn", "create", "0x4010c0", "--end", "0x4010cb"],
+        &["fn", "create", "0x401151"], // in `mul`
+        &["type", "create", "enum ex_mode { OFF = 0, BAD = -1 };"],
+        &[
+            "type",
+            "create",
+            "struct ex_node { struct ex_node *next; char name[12]; unsigned lo : 3; unsigned hi : 5; };",
+        ],
+        &["type", "create", "typedef int (*ex_cb)(void *ctx, int n);"],
+        &[
+            "type",
+            "create",
+            "struct ex_all { struct ex_node first; enum ex_mode mode; ex_cb cb; struct ex_all *self; };",
+        ],
+        &["type", "field", "ex_all", "0x60", "late", "ex_node *[2]"],
+        &["sym", "rename", "add", "sum_two"],
+        &["sym", "rename", glob.trim(), "ex_data"],
+        &[
+            "type",
+            "apply",
+            "sum_two",
+            "int sum_two(ex_all *all, int b)",
+        ],
+        &["type", "apply", "ex_data", "uint"],
+        &["lvar", "rename", "compute", "iVar1", "total"],
+        &["lvar", "cmt", "compute", "total", "of \"both\"\nor -1"],
+        &["lvar", "cmt", "sum_two", "a2", "--", "-1 if none"],
+        &["cmt", "set", &add, "it's \"two\"\nlines"],
+        &["cmt", "set", "compute", "adds", "--kind", "func"],
+        &["cmt", "set", "main", "--", "-1 on error"],
+        &["tag", "add", "sum_two", "todo", "hw.power"],
+        &["tag", "add", "compute+4", "todo"],
+    ] {
+        ex(args);
+    }
+    let c = ex(&["type", "get", "ex_mode", "-o", "compact"]);
+    assert!(c.contains("BAD = -0x1"), "a negative value: {c}");
+    let file = ws().join("out/ex.gd");
+    let to = file.to_str().unwrap();
+    let said = json_obj("export", &ex(&["export", "--out", to]));
+    assert!(said["commands"].as_u64().unwrap() > 15, "{said}");
+    let first = std::fs::read_to_string(&file).unwrap();
+    for want in [
+        "fn rm 0x00401130\n",
+        "fn rm 0x004010c0\n",
+        "fn create 0x004010c0 --end 0x004010cb\n",
+        "fn create 0x00401151\n",
+        "struct __fixed(0x70) ex_all { __at(0x0) ex_node first; ",
+        "__at(0x60) ex_node *late[2]; };'",
+        "uint hi : 5;",
+        "enum __fixed(4) ex_mode { BAD = 0xffffffffffffffff, OFF = 0x0 };",
+        "(ex_all *all, int b)'",
+        " ex_data\n",
+        " total\n",
+        r#" $'of "both"\nor -1'"#,
+        " a2 -- '-1 if none'\n",
+        r#"--kind line $'it\'s "two"\nlines'"#,
+        " hw.power todo\n",
+        "tag add 0x0040116e todo\n",
+    ] {
+        assert!(first.contains(want), "{want} in the export:\n{first}");
+    }
+
+    // Another analysis takes none of it for its own, and leaves the
+    // functions as they were: the one removed, one with an end of its own,
+    // one inside another's code.
+    let functions = || ex(&["fn", "ls", "--fields", "address,size"]);
+    let were = functions();
+    ex(&["open", "ex", "--analyze"]);
+    assert_eq!(ex(&["export"]), first, "after another analysis");
+    assert_eq!(functions(), were, "after another analysis");
+    // Nor does one that Ctrl-C ends when it has made some again.
+    let ended = (0..10).any(|_| {
+        let mut again = spawn(&ws(), &["open", "ex", "--analyze"], &[], Stdio::null());
+        while again.try_wait().unwrap().is_none() {
+            let st = first_row(&gd_ok(&["status", "-o", "jsonl"]));
+            let doing = st["doing"].as_str().unwrap_or_default();
+            if doing.contains("recovering") || doing.contains("pass 2") {
+                return interrupted(again);
+            }
+        }
+        false
+    });
+    assert!(ended, "each analysis was done before it was interrupted");
+    wait_for_jobs(0);
+    assert_eq!(ex(&["export"]), first, "after one cut short");
+    assert_eq!(functions(), were, "after one cut short");
+
+    // On a new import: the same commands, the same settings.
+    ex(&["open", "ex", "--fresh"]);
+    assert_eq!(ex(&["export"]), none, "a new import has none");
+    ex(&["batch", to]);
+    assert_eq!(ex(&["export"]), first, "export, batch, export");
+    let c = ex(&["dec", "compute", "-o", "c"]);
+    assert!(c.contains("total = sum_two("), "{c}");
+
+    // A patch over a function's first instruction leaves the function and
+    // all that was set on it, and so does taking it back.
+    let was = ex(&["fn", "get", "compute"]);
+    ex(&["patch", "nop", "compute"]);
+    let others: Vec<String> = lines(&ex(&["export"]))
+        .into_iter()
+        .filter(|l| !l.starts_with("patch bytes "))
+        .collect();
+    assert_eq!(others, lines(&first), "patched");
+    assert_eq!(ex(&["fn", "get", "compute"]), was, "patched");
+    ex(&["patch", "rm", "compute"]);
+    assert_eq!(ex(&["export"]), first, "taken back");
+    assert_eq!(ex(&["fn", "get", "compute"]), was, "taken back");
+    assert_eq!(ex(&["dec", "compute", "-o", "c"]), c, "taken back");
+
+    // A write that is refused is no step to undo.
+    let steps = || rows(&ex(&["undo", "--list"])).len();
+    let before = steps();
+    for args in [
+        &["patch", "nop", "0x404008"][..],     // data
+        &["patch", "bytes", "0x404018", "90"], // no bytes in the file
+        &["patch", "asm", "compute", "nop; no such thing"],
+        &["type", "create", "struct ex_bad { no_such_type x; };"],
+        &["type", "apply", "compute", "int compute(no_such_type *)"],
+        &["fn", "create", "0x404008"],
+        &["lvar", "rename", "compute", "no_such_var", "x"],
+        &["sym", "rename", "compute", ""],
+    ] {
+        let out = gd(&[&["-d", "ex"], args].concat());
+        assert!(!out.status.success(), "{args:?} was taken");
+        assert_eq!(steps(), before, "{args:?} left a step");
+    }
+
+    // One replaced again: gd kept what was set, and says where.
+    let again = gd(&["-d", "ex", "open", "ex", "--fresh"]);
+    let err = String::from_utf8_lossy(&again.stderr);
+    let n = first.lines().filter(|l| !l.starts_with('#')).count();
+    let said = format!("ex held {n} settings: gd -d ex batch ");
+    let (_, file) = err.split_once(&said).unwrap_or_else(|| panic!("{err}"));
+    let (file, _) = file.split_once(" sets them again").unwrap();
+    assert_eq!(std::fs::read_to_string(file).unwrap(), first);
+    ex(&["batch", file]);
+
+    // Over a file that holds more: only with --force.
+    ex(&["sym", "rename", &add, "sum_2"]);
+    ex(&["export", "--out", to]);
+    ex(&["tag", "rm", "sum_2"]);
+    let (code, err) = gd_err(&["-d", "ex", "export", "--out", to]);
+    assert!(
+        code == Some(2)
+            && err.contains("holds 1 setting ex lacks (1 tag add)")
+            && err.contains("--force"),
+        "{err}"
+    );
+    ex(&["export", "--out", to, "--force"]);
+    std::fs::write(ws().join("notes.txt"), "mine").unwrap();
+    let (_, err) = gd_err(&["export", "--out", "notes.txt"]);
+    assert!(err.contains("notes.txt is not an export"), "{err}");
+
+    // One that holds work isn't deleted unasked.
+    let (code, err) = gd_err(&["rm", "ex"]);
+    assert!(
+        code == Some(1)
+            && err.contains("error: ex holds ")
+            && err.contains(" settings:\n  patch bytes 0x")
+            && err.contains("tip: gd -d ex export --out FILE keeps them")
+            && err.contains("tip: gd rm ex --force deletes it all the same"),
+        "{err}"
+    );
+    gd_ok(&["rm", "ex", "--force"]);
+}

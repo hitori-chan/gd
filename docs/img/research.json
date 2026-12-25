@@ -1,0 +1,49 @@
+{
+  "_about": "Measurements from docs/RESEARCH.md that its charts draw; docs/img/charts.py reads this file. Each value is the one the page states; edit both together.",
+  "rust_literals": {
+    "_from": "RESEARCH.md, Rust literals: strings at rustc's address, of its length",
+    "groups": [
+      [
+        {"label": "x86-64 glibc, Ghidra alone", "class": "s2", "value": 5, "of": 43},
+        {"label": "x86-64 glibc, with gd", "class": "s1", "value": 43, "of": 43}
+      ],
+      [
+        {"label": "x86-64 musl, Ghidra alone", "class": "s2", "value": 6, "of": 43},
+        {"label": "x86-64 musl, with gd", "class": "s1", "value": 43, "of": 43}
+      ],
+      [
+        {"label": "arm64 musl, Ghidra alone", "class": "s2", "value": 6, "of": 46},
+        {"label": "arm64 musl, with gd", "class": "s1", "value": 46, "of": 46}
+      ]
+    ]
+  },
+  "known_answers": {
+    "_from": "RESEARCH.md, Programs whose answers are known: right answers by kind of question",
+    "groups": [
+      [
+        {"label": "functions, Ghidra alone", "class": "s2", "value": 2234, "of": 3020},
+        {"label": "functions, with gd", "class": "s1", "value": 3016, "of": 3020}
+      ],
+      [
+        {"label": "calls, Ghidra alone", "class": "s2", "value": 2938, "of": 3053},
+        {"label": "calls, with gd", "class": "s1", "value": 3051, "of": 3053}
+      ],
+      [
+        {"label": "accesses at an offset, Ghidra alone", "class": "s2", "value": 966, "of": 1560},
+        {"label": "accesses at an offset, with gd", "class": "s1", "value": 1560, "of": 1560}
+      ],
+      [
+        {"label": "uses of a variable, Ghidra alone", "class": "s2", "value": 338, "of": 423},
+        {"label": "uses of a variable, with gd", "class": "s1", "value": 423, "of": 423}
+      ],
+      [
+        {"label": "never returning, Ghidra alone", "class": "s2", "value": 227, "of": 379},
+        {"label": "never returning, with gd", "class": "s1", "value": 379, "of": 379}
+      ],
+      [
+        {"label": "strings, Ghidra alone", "class": "s2", "value": 236, "of": 338},
+        {"label": "strings, with gd", "class": "s1", "value": 338, "of": 338}
+      ]
+    ]
+  }
+}

@@ -1,0 +1,261 @@
+//! What the functions' C says of memory and calls.
+
+use std::os::unix::fs::MetadataExt;
+use std::path::PathBuf;
+
+use serde_json::{Value as Json, json};
+
+use crate::harness::*;
+
+#[test]
+fn code() {
+    subject("code", &[], phases![accesses]);
+}
+
+fn accesses() {
+    // What the functions' C says of memory and calls (access.cpp).
+    gd_ok(&["open", "access.o"]);
+    let ac = |args: &[&str]| on("access", args);
+    let col = |r: &[Json], k: &str| -> Vec<String> {
+        r.iter()
+            .map(|r| {
+                r[k].as_str()
+                    .map_or_else(|| r[k].to_string(), str::to_string)
+            })
+            .collect()
+    };
+
+    // find c: the lines dec prints, numbered as it numbers them.
+    let r = rows(&ac(&["find", "c", "g_dev"]));
+    assert!(
+        r.iter().any(|r| r["function"] == "dev_reset")
+            && r.iter().any(|r| r["function"] == "dev_state"),
+        "find c: {r:?}"
+    );
+    for r in &r {
+        let (f, n) = (r["function"].as_str().unwrap(), r["line"].as_u64().unwrap());
+        let line = ac(&["dec", f, "--lines", &format!("{n}:{n}"), "-o", "c"]);
+        assert!(
+            line.contains(r["text"].as_str().unwrap()),
+            "line {n} of {f}: {line} is not {r}"
+        );
+    }
+    let only = rows(&ac(&["find", "c", "g_dev", "-f", "function = dev_state"]));
+    assert!(!only.is_empty() && only.iter().all(|r| r["function"] == "dev_state"));
+    assert_eq!(
+        rows(&ac(&[
+            "find",
+            "c",
+            "--regex",
+            r"reg_(read|write)\(.*0x1[04]"
+        ]))
+        .len(),
+        2
+    );
+    // For so long and no longer: what it got to, and what it didn't.
+    gd_ok(&["open", "hello"]);
+    let raw = |ms: u32| {
+        let args = json!({"pattern": "main", "within_ms": ms}).to_string();
+        json_obj(
+            "find_c",
+            &gd_ok(&["-d", "hello", "raw", "find_c", &args, "-o", "json"]),
+        )
+    };
+    let d = raw(1);
+    assert!(
+        d["unsearched"] == d["of"] && d["rows"] == json!([]),
+        "in 1 ms: {d}"
+    );
+    let d = raw(600_000);
+    assert!(
+        d["unsearched"].is_null() && !d["rows"].as_array().unwrap().is_empty(),
+        "to its end: {d}"
+    );
+    let all = on("hello", &["find", "c", "main"]);
+    assert_eq!(
+        on("hello", &["find", "c", "main", "--timeout", "600"]),
+        all,
+        "the same rows, in the same order"
+    );
+    let o = gd(&["-d", "access", "find", "c", "reg_.*0x10"]);
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("--regex"), "a pattern is text: {err}");
+    // What is kept follows the program.
+    ac(&["sym", "rename", "dev_state", "dev_level"]);
+    assert_eq!(rows(&ac(&["find", "c", "dev_level("])).len(), 1);
+    ac(&["undo"]);
+    assert_eq!(rows(&ac(&["find", "c", "dev_level("])).len(), 0);
+    assert_eq!(rows(&ac(&["find", "c", "dev_state("])).len(), 1);
+
+    // What each call passes: constants, one of two, the rest as the C has it.
+    let r = rows(&ac(&["find", "calls", "reg_write", "--args"]));
+    assert!(
+        r.len() == 1
+            && r[0]["arg1"] == "0x10"
+            && r[0]["arg2"] == "5 or 0x12"
+            && r[0]["line"].is_u64(),
+        "find calls --args: {r:?}"
+    );
+
+    // What the object holds: every offset the methods touch.
+    let r = rows(&ac(&["class", "fields", "Dev"]));
+    assert_eq!(
+        col(&r, "offset"),
+        ["0x0", "0x8", "0xc", "0x10", "0x18"],
+        "class fields: {r:?}"
+    );
+    assert!(
+        r[4]["passed"] == 1 && r[4]["in"] == json!(["start"]),
+        "an object inside, given to a function: {r:?}"
+    );
+    assert!(
+        r[1]["writes"] == 2
+            && r[1].get("reads").is_none()
+            && r[1]["methods"] == 2
+            && r[3]["size"] == 8,
+        "class fields: {r:?}"
+    );
+    let (code, err) = gd_err(&["-d", "access", "class", "fields", "Dex"]);
+    assert!(code == Some(1) && err.contains("Dev"), "{err}");
+
+    // fn mem: values, uses and conditions; --depth: a callee's accesses
+    // where it is called, the caller's arguments put in.
+    let r = rows(&ac(&["fn", "mem", "Dev::start", "-f", "kind = store"]));
+    assert!(
+        r.len() == 1
+            && r[0]["expr"] == "this+0x8"
+            && r[0]["value"] == "1"
+            && r[0].get("function").is_none(),
+        "fn mem: {r:?}"
+    );
+    let r = rows(&ac(&[
+        "fn",
+        "mem",
+        "Dev::start",
+        "--depth",
+        "1",
+        "-f",
+        "kind = store",
+    ]));
+    assert_eq!(
+        col(&r, "function"),
+        ["reg_write", "ring_push", "ring_push", "Dev::start"],
+        "in the order the C runs: {r:?}"
+    );
+    assert_eq!(r[0]["expr"], "*(this+0x10)+0x110", "{r:?}");
+    assert!(
+        r[1]["value"] == "0xabc"
+            && r[1]["base"] == "this"
+            && r[1]["offset"] == "0x20"
+            && r[1]["scale"] == 4
+            && r[1]["cond"]
+                .as_str()
+                .is_some_and(|c| c.matches("if (").count() == 2),
+        "the call's condition, then its own: {r:?}"
+    );
+    let r = rows(&ac(&[
+        "fn",
+        "mem",
+        "Dev::stop",
+        "--via",
+        "reg_read",
+        "-f",
+        "kind = call",
+    ]));
+    assert!(
+        r.len() == 1 && r[0]["expr"] == "reg_read(*(this+0x10), 0x14)",
+        "--via: {r:?}"
+    );
+
+    // Memory a global leads to, with or without casts.
+    let mem = |t: &str| {
+        rows(&ac(&["xref", "to", t]))
+            .iter()
+            .map(|r| {
+                let at = r["loc"].as_str().unwrap();
+                let f = at.split('+').next().unwrap();
+                format!("{f} {}", r["kind"].as_str().unwrap())
+            })
+            .collect::<Vec<_>>()
+    };
+    let state = ["dev_reset write", "dev_state read"];
+    assert_eq!(mem("*(g_dev + 8)"), state);
+    assert_eq!(mem("*(uint *)(g_dev + 8)"), state);
+    assert_eq!(mem("*(*(g_dev + 0) + 4)"), ["dev_reset write"]);
+    assert_eq!(mem("*(g_recs + 0x38)"), ["rec_get read"], "one element's");
+    let mut any = mem("*(&g_recs + 0x10*$k + 8)");
+    any.sort();
+    assert_eq!(any, ["rec_get read", "rec_get read", "rec_set write"]);
+    let r = rows(&ac(&["fn", "mem", "rec_set", "-f", "value = param_2"]));
+    assert_eq!(r[0]["expr"], "g_recs+0x8+param_1*0x10", "{r:?}");
+    let mut any = mem("*($p + 8)");
+    any.sort();
+    assert_eq!(
+        any,
+        [
+            "Dev::start write",
+            "Dev::stop write",
+            "dev_reset write",
+            "dev_state read",
+            "ring_push write", // slots[r->head]: slots start there
+        ]
+    );
+    let (code, err) = gd_err(&["-d", "access", "xref", "to", "*(g_recs + "]);
+    assert!(
+        code == Some(2) && err.contains("write one as dec prints it"),
+        "{err}"
+    );
+
+    // A caller's caller nests under it.
+    let tree = ac(&["cg", "callees", "Dev::start", "--depth", "2", "-o", "tree"]);
+    assert!(
+        tree.starts_with("reg_write (") && tree.contains("\nring_push ("),
+        "cg -o tree:\n{tree}"
+    );
+
+    // Nothing registers Dev's size: its methods reach 0x18, an object whose
+    // address they pass on.
+    let o = gd(&["-d", "access", "type", "field", "Dev", "8", "state", "uint"]);
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        o.status.success() && err.contains("Dev takes 0x20 bytes, what its methods reach"),
+        "type field on a class of unknown size: {err}"
+    );
+    let c = ac(&["dec", "Dev::start"]);
+    assert!(c.contains("this->state = 1;"), "the member in the C:\n{c}");
+    ac(&["undo"]);
+
+    // The C outlives its bridge, but for what was written since; a bridge
+    // that made any again would write the file anew.
+    let kept = || -> Vec<(PathBuf, u64)> {
+        let dir = base().join(format!("projects/{}.rep/gd", project()));
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+            .map(|f| f.unwrap())
+            .filter(|f| f.path().extension().is_some_and(|e| e == "c"))
+            .map(|f| (f.path(), f.metadata().unwrap().ino()))
+            .collect();
+        files.sort();
+        files
+    };
+    let lines = || ac(&["find", "c", "g_dev", "-o", "jsonl"]);
+    let before = lines();
+    gd_ok(&["close"]);
+    let files = kept();
+    assert!(!files.is_empty(), "no C kept");
+    assert_eq!(lines(), before, "the C of the bridge before");
+    gd_ok(&["close"]);
+    assert_eq!(kept(), files, "the C was made again");
+    ac(&["sym", "rename", "dev_state", "dev_state2"]);
+    gd_ok(&["close"]);
+    let renamed = before.replace("dev_state", "dev_state2");
+    assert_eq!(lines(), renamed, "a write before the C is read");
+    // One that isn't whole is made again.
+    gd_ok(&["close"]);
+    for (f, _) in kept() {
+        let half = std::fs::metadata(&f).unwrap().len() / 2;
+        let f = std::fs::File::options().write(true).open(f).unwrap();
+        f.set_len(half).unwrap();
+    }
+    assert_eq!(lines(), renamed, "after a file cut short");
+}

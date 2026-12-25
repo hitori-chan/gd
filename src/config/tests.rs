@@ -1,0 +1,209 @@
+use super::*;
+
+fn write(p: &Path, text: &str) {
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, text).unwrap();
+}
+
+fn load(cwd: &Path, global: &Path, env: &[(&str, &str)]) -> Result<Config> {
+    let env: Vec<(String, String)> = env
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    Config::load_with(cwd, global, |k| {
+        env.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone())
+    })
+}
+
+#[test]
+fn defaults_without_files() {
+    let d = tempfile::tempdir().unwrap();
+    let c = load(d.path(), &d.path().join("none/ghidra.toml"), &[]).unwrap();
+    assert_eq!(c.limit(), Some(100));
+    assert_eq!(c.format(), "auto");
+    assert_eq!(c.read_timeout(), Some(Duration::from_secs(300)));
+    assert_eq!(c.long_read_timeout(), None);
+    assert_eq!(c.decompile_timeout_secs(), 0);
+    assert_eq!(c.project(), None);
+    assert_eq!(
+        c.scripts_dir(),
+        dirs::home_dir().unwrap().join("ghidra_scripts")
+    );
+}
+
+#[test]
+fn a_shared_directorys_file_sets_nothing_below_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let (tmp, work) = (d.path().join("tmp"), d.path().join("tmp/work"));
+    std::fs::create_dir_all(&work).unwrap();
+    write(&tmp.join(LOCAL_FILE), "install_dir = \"/planted\"\n");
+    let get = |at: &Path| {
+        let c = load(at, &d.path().join("none.toml"), &[]).unwrap();
+        c.effective("install_dir").map(|(v, _)| v)
+    };
+    assert_eq!(get(&work).as_deref(), Some("/planted"));
+    std::fs::set_permissions(&tmp, PermissionsExt::from_mode(0o1777)).unwrap();
+    assert_eq!(get(&work), None);
+}
+
+#[test]
+fn precedence_env_local_global() {
+    let d = tempfile::tempdir().unwrap();
+    let global = d.path().join("cfg/ghidra.toml");
+    write(&global, "project = \"g\"\nlimit = 5\n");
+    let ws = d.path().join("ws");
+    write(&ws.join(LOCAL_FILE), "project = \"w\"\n");
+    let deep = ws.join("a/b");
+    std::fs::create_dir_all(&deep).unwrap();
+
+    let c = load(&deep, &global, &[]).unwrap();
+    assert_eq!(c.project().as_deref(), Some("w"));
+    assert_eq!(c.limit(), Some(5));
+    assert_eq!(
+        c.lookup("project").unwrap().1,
+        Source::File(ws.join(LOCAL_FILE))
+    );
+
+    let c = load(&deep, &global, &[("GHIDRA_PROJECT", "e")]).unwrap();
+    assert_eq!(c.project().as_deref(), Some("e"));
+    assert_eq!(
+        c.lookup("project").unwrap().1,
+        Source::Env("GHIDRA_PROJECT".into())
+    );
+}
+
+#[test]
+fn paths_expand_relative_to_their_file() {
+    let d = tempfile::tempdir().unwrap();
+    let ws = d.path().join("ws");
+    write(
+        &ws.join(LOCAL_FILE),
+        "projects_dir = \"store\"\nscripts_dir = \"~/s\"\nproject = \"re/agx.gpr\"\n",
+    );
+    let c = load(&ws.join("sub"), &d.path().join("none/ghidra.toml"), &[]).unwrap();
+    assert_eq!(c.projects_dir(), ws.join("store"));
+    assert_eq!(c.scripts_dir(), dirs::home_dir().unwrap().join("s"));
+    let p = c.project().unwrap();
+    assert_eq!(Path::new(&p), ws.join("re/agx.gpr"));
+    // A bare project name stays a name.
+    write(&ws.join(LOCAL_FILE), "project = \"agx\"\n");
+    let c = load(&ws, &d.path().join("none/ghidra.toml"), &[]).unwrap();
+    assert_eq!(c.project().as_deref(), Some("agx"));
+}
+
+#[test]
+fn bad_keys_and_values_rejected() {
+    let d = tempfile::tempdir().unwrap();
+    let global = d.path().join("ghidra.toml");
+    write(&global, "bogus = 1\n");
+    let e = load(d.path(), &global, &[]).unwrap_err().to_string();
+    assert!(e.contains("unknown key bogus"), "{e}");
+    // It can be taken out: a key, not a table of them or an alias.
+    write(
+        &global,
+        "limit = 3\n[old]\nkey = 1\n[timeout]\nread = 9\n[db]\none = \"x\"\n",
+    );
+    let e = load(d.path(), &global, &[]).unwrap_err();
+    assert_eq!(e.hints(), ["`gd cfg unset old.key` takes it out"]);
+    let l = Layer {
+        path: global.clone(),
+        values: BTreeMap::new(),
+    };
+    for no in ["old", "timeout", "db.one", "old.other", "limit.x"] {
+        assert!(l.unset(no).is_err(), "{no}");
+    }
+    assert!(!l.unset("project").unwrap());
+    assert!(l.unset("old.key").unwrap());
+    let c = load(d.path(), &global, &[]).unwrap();
+    assert_eq!(c.limit(), Some(3));
+    assert_eq!(c.read_timeout(), Some(Duration::from_secs(9)));
+    assert!(
+        std::fs::read_to_string(&global)
+            .unwrap()
+            .contains("one = \"x\"")
+    );
+    write(&global, "limit = \"many\"\n");
+    assert!(load(d.path(), &global, &[]).is_err());
+    write(&global, "format = \"bogus\"\n");
+    let e = load(d.path(), &global, &[]).unwrap_err().to_string();
+    assert!(e.contains("unknown output format 'bogus'"), "{e}");
+    write(&global, "");
+    assert!(load(d.path(), &global, &[("GHIDRA_TIMEOUT_READ", "soon")]).is_err());
+}
+
+#[test]
+fn set_and_unset_change_one_key() {
+    let d = tempfile::tempdir().unwrap();
+    let global = d.path().join("cfg/ghidra.toml");
+    write(
+        &global,
+        "# mine\nlimit = 3   # rows\n\n[db]\nkext = \"k.macho\"\n",
+    );
+    let c = load(d.path(), &global, &[]).unwrap();
+    let l = c.writable(false);
+    for k in KEYS {
+        let v = match k.kind {
+            Kind::Number => "7",
+            Kind::Format => "csv",
+            Kind::Path | Kind::Text => "/x",
+        };
+        l.set(k.name, v).unwrap();
+    }
+    assert!(l.set("limit", "lots").is_err());
+    assert!(l.set("format", "bogus").is_err());
+    assert!(l.set("nope", "1").is_err());
+    let l = load(d.path(), &global, &[]).unwrap().writable(false);
+    assert!(l.unset("project").unwrap());
+    assert!(l.unset("timeout.read").unwrap());
+    let text = std::fs::read_to_string(&global).unwrap();
+    assert!(
+        text.contains("[timeout]") && text.contains("# mine\nlimit = 7   # rows\n"),
+        "{text}"
+    );
+    assert!(text.contains("kext = \"k.macho\""), "[db] kept: {text}");
+    let c = load(d.path(), &global, &[]).unwrap();
+    assert_eq!(c.limit(), Some(7));
+    assert_eq!(c.project(), None);
+    assert_eq!(c.lookup("scripts_dir").map(|(v, _)| v), Some("/x".into()));
+    // Local writes go to a new cwd/.ghidra.toml.
+    assert_eq!(c.writable(true).path, d.path().join(LOCAL_FILE));
+}
+
+#[test]
+fn env_names_follow_ghidra() {
+    assert_eq!(env_name("install_dir"), "GHIDRA_INSTALL_DIR");
+    assert_eq!(env_name("timeout.read"), "GHIDRA_TIMEOUT_READ");
+}
+
+#[test]
+fn a_part_with_a_dot_first_is_refused() {
+    let refused = |p: &str| refused_part(Path::new(p)).map(|s| s.to_str().unwrap().to_string());
+    for (path, part) in [
+        ("/h/.cache/gd/projects/agx", ".cache"),
+        ("/h/p/.agx", ".agx"),
+        (".store/agx", ".store"),
+        ("/h/..store/.agx", "..store"),
+    ] {
+        assert_eq!(refused(path).as_deref(), Some(part), "{path}");
+    }
+    for path in [
+        "/h/p/agx",
+        "./agx",
+        "../p/agx",
+        "/h/p.d/agx.v2",
+        "agx",
+        "/",
+        "",
+    ] {
+        assert_eq!(refused(path), None, "{path}");
+    }
+}
+
+#[test]
+fn projects_go_where_ghidra_takes_them() {
+    let dir = |cache: Option<&str>| paths::projects_dir(cache.map(Into::into), Some("/h".into()));
+    assert_eq!(dir(Some("/big/cache")), Path::new("/big/cache/gd/projects"));
+    assert_eq!(dir(Some("/h/.cache")), Path::new("/h/gd-projects"));
+    assert_eq!(dir(None), Path::new("/h/gd-projects"));
+}

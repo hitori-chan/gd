@@ -8,7 +8,44 @@ use crate::harness::*;
 
 #[test]
 fn diff() {
-    subject("diff", &["hello"], phases![copies, two_builds, imports]);
+    subject(
+        "diff",
+        &["hello"],
+        phases![copies, two_builds, edits, imports],
+    );
+}
+
+/// One instruction edited in each function, in a build where every address
+/// is another: read from the GOT, from beside the code, or in two halves,
+/// as a constant is too. The functions left alone are the same.
+fn edits() {
+    for (one, two) in [
+        ("edits_i386.so", "edits_i386_2.so"),
+        ("edits_riscv64.so", "edits_riscv64_2.so"),
+        ("edits_thumb.o", "edits_thumb_2.o"),
+    ] {
+        gd_ok(&["open", one]);
+        gd_ok(&["open", two]);
+        let all = rows(&on(one, &["diff", "prog", "--vs", two]));
+        let named = |start: &str| -> Vec<&Json> {
+            let of = |r: &&Json| r["name"].as_str().is_some_and(|n| n.starts_with(start));
+            all.iter().filter(of).collect()
+        };
+        let (same, edited) = (named("same_"), named("c_"));
+        assert_eq!((same.len(), edited.len()), (6, 15), "{one}: {all:#?}");
+        for r in same {
+            assert!(r["changed"].is_null(), "{one}: {r}");
+        }
+        for r in edited {
+            assert!(
+                r["changed"] == true && r["other"] == r["name"],
+                "{one}: {r}"
+            );
+        }
+        let numbers = |n: &str| (named(n).first()).is_some_and(|r| r["numbers"] == true);
+        assert!(numbers("c_store") && numbers("c_global"), "{one}: {all:#?}");
+        assert!(!numbers("c_mask") && !numbers("c_field"), "{one}: {all:#?}");
+    }
 }
 
 /// `diff data` and `diff fn` between two copies of a program.

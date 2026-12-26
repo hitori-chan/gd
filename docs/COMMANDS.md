@@ -1220,7 +1220,7 @@ neighbours. A row for each function of either program:
 | `name`, `address`, `other`, `other_address` | the function here, and there |
 | `similarity` | the share of their instructions both have, addresses masked |
 | `confidence` | how sure the match is: under 0.5, check it |
-| `changed` | the code differs, addresses masked |
+| `changed` | the code differs, addresses masked; not what it refers to, as a text |
 | `numbers` | it differs only in numbers it moves into registers or memory, most often a source line's |
 | `renamed` | both have a symbol, and not the same one: a rename, or a wrong match |
 | `step` | what matched them: `symbol`; `code`, the same; `calls`, from the same place; `slot`, of a vtable; `table`, of functions; `order`, between the same neighbours; `similar` |

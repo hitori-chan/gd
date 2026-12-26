@@ -125,6 +125,7 @@ reported and the rest still run. The source of each fixture in
 | | `shared_names` | `dsc` | `sym copy` from a dyld shared cache: stubs, a branch island, a selector's stub, a shared slot; an Objective-C class and a category whose names lie outside the image, a message through the cache's stub, what a runtime function gives back |
 | `diff` | `copies` | `hello`, twice | `diff data`, `diff fn` |
 | | `two_builds` | `ring1`, `ring2` (a stripped library, and a later build of it) | `diff prog`: each kind of row, the answer kept and found again after a write; `diff addr`: each `how` but `slot`; `export --for`, run on the other build; `diff fn --depth` |
+| | `edits` | `edits_*` (i386, RISC-V and Thumb; a later build of each) | `diff prog`: one instruction edited in a function is `changed`, every address moved is not |
 | | `imports` | `cold.so`, `parts.so` | what each takes from others, functions and data: once in `sym ls`, counted by `info`, what one has alone in `diff prog`; `sym ls --all` |
 | `bridge` | `wire_contract` | | the client's commands are exactly the bridge's `help`; error codes and tips |
 | | `security` | | the owner-only endpoint file; a request without the token refused |

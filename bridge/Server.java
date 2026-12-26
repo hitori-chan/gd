@@ -18,6 +18,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import bridge.code.Decompiler;
+
 /** The Unix socket, the endpoint file and request dispatch.
  *
  *  Wire protocol v1: newline-delimited JSON, one request line → one
@@ -268,6 +270,7 @@ public final class Server {
                 try {
                     JsonObject d = c.handler().handle(rq);
                     programs.takeNotes(rq.notes);
+                    if (!rq.second.isEmpty()) rq.notes.add(Decompiler.note(rq.second));
                     if (d != null && !rq.notes.isEmpty()) d.add("notes", Json.GSON.toJsonTree(rq.notes));
                     return d;
                 } finally {

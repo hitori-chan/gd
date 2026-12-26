@@ -82,10 +82,11 @@ public final class KeptC {
                 for (int k = 0; k < names.length; k++) names[k] = i.readLong();
                 String[] of = new String[count(i, most)];
                 for (int k = 0; k < of.length; k++) of[k] = types[i.readInt()];
+                boolean second = i.readBoolean();
                 String failed = CCode.string(i);
                 int secs = i.readInt();
                 if (at == null || size >= 0 && code.length != size) throw new IOException("not whole");
-                out.put(at, new CIndex.Kept(code, names, of, failed, secs));
+                out.put(at, new CIndex.Kept(code, names, of, second, failed, secs));
             }
             return out;
         } catch (IOException | RuntimeException e) { // it can be made again
@@ -130,6 +131,7 @@ public final class KeptC {
                     for (long a : k.names()) o.writeLong(a);
                     o.writeInt(k.types().length);
                     for (String t : k.types()) o.writeInt(types.get(t));
+                    o.writeBoolean(k.second());
                     CCode.string(o, k.failed());
                     o.writeInt(k.secs());
                 }

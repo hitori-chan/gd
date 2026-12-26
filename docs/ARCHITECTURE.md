@@ -714,6 +714,7 @@ bridge/objc/       Objective-C
   Messages         the C's calls as `[self save:x]`
   TypeCode         type encodings as C
 bridge/code/       what the functions' code and C say
+  Decompiler       Ghidra's, and a second one for what the first never ends with
   CIndex           the functions' C, kept until a change shows in it
   KeptC            that C on disk, in the project, for the next bridge
   CCode            one function's C: lines, memory accesses, calls

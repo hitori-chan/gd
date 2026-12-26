@@ -96,8 +96,8 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
   function becomes a call only as the function is made: `Followed` does it
   for code read later.
 - **Call Convention ID** decompiles every function in every pass of the
-  analysis, and waits a minute for one the decompiler never settles:
-  ninja's `real_main` with the types of a debug file. `Passes` has it run
+  analysis, and waits a minute for one the decompiler [never ends
+  with](#the-decompiler-and-types). `Passes` has it run
   once, when the functions are what they stay, for ten seconds a function
   at most; ninja took 221 seconds with debug information, now 72.
 - **Go**: Ghidra's Go analyzers share one `GoRttiMapper`, kept in
@@ -145,6 +145,22 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
 
 - **Decompile**: `DecompInterface.decompileFunction(f, secs, monitor)`;
   the C comes from `DecompileCmds.c(dr)`, never `getC()`.
+- **It never ends with some functions** (12.2) when they have the types of
+  debug information: ninja's `real_main`, `tests/fixtures/endless.cc`. Its
+  rule `ptrarith` takes `p + i`, with `p` a pointer into a structure, for
+  `&p->member + (i - 16)`; its rule `ptrsubundo` finds no such member and
+  makes it `p + i` again. That stops once the types have changed seven
+  times (`typerecovery_exceeded`), unless the decompiler has started the
+  function over, as for a call of what never returns that it finds by a
+  pointer: `Funcdata::clear` leaves that mark set, and with it `ptrarith`
+  gives what it makes a type at once, so neither rule is ever done. gd's
+  `Decompiler` starts a second process without `ptrsubundo` after five
+  seconds, beside the first, and takes the C of whichever is done.
+  Afterwards such a function gets its second after one second, whose C
+  counts once the first has had five, or four times as long.
+- **A rule of the decompiler is turned off** with its option `togglerule`,
+  which `DecompileOptions` has no field for: `Decompiler.Without` writes it
+  behind the others.
 - **A global in p-code** has no LOAD or STORE, and not always the address of
   the instruction: a read may stand where the function starts, and one
   write be two. A write of a part of it is `g = CONCAT13(3, g)`, with a read

@@ -66,18 +66,21 @@ public final class CCmds {
         List<Function> in = new ArrayList<>();
         for (Function f : CIndex.functions(r)) if (pg.matches(Names.qn(f))) in.add(f);
         boolean few = pg.limit < CIndex.SLICE;
+        CIndex index = r.programs.c(r.p);
         CIndex.Use use = (f, c) -> {
             if (!rx.matcher(c.text).find()) return true;
             int n = 0;
             for (String line : (Iterable<String>) c.text.lines()::iterator) {
                 int at = n++;
                 if (!rx.matcher(line).find()) continue;
-                if (!pg.add(() -> Json.obj("function", Names.qn(f), "line", at + 1, "address",
-                        c.lines[at] == CCode.NONE ? null : c.code(r.p, c.lines[at]), "text", line.trim()))) return false;
+                if (!pg.add(() -> {
+                    index.used(r, f);
+                    return Json.obj("function", Names.qn(f), "line", at + 1, "address",
+                        c.lines[at] == CCode.NONE ? null : c.code(r.p, c.lines[at]), "text", line.trim());
+                })) return false;
             }
             return true;
         };
-        CIndex index = r.programs.c(r.p);
         int ms = r.integer("within_ms", 0), left = 0;
         if (ms > 0) left = index.within(r, in, secs(r), few, ms, pattern, regex, use);
         else index.each(r, in, secs(r), few, use);
@@ -121,7 +124,8 @@ public final class CCmds {
             .thenComparing(At::off));
         for (Long off : declared.keySet()) at.put(new At(null, off), new Field());
         Set<String> unsaid = new TreeSet<>();
-        r.programs.c(p).each(r, methods, secs(r), false, (f, c) -> {
+        CIndex index = r.programs.c(p);
+        index.each(r, methods, secs(r), false, (f, c) -> {
             String self = self(p, f, c), in = shortName(f, cls);
             Address vtable = tables.get(f.getEntryPoint());
             if (vtable == null && several) unsaid.add(in);
@@ -131,6 +135,7 @@ public final class CCmds {
                 boolean typed = own != null && (cls + "." + own.name()).equals(a.field());
                 if (!typed && !a.base().equals(self) || a.off() < 0) continue;
                 Field x = at.computeIfAbsent(new At(vtable, a.off()), k -> new Field());
+                index.used(r, f);
                 x.sizes.merge(a.size(), 1, Integer::sum);
                 x.in.add(in);
                 if (a.kind().equals("load")) x.reads++;
@@ -141,6 +146,7 @@ public final class CCmds {
                 for (CCode.Arg a : call.args() == null ? List.<CCode.Arg>of() : call.args()) {
                     if (a.root() == null || !a.root().equals(self) || a.off() <= 0) continue;
                     Field x = at.computeIfAbsent(new At(vtable, a.off()), k -> new Field());
+                    index.used(r, f);
                     x.in.add(in);
                     x.passed++;
                 }
@@ -250,7 +256,8 @@ public final class CCmds {
             if (f != null && CIndex.hasC(f)) by.computeIfAbsent(f, x -> new ArrayList<>()).add(row);
         }
         int[] lost = {0};
-        r.programs.c(p).each(r, by.keySet(), secs(r), false, (f, c) -> {
+        CIndex index = r.programs.c(p);
+        index.each(r, by.keySet(), secs(r), false, (f, c) -> {
             Map<Long, List<CCode.Call>> calls = new HashMap<>();
             for (CCode.Call x : c.calls) calls.computeIfAbsent(x.at(), k -> new ArrayList<>()).add(x);
             for (JsonObject row : by.get(f)) {
@@ -260,6 +267,7 @@ public final class CCmds {
                     lost[0]++;
                     continue;
                 }
+                index.used(r, f);
                 row.addProperty("line", x.line());
                 int own = SendRows.leading(row); // a message's receiver and selector
                 if (own > 0 && !x.args().isEmpty()) row.addProperty("receiver", x.args().get(0).text());

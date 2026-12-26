@@ -11,6 +11,7 @@ import java.util.Map;
 import bridge.Err;
 import bridge.Req;
 import bridge.cmd.DecompileCmds;
+import bridge.code.Decompiler;
 import bridge.program.Bytes;
 import bridge.program.Names;
 import bridge.program.Prog;
@@ -148,6 +149,7 @@ public final class JavaScope {
         String noCode = Prog.noCode(fn);
         if (noCode != null) throw Err.badArgs(noCode);
         DecompileResults dr = DecompileCmds.decompile(r, fn, r.integer("timeout_secs", 60));
+        if (Decompiler.second(dr)) r.second.add(Names.qn(fn));
         if (DecompileCmds.completed(dr)) return DecompileCmds.c(dr).strip();
         String why = dr == null ? null : dr.getErrorMessage();
         throw Err.internal("decompile failed for " + Names.qn(fn) + (why == null || why.isBlank() ? "" : ": " + why.strip()));

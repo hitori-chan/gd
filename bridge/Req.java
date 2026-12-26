@@ -1,6 +1,7 @@
 package bridge;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
@@ -50,6 +51,9 @@ public final class Req {
     /** Said to the caller beside the reply (`notes`): a guess it made, or
      *  why an answer may be missing something. */
     public final List<String> notes = new ArrayList<>();
+    /** Functions whose C the answer rests on, and that is the second
+     *  decompiler's (`Decompiler`): said in a note. */
+    public final Set<String> second = new LinkedHashSet<>();
 
     Req(Programs programs, String prog, JsonObject args, TaskMonitor m) {
         this.programs = programs;

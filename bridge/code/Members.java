@@ -23,8 +23,6 @@ import ghidra.app.decompiler.ClangOpToken;
 import ghidra.app.decompiler.ClangToken;
 import ghidra.app.decompiler.DecompileResults;
 import ghidra.app.decompiler.component.DecompilerUtils;
-import ghidra.app.decompiler.parallel.DecompilerCallback;
-import ghidra.app.decompiler.parallel.ParallelDecompiler;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressIterator;
 import ghidra.program.model.address.AddressSet;
@@ -42,7 +40,6 @@ import ghidra.program.model.pcode.HighVariable;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.pcode.Varnode;
 import ghidra.program.model.symbol.Reference;
-import ghidra.util.task.TaskMonitor;
 
 /** The reads and writes of a structure's member across the program: no
  *  reference says which member `ldr x0,[x19,#0x78]` loads, the decompiler's
@@ -213,24 +210,16 @@ public final class Members {
 
     private static List<Access> decompile(Req r, Set<Function> functions, Member m, AddressSet members) throws Exception {
         List<Access> all = Collections.synchronizedList(new ArrayList<>());
-        List<String> failed = Collections.synchronizedList(new ArrayList<>());
-        DecompilerCallback<Void> each = new DecompilerCallback<>(r.p, d -> Programs.configure(d, r.p)) {
-            @Override
-            public Void process(DecompileResults dr, TaskMonitor monitor) {
-                if (!DecompileCmds.completed(dr)) {
-                    failed.add(dr == null ? "?" : Names.qn(dr.getFunction()));
-                    return null;
-                }
-                all.addAll(accesses(dr, m, members));
-                return null;
-            }
-        };
-        try {
-            ParallelDecompiler.decompileFunctions(each, functions, r.m);
-        } finally {
-            each.dispose();
-        }
+        List<String> failed = Collections.synchronizedList(new ArrayList<>()), second = Collections.synchronizedList(new ArrayList<>());
+        Decompiler.each(r.p, functions, CIndex.EACH, r.m, dr -> {
+            if (DecompileCmds.completed(dr)) {
+                List<Access> found = accesses(dr, m, members);
+                all.addAll(found);
+                if (!found.isEmpty() && Decompiler.second(dr)) second.add(Names.qn(dr.getFunction()));
+            } else failed.add(Names.qn(dr.getFunction()));
+        });
         r.checkCancelled();
+        r.second.addAll(second);
         if (!failed.isEmpty()) {
             r.notes.add(failed.size() + (failed.size() == 1 ? " function" : " functions") + " could not be decompiled: "
                 + String.join(", ", failed.subList(0, Math.min(5, failed.size()))) + (failed.size() > 5 ? ", …" : ""));

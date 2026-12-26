@@ -9,7 +9,7 @@ use crate::harness::*;
 
 #[test]
 fn code() {
-    subject("code", &[], phases![accesses]);
+    subject("code", &[], phases![accesses, endless]);
 }
 
 fn accesses() {
@@ -263,4 +263,62 @@ fn accesses() {
         f.set_len(half).unwrap();
     }
     assert_eq!(lines(), renamed, "after a file cut short");
+}
+
+fn endless() {
+    // The decompiler alone never comes to an end with `runs` (endless.cc):
+    // not in a search, whose rows say whose C they are from
+    gd_ok(&["open", "endless.so"]);
+    let its = "doesn't seem to end with runs as it is typed";
+    let all = |args: &[&str]| {
+        let args = [args, &["-d", "endless"]].concat();
+        let out = gd(&args);
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        (rows(&ok(&args, out)), said)
+    };
+    let (found, said) = all(&["find", "c", "main.count"]);
+    assert!(found.len() == 1 && said.contains(its), "{said}\n{found:?}");
+    let (found, said) = all(&["find", "c", "step"]);
+    assert!(
+        found.iter().any(|r| r["function"] == "settles") && said.contains(its),
+        "{said}\n{found:?}"
+    );
+    let (found, said) = all(&["find", "c", "main->count"]);
+    assert!(
+        found.len() == 1 && !said.contains("ptrsubundo"),
+        "`fill` alone:\n{said}\n{found:?}"
+    );
+    let (found, said) = all(&["xref", "to", "Main.count"]);
+    assert!(said.contains(its), "{said}\n{found:?}");
+    let dec = |f: &str| {
+        let args = ["dec", f, "-d", "endless", "--timeout", "60"];
+        let out = gd(&args);
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        (ok(&args, out), said)
+    };
+    let (c, said) = dec("runs");
+    assert!(
+        c.contains("tool->step") && c.contains("main.count;"),
+        "its C:\n{c}"
+    );
+    assert!(
+        said.contains(its) && said.contains("`ptrsubundo`"),
+        "{said}"
+    );
+    let (c, said) = dec("settles");
+    assert!(c.contains("tool->step") && !said.contains("ptrsubundo"));
+    // Both as they are after a write, and for a search.
+    on("endless", &["lvar", "rename", "runs", "tool", "chosen"]);
+    let (c, said) = dec("runs");
+    assert!(
+        c.contains("chosen->step") && said.contains("`ptrsubundo`"),
+        "{said}\n{c}"
+    );
+    let found = rows(&on("endless", &["find", "c", "step"]));
+    assert!(
+        ["runs", "settles"]
+            .iter()
+            .all(|f| found.iter().any(|r| r["function"] == *f)),
+        "{found:?}"
+    );
 }

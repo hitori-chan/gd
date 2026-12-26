@@ -156,6 +156,7 @@ public final class MemoryRefs {
                     a.kind().equals("load") ? "read" : "write", "size", a.size(), "line", a.line() == 0 ? null : a.line(), "expr", by.way.expr(), "k", by.k,
                     "call", a.calledBy(), "unused", a.unused(), "field", a.field(), "element", a.element() == 0 ? null : a.element(), "value", a.value(), "use", a.use(), "cond", a.cond());
                 rows.add(row);
+                r.programs.c(p).used(r, f);
             }
             return true;
         });

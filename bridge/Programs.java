@@ -378,10 +378,13 @@ public final class Programs {
     }
 
     public static void configure(DecompInterface d, Program p) {
+        configure(d, p, new DecompileOptions());
+    }
+
+    public static void configure(DecompInterface d, Program p, DecompileOptions opts) {
         // The program's decompiler options, as the GUI applies them; the
         // process defaults differ (read-only memory is not constant, so
         // calls through a RELRO GOT stay `(*(code *)PTR_x)()`).
-        DecompileOptions opts = new DecompileOptions();
         opts.grabFromProgram(p);
         // Constants in hex, as everything else gd prints: the default
         // (best fit) prints round values in decimal (`this + 10000` for

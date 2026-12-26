@@ -157,11 +157,13 @@ public final class RefTree {
             if (rows.size() >= MOST) break;
             String cond = join(under, in.text(i.access != null ? i.access.cond() : i.call.cond()));
             if (i.access != null) {
+                index.used(r, f);
                 row(name, d, access(i.access, in, cond).row(p, c));
                 continue;
             }
             String accessor = via.get(i.at);
             if (accessor != null) {
+                index.used(r, f);
                 List<String> args = new ArrayList<>();
                 for (CCode.Arg a : i.call.args() == null ? List.<CCode.Arg>of() : i.call.args()) args.add(in.arg(a));
                 row(name, d, Json.obj("address", c.code(p, i.at), "line", i.line, "kind", "call", "expr",

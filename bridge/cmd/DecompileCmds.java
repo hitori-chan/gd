@@ -10,6 +10,7 @@ import bridge.Json;
 import bridge.Registry;
 import bridge.Req;
 import bridge.code.Declared;
+import bridge.code.Decompiler;
 import bridge.code.Unreached;
 import bridge.objc.Messages;
 import bridge.program.Bytes;
@@ -130,6 +131,7 @@ public final class DecompileCmds {
     private static void apart(Req r, DecompileResults dr) {
         String lacks = Unreached.apart(dr);
         if (lacks != null) r.notes.add(lacks);
+        if (Decompiler.second(dr)) r.second.add(Names.qn(dr.getFunction()));
     }
 
     private static JsonObject decompileMulti(Req r) throws Exception {

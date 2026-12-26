@@ -13,10 +13,6 @@ is no other decompiler:
 
 ## Next
 
-- With the types of a debug file the decompiler never settles a few large
-  functions: ninja's `real_main` (9 KB) is not done after 100 seconds.
-  Without its local variables it once was in 5, but other tries differ:
-  find out what does it, then have `dec` try that when its time is over.
 - Virtual calls in the C for a class of unknown size (a C++ binary without
   OSMetaClass registrations) have names once a member of it is named
   (`type field`); at import they'd cost its methods' decompiling.

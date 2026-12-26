@@ -5,10 +5,10 @@ import java.util.List;
 import java.util.Map;
 
 import bridge.code.CIndex;
+import bridge.code.Decompiler;
 import bridge.code.KeptC;
 import bridge.program.Encoding;
 
-import ghidra.app.decompiler.DecompInterface;
 import ghidra.app.decompiler.DecompileResults;
 import ghidra.app.plugin.core.analysis.AutoAnalysisManager;
 import ghidra.framework.model.DomainFile;
@@ -50,7 +50,7 @@ final class Open {
             return size() > DECOMPILED_CAP;
         }
     };
-    private DecompInterface decompiler;
+    private Decompiler decompiler;
     Encoding assembler;
     final KeptC disk;
     CIndex c;
@@ -116,22 +116,10 @@ final class Open {
         long mod = p.getModificationNumber();
         Decompiled hit = decompiled.get(f.getEntryPoint());
         if (hit != null && hit.mod() == mod) return hit.dr();
-        DecompileResults dr = decompiler().decompileFunction(f, timeoutSecs, m);
+        if (decompiler == null) decompiler = new Decompiler(p);
+        DecompileResults dr = decompiler.decompile(f, timeoutSecs, m);
         if (dr != null && dr.decompileCompleted()) decompiled.put(f.getEntryPoint(), new Decompiled(mod, dr));
         return dr;
-    }
-
-    /** The program's own decompiler process. */
-    private DecompInterface decompiler() {
-        if (decompiler != null) return decompiler;
-        DecompInterface d = new DecompInterface();
-        Programs.configure(d, p);
-        if (!d.openProgram(p)) {
-            String err = d.getLastMessage();
-            d.dispose();
-            throw Err.internal("decompiler failed to start: " + err);
-        }
-        return decompiler = d;
     }
 
     /** Unsaved changes are dropped. */

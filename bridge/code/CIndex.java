@@ -4,15 +4,12 @@ import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 
-import bridge.Programs;
 import bridge.Req;
 import bridge.cmd.DecompileCmds;
 import bridge.program.Names;
 import bridge.program.Prog;
 
 import ghidra.app.decompiler.DecompileResults;
-import ghidra.app.decompiler.parallel.DecompilerCallback;
-import ghidra.app.decompiler.parallel.ParallelDecompiler;
 import ghidra.framework.data.DomainObjectAdapterDB;
 import ghidra.framework.model.DomainObjectChangeRecord;
 import ghidra.framework.model.DomainObjectChangedEvent;
@@ -44,8 +41,9 @@ import ghidra.util.task.TaskMonitor;
  *  that needs those makes them again. Lane only, but for the listener. */
 public final class CIndex implements DomainObjectListener {
     /** What is kept of a function: its C, packed, with the addresses and
-     *  types it names; or why it has none, and the seconds it was given. */
-    record Kept(byte[] code, long[] names, String[] types, String failed, int secs) {}
+     *  types it names, and whether it is the second decompiler's; or why it
+     *  has none, and the seconds it was given. */
+    record Kept(byte[] code, long[] names, String[] types, boolean second, String failed, int secs) {}
 
     /** Seconds one function of many may take: one the decompiler can't
      *  settle doesn't hold the rest. */
@@ -149,28 +147,12 @@ public final class CIndex implements DomainObjectListener {
             return;
         }
         if (until == null) todo.sort(Comparator.comparingLong((Function f) -> Prog.bodySize(f.getBody())).reversed()); // a long one last would run alone
-        DecompilerCallback<Void> each = new DecompilerCallback<>(p, d -> Programs.configure(d, p)) {
-            /** The queue has a monitor of its own, which hears of a cancel
-             *  only while it runs, not of one before. */
-            @Override
-            public Void process(Function f, TaskMonitor own) throws Exception {
-                return m.isCancelled() ? null : super.process(f, own);
-            }
-
-            @Override
-            public Void process(DecompileResults dr, TaskMonitor own) {
-                if (!own.isCancelled() && !m.isCancelled() && dr != null) keep(dr.getFunction(), dr, secs);
-                return null;
-            }
-        };
-        each.setTimeout(secs);
         r.m.setMessage("decompiling " + todo.size() + " functions");
         try {
-            ParallelDecompiler.decompileFunctions(each, todo, m);
+            Decompiler.each(p, todo, secs, m, dr -> keep(dr.getFunction(), dr, secs));
         } catch (CancelledException | CancellationException | InterruptedException e) {
             if (until == null || !until.isCancelled()) throw e;
         } finally {
-            each.dispose();
             if (System.nanoTime() - wrote > WRITE_NS) write(); // else as the program closes
         }
         r.checkCancelled();
@@ -182,16 +164,16 @@ public final class CIndex implements DomainObjectListener {
             try {
                 CCode.Read c = CCode.read(p, dr);
                 String[] types = c.types().stream().map(t -> typeNames.computeIfAbsent(t, x -> x)).toArray(String[]::new);
-                k = new Kept(c.code().pack(), c.names(), types, null, secs);
+                k = new Kept(c.code().pack(), c.names(), types, Decompiler.second(dr), null, secs);
             } catch (RuntimeException | StackOverflowError e) {
                 e.printStackTrace();
-                k = new Kept(null, new long[0], new String[0], "its C can't be read: " + e, 0);
+                k = new Kept(null, new long[0], new String[0], false, "its C can't be read: " + e, 0);
             }
         } else {
             boolean late = dr != null && dr.isTimedOut();
             String why = dr == null || dr.getErrorMessage() == null || dr.getErrorMessage().isBlank() ? "decompile failed"
                 : dr.getErrorMessage().trim();
-            k = new Kept(null, new long[0], new String[0], late ? "not decompiled in " + secs + " s" : why, late ? secs : 0);
+            k = new Kept(null, new long[0], new String[0], false, late ? "not decompiled in " + secs + " s" : why, late ? secs : 0);
         }
         made.put(f.getEntryPoint(), k);
         unwritten = true;
@@ -201,6 +183,12 @@ public final class CIndex implements DomainObjectListener {
     CCode get(Function f) {
         Kept k = made.get(f.getEntryPoint());
         return k == null || k.code == null ? null : CCode.unpack(k.code);
+    }
+
+    /** The answer has something of the C of `f`. */
+    public void used(Req r, Function f) {
+        Kept k = made.get(f.getEntryPoint());
+        if (k != null && k.second) r.second.add(Names.qn(f));
     }
 
     /** What a command does with a function's C; false: it has enough. */

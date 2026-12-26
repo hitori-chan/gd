@@ -361,6 +361,11 @@ Removing unreachable block (ram,0x0010000c): lost @ 0010000c`. Nor is what
 only a static key leads to in Linux, or a fault: a note says where that is,
 and what it calls.
 
+Ghidra's decompiler never ends with some functions that have the types of
+debug information. After five seconds gd starts a second one beside it that
+[lacks the rule at fault](GHIDRA.md#the-decompiler-and-types), and a note
+says when the C, or a row of any command that reads it, is from that one.
+
 ```console
 $ gd dec AGXArmFirmware::bootFirmware --grep timeout -C 1
 // AGXArmFirmware::bootFirmware @ fffffe0008e852a0

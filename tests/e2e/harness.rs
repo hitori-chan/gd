@@ -406,3 +406,19 @@ pub fn interrupted(c: Child) -> bool {
     assert!(err.contains("cancelled"), "interrupted: {err}");
     true
 }
+
+/// The functions' addresses.
+pub fn starts(db: &str) -> Vec<String> {
+    rows(&on(db, &["fn", "ls"]))
+        .iter()
+        .map(|f| f["address"].as_str().unwrap_or_default().to_string())
+        .collect()
+}
+
+/// The names `args` lists.
+pub fn names(db: &str, args: &[&str]) -> Vec<String> {
+    rows(&on(db, args))
+        .iter()
+        .map(|f| f["name"].as_str().unwrap_or_default().to_string())
+        .collect()
+}

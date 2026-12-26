@@ -36,14 +36,19 @@ reported and the rest still run. The source of each fixture in
 | `write` | `mutations` | `hello` | every write and its output: tags (of functions and other addresses), comments, `lvar` (a comment through a rename, a type and a prototype), `type create` (C, expressions, `struct S;`), `type field`, `type apply` (calling conventions), patches; `cg`; undo names, undo and redo |
 | | `project_lock` | `hello` | a project another process holds refused, its lock kept |
 | | `binary_export` | `hello` | `patch export`: the imported file with only the patched bytes changed |
-| | `patched_code` | `hello` | a patch that moves the instructions behind it, one over calls, one over an import's stub, one with a byte that stays; `patch rm`: the listing, the references and the C as they were; `fn noret` and `--off`, `sym rm` |
-| | `patched_arm` | `vcalls_arm.o` | a patch of a word that is no instruction and of the constants behind the code |
-| | `assembled` | `ports_x86.o`, `again_aarch64.o`, `again_thumb.o`, `plain_powerpc.o` | `patch asm`: the bytes LLVM reads as the text, where Ghidra leaves bits open; one it may have wrong refused; one it never comes to an end with, stopped by Ctrl-C; PowerPC's NOP |
-| | `patched_back` | `again_mips.o`, `unwind_arm.so` | `patch rm` in a delay slot, in half a word, beside a switch's table, over a stub: the listing, the C and the data as they were |
 | | `odd_names` | `odd.o` | functions named like addresses, an import named `--off`: an address is the address, with a note; `export` and `batch` |
 | | `narrowed` | `unwind.so` | a variable in a register given a shorter type; `export` and `batch` |
-| | `named` | `unwind.so`, `targets.so` | `patch asm` with names: a function's; an import's without a stub, one of several, and a number in octal refused |
 | | `export` | `hello` | `export` of one of each setting, `--analyze`, also one that Ctrl-C ends: the same settings and functions; `--fresh`, `batch`, `export`: the same file; an untouched program has none; what `--out` won't write over |
+| `patches` | `patched_code` | `hello` | a patch that moves the instructions behind it, one over calls, one over an import's stub, one with a byte that stays; `patch rm`: the listing, the references and the C as they were; `fn noret` and `--off`, `sym rm` |
+| | `patched_arm` | `vcalls_arm.o` | a patch of a word that is no instruction and of the constants behind the code |
+| | `patched_back` | `again_mips.o`, `unwind_arm.so` | `patch rm` in a delay slot, in half a word, beside a switch's table, over a stub: the listing, the C and the data as they were |
+| | `read_again` | `again_aarch64.o`, `again_thumb.o`, `again_mips.o`, `last_riscv64.o` | `fn noret` and `--off`: the code behind the call as the import had it, and the data; a call at a function's end |
+| | `kept_behind` | `kept.so` (stripped) | the same with work of someone's in that code: comments, a tag, a type, a function removed; and said of a caller that never returned already |
+| | `patched_ways` | `kept.so` | patches, `fn noret`, functions removed and made, in any order and taken back: code, references, variables and `export` are what they were; a call that never returned, gone; a loop without a way out; code in fill |
+| | `patched_parts` | `win_aarch64.dll` | the same where functions have parts elsewhere, gone to by a register: a patch in such a part, in the register and over a return |
+| | `patched_slots` | `slots_mips.o`, `slots_riscv64.o` | the same on MIPS: a patch in the delay slot of a call and of a jump, and one before a switch that is no instruction; on RISC-V, where calls are by a register |
+| `assembler` | `assembled` | `ports_x86.o`, `vcalls_arm.o`, `again_aarch64.o`, `again_thumb.o`, `plain_powerpc.o`, `ports_arm.so` | `patch asm`: the bytes LLVM reads as the text, where Ghidra leaves bits open; one it may have wrong refused; one it never comes to an end with, stopped by Ctrl-C; PowerPC's NOP |
+| | `named` | `unwind.so`, `targets.so` | `patch asm` with names: a function's; an import's without a stub, one of several, and a number in octal refused |
 | `cxx` | `cxx_classes` | `shapes` (stripped C++) | classes and bases from RTTI, `class slots`, x86-64 virtual calls |
 | | `virtual_calls` | `vcalls_*.o` | those of ARM, Thumb, MIPS and RISC-V, which clear the target's lowest bit first |
 | | `one_name` | `twins`, `twins.exe` | two files' classes of one name: rows for each, whose field it is, and a note |
@@ -63,18 +68,6 @@ reported and the rest still run. The source of each fixture in
 | | `stubs` | `ports_rv64.so`, `offsets_riscv64.so` | calls of imports by RISC-V's stubs, one only tail calls reach; addresses without `ram:` |
 | | `unread` | the three libraries | `fn gaps` in bytes never disassembled, `fn create` of them, ARM and Thumb |
 | | `alone` | `alone`, `alone_arm`, `alone_ppc64` | functions nothing refers to, and code that only looks like some: a handler, a computed jump's cases, an interpreter's labels; constants behind ARM code, numbers that are addresses by chance; a PowerPC prologue behind a call for more stack; returns behind a store at address 0; an image that ends where the address space does |
-| | `unwound` | `unwind.so` | functions the unwind tables alone name, one a tail call through the GOT took in, a call that doesn't return, a switch with no check of its index; `fn gaps --handlers` |
-| | `unwound_arm`, `unwound_pe` | `unwind_arm.so`, `unwind.dll` | the same by 32-bit ARM's table and a PE's: Thumb, constants after the code, a veneer to a PLT entry, a pointer typed by its symbol's size |
-| | `windows` | `win_i686.dll`, `win_x86_64.dll`, `win_aarch64.dll`, `win_aligned.dll`, `win_arm64x.dll` | functions with no entry in a PE's table, those behind another that jumps to them, ends at calls that never return, parts moved away, with an entry and without, a second table of x64 code, entries with impossible ends; a tag on an import |
-| | `never_returns` | `win_x86_64.dll` | `fn noret` and `--off`, prototypes that say so in five ways: where the callers end, what follows from it, undo, another analysis, `export` and `batch` |
-| | `unwound_parts` | `parts.so` | a function to its entry's end: cases that look like functions, a trap after a call that returns, one that a single jump leads to, one that is a jump to the next; who never returns: not `complain`, which one function ends in a call of and another goes on after, also after `fn noret` and `--off` |
-| | `read_again` | `again_aarch64.o`, `again_thumb.o`, `again_mips.o`, `last_riscv64.o` | `fn noret` and `--off`: the code behind the call as the import had it, and the data; a call at a function's end |
-| | `kept_behind` | `kept.so` (stripped) | the same with work of someone's in that code: comments, a tag, a type, a function removed; and said of a caller that never returned already |
-| | `patched_ways` | `kept.so` | patches, `fn noret`, functions removed and made, in any order and taken back: code, references, variables and `export` are what they were; a call that never returned, gone; a loop without a way out; code in fill |
-| | `patched_parts` | `win_aarch64.dll` | the same where functions have parts elsewhere, gone to by a register: a patch in such a part, in the register and over a return |
-| | `patched_slots` | `slots_mips.o`, `slots_riscv64.o` | the same on MIPS: a patch in the delay slot of a call and of a jump, and one before a switch that is no instruction; on RISC-V, where calls are by a register |
-| | `unwound_cold` | `cold.so` | functions gcc cut in two: a switch whose first case is far away, jumps into the middle of a part and back, one a condition leads to; the options of an analysis are the user's again after it |
-| | `unwound_pads` | `pads.so`, `pads_sym.so`, `pads.debug` | a part that starts where the unwinder goes, stripped and with the symbols of a debug file |
 | | `threaded` | `threaded_x64`, `threaded_masked`, `threaded_looped` | an interpreter whose 70 instructions each end with a jump by the one table; one of 64, which Ghidra reads itself; one whose 64 go back to one jump |
 | | `checked` | `checked.o` | `-O0` switches without unwind tables: every case |
 | | `unchecked` | `unchecked` | switches with no check of the index and no unwind tables, bounded by the symbols, their tables one behind the other: every case, and none of the other's |
@@ -87,7 +80,14 @@ reported and the rest still run. The source of each fixture in
 | | `registers_behind_ram` | made by the test | registers behind that RAM, far from the program |
 | | `miswritten` | `undefined_riscv64.o`, `undefined_powerpc64le.o` | a store's offset, the TOC's loads |
 | | `fatal` | `fatal_riscv64.o`, `fatal_x86_64.o` | functions that end in a call that never returns: by unwind tables whose relocations Ghidra writes as 0, and before padding; half of an address, which is no reference |
-| | `linux` | `kernel_x86_64.o`, `kernel_terse.o` (no files and lines), `kernel_aarch64.o` | Linux's tables (warnings, static keys, faults) and sizes of symbols: whose code is whose, a warning's C and the arguments its message asks for, what `dec` says it lacks |
+| `unwind` | `unwound` | `unwind.so` | functions the unwind tables alone name, one a tail call through the GOT took in, a call that doesn't return, a switch with no check of its index; `fn gaps --handlers` |
+| | `unwound_arm`, `unwound_pe` | `unwind_arm.so`, `unwind.dll` | the same by 32-bit ARM's table and a PE's: Thumb, constants after the code, a veneer to a PLT entry, a pointer typed by its symbol's size |
+| | `windows` | `win_i686.dll`, `win_x86_64.dll`, `win_aarch64.dll`, `win_aligned.dll`, `win_arm64x.dll` | functions with no entry in a PE's table, those behind another that jumps to them, ends at calls that never return, parts moved away, with an entry and without, a second table of x64 code, entries with impossible ends; a tag on an import |
+| | `never_returns` | `win_x86_64.dll` | `fn noret` and `--off`, prototypes that say so in five ways: where the callers end, what follows from it, undo, another analysis, `export` and `batch` |
+| | `unwound_parts` | `parts.so` | a function to its entry's end: cases that look like functions, a trap after a call that returns, one that a single jump leads to, one that is a jump to the next; who never returns: not `complain`, which one function ends in a call of and another goes on after, also after `fn noret` and `--off` |
+| | `unwound_cold` | `cold.so` | functions gcc cut in two: a switch whose first case is far away, jumps into the middle of a part and back, one a condition leads to; the options of an analysis are the user's again after it |
+| | `unwound_pads` | `pads.so`, `pads_sym.so`, `pads.debug` | a part that starts where the unwinder goes, stripped and with the symbols of a debug file |
+| `linux` | `kernel` | `kernel_x86_64.o`, `kernel_terse.o` (no files and lines), `kernel_aarch64.o` | Linux's tables (warnings, static keys, faults) and sizes of symbols: whose code is whose, a warning's C and the arguments its message asks for, what `dec` says it lacks |
 | | `linked` | `kernel_linked` | a linked kernel whose returns are jumps: what does nothing isn't a thunk; calls through a register, by thunks with two names |
 | | `variants` | `plain_*.o` | PowerPC, 68000 and 32-bit RISC-V files that name no variant, and three that do (e500, ColdFire, Andes): the language each is loaded as |
 | | `undefined` | `undefined_*.o`, `undefined_win*.obj` | variables an object file leaves undefined, on eight processors and Windows: each place by its own name; the program's bytes and hash are the file's |

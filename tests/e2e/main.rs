@@ -8,6 +8,7 @@
 #[macro_use]
 mod harness;
 
+mod assembler;
 mod bridge;
 mod bytes;
 mod code;
@@ -16,13 +17,16 @@ mod diff;
 mod golang;
 mod gui;
 mod images;
+mod linux;
 mod memory;
 mod objc;
+mod patches;
 mod ports;
 mod program;
 mod read;
 mod rust;
 mod script;
 mod search;
+mod unwind;
 mod workspace;
 mod write;

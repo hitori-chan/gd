@@ -42,8 +42,8 @@ like that too. Check a Ghidra API's signature with `javap -cp <jar>
 ## Test
 
 ```sh
-cargo test                                # everything, with real Ghidra
 cargo test --test e2e cxx                 # one subject of the e2e tests
+cargo test --test e2e                     # all of them, with real Ghidra
 cargo test --test e2e -- --nocapture      # each phase's time as it ends
 ./scripts/dev.sh check                    # all that needs no Ghidra: formats, lints, unit, stand-in and docs tests
 ```
@@ -62,18 +62,18 @@ before a release after its review, with [retruth](#retruth).
 GitHub runs `./scripts/dev.sh check` on each push to `main` and each pull
 request. The e2e tests need Ghidra and a full JDK, so run those yourself:
 without them they fail. Three subjects run at once, their bridges on 1 GB of
-heap. All of them take nine minutes on a 16 GB laptop (December 2026), as
-long as `ports` does alone; any other subject takes at most two. [Each phase
-and its fixtures](tests/e2e/README.md) have a page beside them.
+heap: all of them take seven minutes on a 16 GB laptop (December 2026), none
+much more than two. [Each phase and its fixtures](tests/e2e/README.md) have a
+page beside them.
 
 | Subject | Covers |
 |---|---|
 | `program`, `workspace` | imports, unsaved writes, aliases, settings, `prune` |
 | `read`, `search`, `bytes` | lists, targets, `dec`, `dis`, searches, raw bytes, layouts |
-| `write` | every write, its undo, `export`, `patch export` |
+| `write`, `patches`, `assembler` | every write, its undo, `export`; patches and `fn noret`, taken back in any order; `patch asm` |
 | `code`, `memory` | accesses, call arguments, `xref to` memory and tables |
 | `cxx`, `objc`, `golang`, `rust` | classes and virtual calls, messages, Go's tables, Rust's literals |
-| `ports` | the recovery passes, on every processor and format they know |
+| `ports`, `unwind`, `linux` | the recovery passes, on every processor and format they know; Linux's images and modules |
 | `images`, `diff` | kernelcaches, dyld shared caches, two builds compared |
 | `bridge`, `gui`, `script` | the protocol, a project another Ghidra serves, scripts and `java` |
 

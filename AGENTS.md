@@ -53,8 +53,9 @@ The commonest; [Ghidra notes](docs/GHIDRA.md) has the rest.
 
 ## Before you commit
 
-1. `./scripts/dev.sh check` and `cargo test` pass. While working, run the
-   subject you changed: `cargo test --test e2e cxx`.
+1. `./scripts/dev.sh check` and the e2e subjects your change touches pass:
+   `cargo test --test e2e cxx`. All of `cargo test` runs once, before a
+   push, when nothing more is to change: not after each fix.
 2. The change follows [Commits and
    versions](CONTRIBUTING.md#commits-and-versions): one logical change, a
    conventional message with a short body and no tool attribution, a test

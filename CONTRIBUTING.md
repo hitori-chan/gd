@@ -48,6 +48,10 @@ cargo test --test e2e -- --nocapture      # each phase's time as it ends
 ./scripts/dev.sh check                    # all that needs no Ghidra: formats, lints, unit, stand-in and docs tests
 ```
 
+While you work, run the check and the subjects your change touches. Run
+everything once, when nothing more is to change: before a push, and
+before a release after its review, with [retruth](#retruth).
+
 | Suite | Where | Runs against |
 |---|---|---|
 | unit tests | `src/` | the Rust code alone: filters, query plans, rendering, the CLI's definition, settings, finding Ghidra and the JDK, the matching of two builds |

@@ -11,7 +11,7 @@ use crate::cmds::images::{self, Input};
 use crate::cmds::program::rel_to_cwd;
 use crate::cmds::{message, object, shell_word};
 use crate::config::tilde;
-use crate::error::{Code, Error};
+use crate::error::{Code, Error, GOES_ON};
 use crate::used;
 use crate::workspace::{self, Entry, Part};
 use anyhow::{Context, Result, anyhow};
@@ -85,7 +85,8 @@ pub fn open(app: &App, session: &mut Option<Session>, a: &OpenArgs) -> Result<St
 
 /// What the bridge says of the program, and the hash of its file.
 fn info(s: &mut Session) -> Result<(Json, Option<String>)> {
-    let mut d = s.client.call("program_info", json!({ "detail": "meta" }))?;
+    let meta = json!({ "detail": "meta" });
+    let mut d = s.client.call_behind("program_info", meta)?;
     let mut sha = None;
     if let Some(d) = d.as_object_mut() {
         d.remove("state");
@@ -102,10 +103,30 @@ fn there(app: &App, s: &mut Session, a: &OpenArgs, label: &str, mut d: Json) -> 
     }
     let r = s
         .client
-        .call("analyze", json!({"save": true, "recover": !a.no_recover}))?;
+        .call("analyze", json!({"save": true, "recover": !a.no_recover}))
+        .map_err(|e| {
+            goes_on(
+                e,
+                "analysis",
+                label,
+                &format!("gd open {}", shell_word(label)),
+            )
+        })?;
     merge_recovery(&mut d, &r);
     d["functions"] = r.get("functions").cloned().unwrap_or(d["functions"].take());
     opened(app, label, "analyzed", &d)
+}
+
+/// The error for a job that goes on without gd, with what waits for it.
+fn goes_on(e: Error, what: &str, label: &str, open: &str) -> Error {
+    let Error::GoesOn { job, .. } = e else {
+        return e;
+    };
+    Error::hinted(
+        Code::Cancelled,
+        format!("stopped by SIGTERM: the {what} of {label} goes on in the bridge (job {job})"),
+        [format!("`{open}` waits for it"), GOES_ON.to_string()],
+    )
 }
 
 /// `--language`, `--base` and `--btf` say how a file is loaded: an error for
@@ -330,7 +351,14 @@ impl Opening<'_> {
         if failed && !exists && self.is_in(&project) {
             return Ok(None);
         }
-        let r = imported?;
+        if matches!(imported, Err(Error::Timeout(_))) {
+            input.leave();
+        }
+        let r = imported.map_err(|e| {
+            let name = a.name.as_ref();
+            let name = name.map_or(String::new(), |n| format!(" --name {}", shell_word(n)));
+            goes_on(e, "import", alias, &format!("{}{name}", self.command()))
+        })?;
         used::made(&project, alias, entry, seen.as_deref());
         self.record()?;
         let mut d = json!({"program": alias});

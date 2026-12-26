@@ -48,7 +48,8 @@ gd (Rust, per call)                    Ghidra JVM (resident, one per project)
    an import), binds its socket, then writes the endpoint file.
 4. **Send the request** and wait for its reply. A command over a second
    gets a status line on a terminal from `jobs` on a second connection;
-   Ctrl-C sends `cancel` (`watch.rs`).
+   Ctrl-C sends `cancel`, SIGTERM leaves an import or an analysis alone
+   (`watch.rs`).
 5. **Print**: rows through the query plan and a renderer, an object, or
    text; the reply's `notes` go to stderr as `[gd] …` lines.
 
@@ -387,9 +388,13 @@ Made on purpose; change them only with a reason.
   and `ls | grep -E` has to stand in for it.
 - **Rows leave out what they'd repeat or leave empty**: null, false and
   default fields, and a `function` its `loc` names.
-- **No detached jobs.** A command waits for its job; Ctrl-C cancels it.
-  A job that outlives its reply's timeout keeps running in the bridge, and
-  `gd status` shows it.
+- **No job starts detached.** A command waits for its job; Ctrl-C cancels
+  it. A job that outlives its reply's timeout keeps running in the bridge,
+  and `gd status` shows it. So does an import or an analysis whose gd gets
+  SIGTERM: agents run commands under `timeout`, and each run would start
+  the import over. gd first waits until the import has `loaded` a copy that
+  gd made (a slice, a kext), and deletes. Other jobs leave nothing in the
+  project for the next command, and are cancelled.
 
 ### The workspace and settings
 

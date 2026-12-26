@@ -72,7 +72,8 @@ A program is made of one file, or one part of it, as that was then:
   one gd didn't import the hash tells here too; a note says so if it has
   none.
 - A second `gd open` of a file that is just being imported waits, and opens
-  what the first one made.
+  what the first one made; also when a `timeout` ended the first one, whose
+  import [goes on](USAGE.md#long-commands).
 
 ```console
 $ gd open AGXG15C_1483.macho --name kext
@@ -223,7 +224,7 @@ The workspace's programs, then the project's others.
 |---|---|
 | `gd save` | save the program |
 | `gd close [--no-save]` | save the project's programs (or drop what changed since the last save, which stops a busy or stuck bridge, too) and stop its bridge; when one can't be saved, say why and leave the bridge running; one that doesn't answer is terminated, which saves too, and it is an error when that didn't save everything; refused of a project open in [Ghidra's GUI](USAGE.md#ghidras-gui) |
-| `gd status` | the running bridges: `project`, `pid`, `program`, `also` (other programs open), `up`, `ghidra`; `gui` when it is Ghidra's GUI; of a busy one, `busy` (the command it runs), `for` how long, `doing` (what it is at, and how far), `client` (the pid of the gd that asked) and how many are `queued`; one that gives no answer in 5 s has `doing` say so |
+| `gd status` | the running bridges: `project`, `pid`, `program`, `also` (other programs open), `up`, `ghidra`; `gui` when it is Ghidra's GUI; of a busy one, `busy` (the command it runs), `for` how long, `doing` (what it is at, and how far), `client` (the pid of the gd that waits for it, if one does) and how many are `queued`; one that gives no answer in 5 s has `doing` say so |
 
 ```console
 $ gd status

@@ -97,6 +97,9 @@ impl WireError {
     }
 }
 
+/// Of a job that goes on without the gd that asked for it.
+pub const GOES_ON: &str = "`gd status` shows how far it is, `gd close` stops it";
+
 /// Library error enum.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -137,6 +140,10 @@ pub enum Error {
     #[error("{0}")]
     Timeout(String),
 
+    /// gd is told to stop, its job isn't (`watch.rs`).
+    #[error("stopped by SIGTERM: {cmd} goes on in the bridge (job {job})")]
+    GoesOn { cmd: String, job: u64 },
+
     #[error("doctor: a check failed (FAIL rows)")]
     DoctorFailed,
 
@@ -172,6 +179,7 @@ impl Error {
                 "--timeout SECS waits longer (0: as long as it takes)",
                 "`gd status` shows what the bridge is busy with",
             ],
+            Error::GoesOn { .. } => &[GOES_ON],
             _ => &[],
         };
         own.iter().map(|s| (*s).to_string()).collect()

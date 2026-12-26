@@ -95,6 +95,12 @@ impl Input {
             _scratch: None,
         }
     }
+
+    /// The bridge may still read it: a copy stays, for the next `gd open`
+    /// of a part to delete.
+    pub fn leave(self) {
+        std::mem::forget(self);
+    }
 }
 
 /// An error for a compressed file, as Linux's modules come: no loader reads it.

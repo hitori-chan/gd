@@ -34,10 +34,14 @@ public final class Lane {
         private volatile String message;
         /** What the job changed is kept: a cancel is too late. */
         private boolean kept;
+        /** An import has read its file, which may be its client's copy. */
+        private volatile boolean loaded;
 
         Monitor() { super(true); }
 
         @Override public void kept() { kept = true; }
+
+        @Override public void loaded() { loaded = true; }
 
         @Override public void setCancelEnabled(boolean enable) {}
 
@@ -317,6 +321,7 @@ public final class Lane {
         long max = j.monitor.getMaximum();
         if (max > 0) Json.putAll(o, "progress", j.monitor.getProgress(), "maximum", max);
         if (j.monitor.getMessage() != null) o.addProperty("message", j.monitor.getMessage());
+        if (j.monitor.loaded) o.addProperty("loaded", true);
         if (j.monitor.isCancelled() && !j.finished()) o.addProperty("cancel_requested", true);
         if (j.error != null) o.addProperty("error", j.error);
         return o;

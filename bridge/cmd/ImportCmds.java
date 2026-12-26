@@ -258,6 +258,7 @@ public final class ImportCmds {
         // Commit the project so the new file is durable even if the JVM is
         // killed before the store's periodic commit.
         r.programs.commit();
+        r.loaded();
         return df;
     }
 }

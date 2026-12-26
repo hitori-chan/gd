@@ -33,9 +33,11 @@ public final class Req {
         void run() throws Exception;
     }
 
-    /** A job's monitor, which is told when what the job changed stays. */
+    /** A job's monitor, which is told when what the job changed stays, and
+     *  when an import has read its file. */
     interface Keeps {
         void kept();
+        void loaded();
     }
 
     public final Programs programs;
@@ -313,6 +315,11 @@ public final class Req {
     /** What the request has changed so far stays, cancelled or not. */
     public void kept() {
         if (m instanceof Keeps k) k.kept();
+    }
+
+    /** The file the request names is read: it may go. */
+    public void loaded() {
+        if (m instanceof Keeps k) k.loaded();
     }
 
     public void tx(String name, Body body) throws Exception {

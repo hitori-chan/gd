@@ -1,7 +1,11 @@
-//! A bridge call in the foreground: Ctrl-C (or SIGTERM, SIGHUP) cancels
-//! its job — else the bridge keeps the program lane busy with it after gd
-//! exits — and on a terminal one status line on stderr shows the job's
-//! progress, or the job it waits behind.
+//! A bridge call in the foreground: Ctrl-C (or SIGHUP) cancels its job —
+//! else the bridge keeps the program lane busy with it after gd exits — and
+//! on a terminal one status line on stderr shows the job's progress, or the
+//! job it waits behind.
+//!
+//! SIGTERM is what `timeout 60 gd …` sends. An import or an analysis then
+//! goes on without gd (`Alone`), or the next one under the same `timeout`
+//! would start over, for ever. Any other job is cancelled, as by Ctrl-C.
 //!
 //! One watcher thread per process, started with the first call, polls a
 //! shared slot: each call only records itself there (no thread or signal
@@ -9,8 +13,10 @@
 //! second connection (control commands answer while the lane works), so
 //! quick calls never draw anything.
 
+use std::net::Shutdown;
+use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -20,16 +26,19 @@ use crate::client::{BridgeClient, Sibling};
 use crate::error::exitcode::INTERRUPTED as INTERRUPTED_STATUS;
 use crate::notes::put;
 
-/// Set by a stop signal.
-static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+/// What the signals so far ask for: nothing, that gd ends, or that its job
+/// does too.
+static ASKED: AtomicU8 = AtomicU8::new(0);
+const LEAVE: u8 = 1;
+const STOP: u8 = 2;
 /// Set once the job was told to stop.
 static CANCELLED: AtomicBool = AtomicBool::new(false);
 
-/// The signals that cancel the watched job.
 const SIGNALS: [libc::c_int; 3] = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP];
 
-extern "C" fn on_signal(_: libc::c_int) {
-    if INTERRUPTED.swap(true, Ordering::SeqCst) && CANCELLED.load(Ordering::SeqCst) {
+extern "C" fn on_signal(sig: libc::c_int) {
+    let asks = if sig == libc::SIGTERM { LEAVE } else { STOP };
+    if ASKED.fetch_max(asks, Ordering::SeqCst) != 0 && CANCELLED.load(Ordering::SeqCst) {
         // A second signal: leave now. Not before the cancel is sent, or the
         // job runs on (`timeout` signals twice, at once).
         // SAFETY: _exit is async-signal-safe.
@@ -39,7 +48,7 @@ extern "C" fn on_signal(_: libc::c_int) {
 
 /// A stop signal arrived: no new call should start.
 pub fn interrupted() -> bool {
-    INTERRUPTED.load(Ordering::SeqCst)
+    ASKED.load(Ordering::SeqCst) != 0
 }
 
 /// First status line after this long; polls after that.
@@ -57,6 +66,34 @@ struct Call {
     since: Instant,
     show: bool,
     sibling: Sibling,
+    alone: Option<Alone>,
+    /// The job that goes on without gd.
+    left: Option<u64>,
+}
+
+/// A job that can go on without gd: what it makes is in the project.
+struct Alone {
+    /// gd's wait for the reply ends when this is shut down.
+    wait: UnixStream,
+    /// It reads a copy gd made and deletes: not before that is read.
+    copy: bool,
+}
+
+impl Alone {
+    fn of(client: &BridgeClient, cmd: &str, args: &Json) -> Option<Self> {
+        let copy = match cmd {
+            "analyze" => false,
+            "import" => args["path"] != args["origin"],
+            _ => return None,
+        };
+        let wait = client.stream().ok()?;
+        Some(Self { wait, copy })
+    }
+
+    /// It can from now on.
+    fn can(&self, job: &Json) -> bool {
+        !self.copy || job["loaded"] == true
+    }
 }
 
 #[derive(Default)]
@@ -103,7 +140,8 @@ pub struct Watch {
 
 impl Watch {
     /// Watch `cmd`, about to be sent by `client`. `show`: draw the line.
-    pub fn start(client: &BridgeClient, cmd: &str, show: bool) -> Self {
+    pub fn start(client: &BridgeClient, cmd: &str, args: &Json, show: bool) -> Self {
+        let alone = Alone::of(client, cmd, args);
         let mut s = slot();
         s.generation += 1;
         s.call = Some(Call {
@@ -111,10 +149,20 @@ impl Watch {
             since: Instant::now(),
             show,
             sibling: client.sibling_args(),
+            alone,
+            left: None,
         });
         Self {
             generation: s.generation,
         }
+    }
+
+    /// The job, if it goes on without gd.
+    #[must_use]
+    pub fn left(&self) -> Option<u64> {
+        let s = slot();
+        let call = s.call.as_ref().filter(|_| s.generation == self.generation);
+        call.and_then(|c| c.left)
     }
 }
 
@@ -135,11 +183,15 @@ fn run() {
     let me = crate::client::client_id();
     let mut conn: Option<(PathBuf, BridgeClient)> = None;
     let (mut seen, mut next, mut cancelled) = (0u64, FIRST, 0u64);
-    let mut stopped: Option<Instant> = None;
+    // Since when a signal is there with no call; and with one that has no
+    // job, as when its answer is on the way.
+    let (mut idle, mut jobless) = (None, None);
+    let over =
+        |since: &mut Option<Instant>| since.get_or_insert_with(Instant::now).elapsed() >= GRACE;
     loop {
         std::thread::sleep(TICK);
-        let stop = interrupted();
-        let leave = stop && stopped.get_or_insert_with(Instant::now).elapsed() >= GRACE;
+        let asked = ASKED.load(Ordering::SeqCst);
+        let stop = asked != 0;
         let (generation, cmd, since, show, sibling) = {
             let s = slot();
             match &s.call {
@@ -152,12 +204,13 @@ fn run() {
                 ),
                 // Between calls a signal ends the process, as by default.
                 // SAFETY: plain process exit.
-                None if leave => unsafe { libc::_exit(INTERRUPTED_STATUS) },
+                None if stop && over(&mut idle) => unsafe { libc::_exit(INTERRUPTED_STATUS) },
                 None => continue,
             }
         };
+        idle = None;
         if generation != seen {
-            (seen, next) = (generation, FIRST);
+            (seen, next, jobless) = (generation, FIRST, None);
         }
         let cancel = stop && cancelled != generation;
         if !cancel && !(show && since.elapsed() >= next) {
@@ -180,7 +233,7 @@ fn run() {
             let (Some((_, c)), Some(job)) = (conn.as_mut(), job) else {
                 // Nothing to cancel by id: not there yet, or done and its
                 // answer on the way.
-                if leave {
+                if over(&mut jobless) {
                     put(&format!(
                         "[gd] interrupted: whether {cmd} was done isn't known\n"
                     ));
@@ -189,10 +242,31 @@ fn run() {
                 }
                 continue;
             };
+            jobless = None;
+            if asked == LEAVE
+                && job.view["state"] == "running"
+                && let Some(call) = &mut s.call
+                && let Some(alone) = &call.alone
+            {
+                if alone.can(&job.view) {
+                    call.left = Some(job.id);
+                    let _ = alone.wait.shutdown(Shutdown::Both);
+                    cancelled = generation;
+                }
+                continue;
+            }
             cancelled = generation;
             // Over our own status line on a terminal; plain text elsewhere.
             let clear = if show { "\r\x1b[K" } else { "" };
-            put(&format!("{clear}[gd] cancelling job {} ({cmd})…\n", job.id));
+            let behind = job.ahead.as_ref().map_or(String::new(), |a| {
+                let doing = doing(a).map_or(String::new(), |d| format!(": {d}"));
+                format!(", which waits for job {}{doing}", named(a))
+            });
+            put(&format!(
+                "{clear}[gd] cancelling job {} ({cmd}){}…\n",
+                job.id,
+                crate::render::printable(&behind)
+            ));
             s.shown = false;
             drop(s);
             let _ = c.call("cancel", json!({ "job_id": job.id }));
@@ -240,11 +314,9 @@ fn status_line(cmd: &str, job: Option<&Ours>, elapsed: Duration) -> String {
         return format!("[gd] {cmd}… {secs}s");
     };
     if let Some(a) = &job.ahead {
-        let s = |k: &str| a.get(k).and_then(Json::as_str).unwrap_or("?");
-        let id = a.get("id").and_then(Json::as_u64).unwrap_or(0);
         return format!(
-            "[gd] {cmd}: waiting for job {id} ({}) to finish… {secs}s",
-            s("cmd")
+            "[gd] {cmd}: waiting for job {} to finish… {secs}s",
+            named(a)
         );
     }
     let mut line = format!("[gd] {cmd}");
@@ -258,6 +330,12 @@ fn status_line(cmd: &str, job: Option<&Ours>, elapsed: Duration) -> String {
     }
     line.push_str(&format!(" {secs}s"));
     line
+}
+
+/// `7 (decompile)`
+fn named(job: &Json) -> String {
+    let id = job["id"].as_u64().unwrap_or(0);
+    format!("{id} ({})", job["cmd"].as_str().unwrap_or("?"))
 }
 
 /// What a job (as the bridge shows it) is at: its message and how far it is.
@@ -317,6 +395,7 @@ mod tests {
             "[gd] decompile: waiting for job 7 (decompile) to finish… 3s"
         );
         assert_eq!(ours(&jobs, "gd-1").unwrap().id, 7);
+        assert_eq!(named(&o.ahead.unwrap()), "7 (decompile)");
         assert!(ours(&jobs, "gd-4").is_none(), "another client's job");
     }
 

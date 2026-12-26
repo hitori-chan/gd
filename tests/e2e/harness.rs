@@ -394,17 +394,25 @@ pub fn interrupt(c: Child) {
 
 /// The same; false for one that was done before.
 pub fn interrupted(c: Child) -> bool {
+    let Some(err) = signalled(c, libc::SIGINT) else {
+        return false;
+    };
+    assert!(err.contains("cancelled"), "interrupted: {err}");
+    true
+}
+
+/// What a gd that gets `sig` twice at once says; None: it was done before.
+pub fn signalled(c: Child, sig: i32) -> Option<String> {
     for _ in 0..2 {
-        assert_eq!(unsafe { libc::kill(c.id() as i32, libc::SIGINT) }, 0);
+        assert_eq!(unsafe { libc::kill(c.id() as i32, sig) }, 0);
     }
     let out = c.wait_with_output().unwrap();
     let err = String::from_utf8_lossy(&out.stderr).into_owned();
     if out.status.success() {
-        return false;
+        return None;
     }
-    assert_eq!(out.status.code(), Some(130), "interrupted: {err}");
-    assert!(err.contains("cancelled"), "interrupted: {err}");
-    true
+    assert_eq!(out.status.code(), Some(130), "signal {sig}: {err}");
+    Some(err)
 }
 
 /// The functions' addresses.

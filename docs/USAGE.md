@@ -186,10 +186,17 @@ error: project ~/gd-projects/agx is locked by pid 41213
   big decompile, or any command waiting behind another client's job)
   shows one status line on a terminal: the job's step, its progress and
   the time so far, or the job it waits behind.
-- Ctrl-C (or SIGTERM, SIGHUP) cancels the job in the bridge, where it
-  would otherwise keep running; gd exits 130. Another one, once the cancel
-  is sent, exits without waiting for the job to stop. A cancelled import
-  says what it left.
+- Ctrl-C (or SIGHUP) cancels the job in the bridge, where it would
+  otherwise keep running; gd exits 130. Another one, once the cancel is
+  sent, exits without waiting for the job to stop. A cancelled import says
+  what it left.
+- SIGTERM, which `timeout 60 gd open BIG` sends, ends gd but not an import
+  or an analysis: that goes on in the bridge, and is saved there. Of a file's
+  slice, kext or image gd ends once the bridge has read it. The next
+  `gd open BIG` waits for the job, for as long as it is given, and opens the
+  program; with `--analyze` or `--fresh` the job would start again. `gd status` shows how far it is; `gd close` stops it. Any other
+  job SIGTERM cancels, as Ctrl-C does; what `find c` has decompiled by then
+  is kept.
 
 ### Timeouts
 

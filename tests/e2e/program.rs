@@ -11,7 +11,14 @@ fn program() {
     subject(
         "program",
         &[],
-        phases![open, second_program, unsaved_writes, cut_short, teardown],
+        phases![
+            open,
+            second_program,
+            unsaved_writes,
+            cut_short,
+            goes_on,
+            teardown
+        ],
     );
 }
 
@@ -208,6 +215,64 @@ fn cut_short() {
     );
     assert_eq!(named().trim(), "cut");
     gd_ok(&["rm", "cut", "--force"]);
+}
+
+/// SIGTERM, as `timeout` sends it: an import and an analysis go on.
+fn goes_on() {
+    let jobs = || json_obj("jobs", &gd_ok(&["raw", "jobs"]));
+    // Stopped once its job is there, for as long as it takes to be in time.
+    let stopped = |args: &[&str], again: &dyn Fn()| {
+        for _ in 0..10 {
+            let c = spawn(&ws(), args, &[], Stdio::null());
+            let from = format!("gd-{}", c.id());
+            let job = loop {
+                let j = jobs();
+                let mut all = vec![j["active"].clone()];
+                all.extend(j["recent"].as_array().unwrap().clone());
+                let is = |j: &&Json| {
+                    j["from"] == from.as_str() && (j["cmd"] == "import" || j["cmd"] == "analyze")
+                };
+                if let Some(j) = all.iter().find(is) {
+                    break j["id"].clone();
+                }
+            };
+            if let Some(err) = signalled(c, libc::SIGTERM) {
+                return (job, err);
+            }
+            again();
+        }
+        panic!("done before it was stopped: {args:?}");
+    };
+    let ended = |job: &Json| {
+        wait_for_jobs(0);
+        let j = json_obj(
+            "job",
+            &gd_ok(&["raw", "jobs", &format!("{{\"job_id\": {job}}}")]),
+        );
+        assert_eq!(j["state"], "done", "{j}");
+    };
+    std::fs::copy(ws().join("shapes"), ws().join("on")).unwrap();
+    std::fs::copy(fixtures().join("fat.o"), ws().join("part.o")).unwrap();
+    // A slice is read from a copy, which goes with the gd that made it.
+    for (file, alias) in [("on", "on"), ("part.o", "part")] {
+        let gone = || drop(gd_ok(&["rm", alias, "--force"]));
+        let (job, err) = stopped(&["open", file], &gone);
+        let said =
+            format!("stopped by SIGTERM: the import of {alias} goes on in the bridge (job {job})");
+        assert!(
+            err.contains(&said) && err.contains(&format!("/{file}` waits for it")),
+            "{err}"
+        );
+        // The next one waits for that import, and makes none.
+        let d = json_obj("open", &gd_ok(&["open", file]));
+        assert!(d["program"] == alias && d["analyzed"] != false, "{d}");
+        ended(&job);
+    }
+    let (job, err) = stopped(&["open", "on", "--analyze"], &|| {});
+    assert!(err.contains("the analysis of on goes on"), "{err}");
+    ended(&job);
+    gd_ok(&["rm", "on", "--force"]);
+    gd_ok(&["rm", "part", "--force"]);
 }
 
 fn teardown() {

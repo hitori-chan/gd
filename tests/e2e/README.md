@@ -14,6 +14,7 @@ reported and the rest still run. The source of each fixture in
 | | `second_program` | `hello` | a second alias, `--no-analyze`, `-d`, `status` with both |
 | | `unsaved_writes` | `hello`, `shapes`, `pac.o` | writes kept over imports, a failed `--fresh`, room made for others, SIGTERM |
 | | `cut_short` | `shapes` | an import that Ctrl-C or the bridge's death ends: no program, and the next `open` imports the file |
+| | `goes_on` | `shapes`, `fat.o` | an import, one of a slice and an analysis that SIGTERM leaves: each ends in the bridge, and the next `open` waits for it |
 | | `teardown` | | `proj rm` |
 | `workspace` | `aliases_and_settings` | | `.gd.toml` found from a subdirectory, `use`, `ls`, `rm`, aliases |
 | | `a_file_changes` | a copy of `hello` | two `open`s of one file at once: one program; the file written again, the same and changed: the note, and `--fresh` |

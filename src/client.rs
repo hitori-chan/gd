@@ -38,7 +38,7 @@ pub struct BridgeClient {
     long: Option<Duration>,
     /// Reconnect retry budget (`timeout.connect`).
     connect: Duration,
-    /// Watch calls (Ctrl-C cancels the job); `Some(true)` also draws a
+    /// Watch calls (a signal ends them); `Some(true)` also draws a
     /// status line. None: no watch (a watcher's own connection).
     watch: Option<bool>,
 }
@@ -190,16 +190,48 @@ impl BridgeClient {
 
     /// Run `cmd` (args: an object, or `Json::Null` for none).
     pub fn call(&mut self, cmd: &str, args: Json) -> Result<Json> {
+        self.call_in(if is_long(cmd) { self.long } else { self.short }, cmd, args)
+    }
+
+    /// `call`, however short the command: it may wait behind a job as long
+    /// as a long one runs.
+    pub fn call_behind(&mut self, cmd: &str, args: Json) -> Result<Json> {
+        self.call_in(self.long, cmd, args)
+    }
+
+    fn call_in(&mut self, timeout: Option<Duration>, cmd: &str, args: Json) -> Result<Json> {
         if self.watch.is_some() && crate::watch::interrupted() {
             return Err(WireError::new(Code::Cancelled, "interrupted").into());
         }
-        let timeout = if is_long(cmd) { self.long } else { self.short };
+        self.mend()?;
         // Any call may wait behind another client's long job: watched, so
         // the wait shows and Ctrl-C cancels it (nothing shows under 1 s).
-        let _watch = self
+        let watch = self
             .watch
-            .map(|show| crate::watch::Watch::start(self, cmd, show));
-        self.send(cmd, args, timeout)
+            .map(|show| crate::watch::Watch::start(self, cmd, &args, show));
+        let reply = self.send(cmd, args, timeout);
+        match watch.and_then(|w| w.left()) {
+            // the wait was ended: an error of the job's own is that
+            Some(job) if reply.is_err() && self.poisoned => Err(Error::GoesOn {
+                cmd: cmd.to_string(),
+                job,
+            }),
+            _ => reply,
+        }
+    }
+
+    /// Its connection once more, for the watcher to end a wait on it.
+    pub fn stream(&self) -> std::io::Result<std::os::unix::net::UnixStream> {
+        self.conn.stream()
+    }
+
+    /// A new connection for one that is of no more use.
+    fn mend(&mut self) -> Result<()> {
+        if self.poisoned {
+            self.conn = Conn::connect(&self.socket, self.connect)?;
+            self.poisoned = false;
+        }
+        Ok(())
     }
 
     /// Whether it is there, and what it is: answered within `time`.
@@ -217,10 +249,7 @@ impl BridgeClient {
 
     /// One request → one response, matched by id.
     fn send(&mut self, cmd: &str, args: Json, timeout: Option<Duration>) -> Result<Json> {
-        if self.poisoned {
-            self.conn = Conn::connect(&self.socket, self.connect)?;
-            self.poisoned = false;
-        }
+        self.mend()?;
         self.next_id += 1;
         let (id, from) = (self.next_id, client_id());
         let req = Request {

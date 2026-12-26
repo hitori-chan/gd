@@ -21,6 +21,8 @@ use sha2::{Digest, Sha256};
 /// the program kext, and all that gd keeps.
 struct Place(Arc<tempfile::TempDir>);
 
+const TERM: i32 = libc::SIGTERM;
+
 const WORKSPACE: &str = "project = \"agx\"\n[db]\ndefault = \"kext\"\nkext = \"kext.bin\"\n";
 
 impl Place {
@@ -166,7 +168,6 @@ impl Place {
                             (_, "ping") => {
                                 json!({"ok": true, "data": {"api": api, "build": build}})
                             }
-                            (_, "jobs") => json!({"ok": true, "data": {}}),
                             (Say::Data(d), _) => json!({"ok": true, "data": d}),
                             (Say::Fail(msg), _) => {
                                 json!({"ok": false, "err": {"code": "internal", "msg": msg}})
@@ -1000,10 +1001,8 @@ fn a_program_with_no_mark_is_of_the_file_with_its_hash() {
     );
 }
 
-/// A program is of one part of its file.
-#[test]
-fn another_part_is_another_program() {
-    let p = Place::new();
+/// `ws/fat`, of an x86-64 and an arm64 part.
+fn fat(p: &Place) {
     let mut fat = Vec::new();
     let arm64 = [0x0100_000c_u32, 0, 0x8000, 0x100, 14];
     let x86_64 = [0x0100_0007_u32, 3, 0x4000, 0x100, 14];
@@ -1012,6 +1011,13 @@ fn another_part_is_another_program() {
     }
     fat.resize(0x8100, 0);
     std::fs::write(p.at("ws/fat"), fat).unwrap();
+}
+
+/// A program is of one part of its file.
+#[test]
+fn another_part_is_another_program() {
+    let p = Place::new();
+    fat(&p);
     p.importer("agx", &[], || None);
     let arch = |arch: &str| p.gd(&["open", "fat", "--arch", arch, "--name", "tool"]);
     assert_eq!(arch("arm64").out, "imported tool: x86\n");
@@ -1107,6 +1113,116 @@ fn one_file_opens_twice_at_once() {
                 .contains("error: project agx has a program new made of "),
         "{another:?}"
     );
+}
+
+/// How `gd ARGS` ends on `signal`, sent twice at once, as `timeout` does,
+/// while the bridge is at its `cmd` as `job` says after so many looks.
+fn signalled(
+    args: &[&str],
+    cmd: &'static str,
+    signal: i32,
+    job: impl Fn(usize, &Json) -> Json + Send + Sync + 'static,
+) -> (Said, Asked) {
+    let p = Place::new();
+    fat(&p);
+    let (looks, asks) = (AtomicUsize::new(0), Arc::new(Mutex::new(None::<Json>)));
+    let (asks_too, cancelled) = (asks.clone(), Arc::new(Mutex::new(false)));
+    let asked = p.bridge_by("agx", &["kext"], move |c, r| match c {
+        _ if c == cmd => {
+            *asks.lock().unwrap() = Some(r.clone());
+            while !*cancelled.lock().unwrap() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Say::No("cancelled", "job 7 cancelled")
+        }
+        "cancel" => {
+            *cancelled.lock().unwrap() = true;
+            Say::Data(json!({}))
+        }
+        "jobs" => {
+            let Some(r) = asks.lock().unwrap().clone() else {
+                return Say::Data(json!({}));
+            };
+            let mut mine = job(looks.fetch_add(1, Ordering::Relaxed), &r["args"]);
+            (mine["id"], mine["cmd"], mine["from"]) = (json!(7), json!(cmd), r["from"].clone());
+            if mine["state"] == "queued" {
+                let ahead = json!({"id": 3, "cmd": "analyze", "state": "running",
+                    "message": "Stack", "progress": 1, "maximum": 4});
+                return Say::Data(json!({"active": ahead, "queue": [mine]}));
+            }
+            Say::Data(json!({"active": mine}))
+        }
+        _ => Say::Data(json!({"language": "x86"})),
+    });
+    let child = p.command(args).spawn().unwrap();
+    while asks_too.lock().unwrap().is_none() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for _ in 0..2 {
+        assert_eq!(unsafe { libc::kill(child.id() as i32, signal) }, 0);
+    }
+    let said = Said::of(child.wait_with_output().unwrap());
+    assert_eq!(said.code, Some(130), "{said:?}");
+    (said, asked)
+}
+
+/// What `timeout 60 gd open` cuts short goes on, or the next one would
+/// start over; what waits in the queue has nothing to lose.
+#[test]
+fn sigterm_leaves_an_import_and_an_analysis() {
+    let running = |_, _: &Json| json!({"state": "running"});
+    let (r, asked) = signalled(&["open", "fat", "--language", "x"], "import", TERM, running);
+    assert!(
+        asked.count("cancel") == 0
+            && r.err.contains(
+                "error: stopped by SIGTERM: the import of fat goes on in the bridge (job 7)\n"
+            )
+            && r.err.contains("/ws/fat` waits for it\n"),
+        "{r:?}"
+    );
+    // A new copy is replaced whole: what was set in it is in a file.
+    let (r, asked) = signalled(&["open", "--analyze"], "analyze", TERM, running);
+    assert!(
+        asked.count("cancel") == 0
+            && r.err.contains("the analysis of kext goes on")
+            && r.err.contains("tip: `gd open kext` waits for it\n"),
+        "{r:?}"
+    );
+    let queued = |_, _: &Json| json!({"state": "queued"});
+    for signal in [TERM, libc::SIGINT] {
+        let (r, asked) = signalled(&["open", "--analyze"], "analyze", signal, queued);
+        let says = "[gd] cancelling job 7 (analyze), which waits for job 3 (analyze): Stack 25%…\n";
+        assert!(asked.count("cancel") == 1 && r.err.contains(says), "{r:?}");
+    }
+    // Ctrl-C ends it, and SIGTERM what leaves nothing.
+    for (args, cmd, signal) in [
+        (&["open", "--analyze"][..], "analyze", libc::SIGINT),
+        (&["info"], "program_info", TERM),
+    ] {
+        let (r, asked) = signalled(args, cmd, signal, running);
+        assert!(
+            asked.count("cancel") == 1 && !r.err.contains("goes on"),
+            "{r:?}"
+        );
+    }
+}
+
+/// A slice is imported from a copy, which gd deletes when it ends: not
+/// before the bridge has read it.
+#[test]
+fn a_copy_stays_until_it_is_read() {
+    let there = Arc::new(Mutex::new(Vec::new()));
+    let seen = there.clone();
+    let args = ["open", "fat", "--arch", "arm64"];
+    let (r, _) = signalled(&args, "import", TERM, move |looks, args| {
+        let copy = PathBuf::from(args["path"].as_str().unwrap());
+        seen.lock().unwrap().push((copy.exists(), copy));
+        json!({"state": "running", "loaded": looks >= 3})
+    });
+    assert!(r.err.contains("import of fat_arm64 goes on"), "{r:?}");
+    let there = there.lock().unwrap();
+    assert!(there.len() == 4 && there.iter().all(|t| t.0), "{there:?}");
+    assert!(!there[0].1.exists(), "it goes with gd");
 }
 
 /// Two directories of one name, each new: the second looks again once the

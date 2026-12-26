@@ -96,6 +96,11 @@ impl Conn {
         }
     }
 
+    /// The connection once more, for another thread to end a wait on it.
+    pub fn stream(&self) -> io::Result<UnixStream> {
+        self.stream.try_clone()
+    }
+
     /// Send a request and read its reply, all of it within `timeout` (None:
     /// however long it takes). After an error the connection is of no more
     /// use: that reply may still come.

@@ -67,7 +67,7 @@ is no other decompiler:
 | older versions of Ghidra or the JDK | each has faults of its own to work around, and the [notes](GHIDRA.md) are checked against one |
 | an MCP server, a query language | a call takes 8 ms, so the shell is the join |
 | BinDiff for `diff prog` | gd [matches two builds itself](RESEARCH.md#matching-two-builds), with nothing to install or export |
-| jobs that go on in the background | a command waits for its job and Ctrl-C cancels it; the shell has `&` |
+| a command that starts a job and doesn't wait | the shell has `&`; what `timeout` cuts short [goes on](USAGE.md#long-commands) |
 | a cap on what goes into a pipe | a cut goes unseen in `\| grep` |
 | prototypes from `sym copy` | a mangled name doesn't say whether a method takes `this`, and a wrong one shifts every argument |
 | parameters in a Go program for a processor other than x86-64 and arm64 | Ghidra has no calling convention of Go's there to put them in |

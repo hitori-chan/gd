@@ -233,7 +233,8 @@ pub fn status(app: &App, full: &Commands) -> Result<String> {
                 r["doing"] = json!(doing);
             }
             let from = job.get("from").and_then(Json::as_str);
-            if let Some(pid) = from.and_then(|f| f.strip_prefix("gd-")?.parse::<u32>().ok()) {
+            let pid = from.and_then(|f| f.strip_prefix("gd-")?.parse::<u32>().ok());
+            if let Some(pid) = pid.filter(|p| Path::new(&format!("/proc/{p}")).exists()) {
                 r["client"] = json!(pid);
             }
         }

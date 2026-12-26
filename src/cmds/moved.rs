@@ -7,8 +7,8 @@ use serde_json::{Value as Json, json};
 use super::{input_text, matches, note, on_other, rows, rows_of};
 use crate::app::{App, Session};
 use crate::cli::Commands;
-use crate::matching::evidence::Step;
-use crate::matching::pair::{Match, Pair, lean, round};
+use rda_common::matching::evidence::Step;
+use rda_common::matching::pair::{Match, Pair, lean, round};
 
 /// Where an address is there, and how that was found; None: only its
 /// symbol can tell.
@@ -173,7 +173,7 @@ fn input<'a>(asked: &'a str, address: Option<&str>) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::matching::pair::Side;
+    use rda_common::matching::pair::Side;
 
     fn pair() -> Pair {
         let m = |a: u64, b: u64, step, confidence, runs: &[(u64, u64, u64)]| Match {

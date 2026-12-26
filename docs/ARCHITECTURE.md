@@ -468,13 +468,17 @@ Made on purpose; change them only with a reason.
 
 ### Two builds
 
-- **gd matches two builds itself** (`src/matching/`), with no BinDiff to
-  install and no export to write. The bridge reads each function once and
+- **gd matches two builds itself**, with no BinDiff to install and no
+  export to write. The matcher is a crate it shares with rda
+  ([rda-common](https://github.com/hitori-chan/rda/tree/main/crates/common)),
+  so a fix there is one for both. The bridge reads each function once and
   sends hashes, not text: its instructions with addresses masked, what
   they refer to, the tables and vtables that hold it. The rest is Rust,
   tested on saved fingerprints with no Ghidra. A pair is taken on the sum
   of what speaks for it, as log odds, the surest first, and only when no
-  other is nearly as good; what a text says against a pair counts too.
+  other is nearly as good; what a text says against a pair counts too. A
+  slot signed with one discriminator in both vtables of a class (arm64e)
+  pairs its methods, whatever became of their code.
   How good that is: [Research](RESEARCH.md#matching-two-builds).
 - **The answer for two builds is kept** in the state dir, under both
   programs' states and gd's own version: `diff prog`, `diff addr`,
@@ -547,12 +551,9 @@ src/wait.rs        deadlines, and waiting for a file descriptor
 src/proto.rs       requests, replies and their errors, API_V
 src/plan/          what the bridge does and what the client does (rows.rs)
 src/files.rs       a file written whole or not at all
-src/git.rs         what a repository tracks and ignores, read from its files: git isn't run
-src/filter/        the filter language: what it reads, and rows tested by it
 src/pattern.rs     `find bytes`' hex and wildcards
 src/sysreg.rs      `find sysreg`: ARM64's registers (sysregs.txt) as encodings
 src/cases.rs       `dec --case`: a switch's case in the C, and its gotos' code
-src/textdiff.rs    `diff fn`: the lines that differ, as a unified diff
 src/render/        formats: tables and objects, rows, code and memory, call graphs
 src/setup.rs       `gd setup` (feature `setup`)
 src/bridge/        the bridge's lifecycle
@@ -563,17 +564,11 @@ src/bridge/        the bridge's lifecycle
   locks.rs         the startup lock, Ghidra's project locks, what a dead bridge leaves
   gui.rs           the plugin put into Ghidra's GUI; what is refused of a GUI's bridge
   state.rs         state dirs, scratch, endpoint paths, the bridge log
-src/matching/      two builds' functions matched, with no Ghidra
-  fingerprint.rs   a program as the bridge's `fingerprints` gives it
-  matcher/         the rounds of matching, a file for each thing that
-                   speaks for a pair: calls, tables, order, content
-  evidence.rs      what speaks for a pair, as odds
-  content.rs       the rare instructions and texts two functions share
-  symbols.rs       symbols of one function in two builds
-  align.rs         two functions' instructions paired
-  pair.rs          the answer: matches, rows, where an address goes
 src/cmds/          command handlers, by help group; help.rs: `gd help` topics,
                    script_cache.rs: the classes of GhidraScripts
+rda-common         a crate shared with rda, in rda's repository: the filter
+                   language, the matching of two builds, line diffs, what git
+                   tracks and ignores, fat Mach-O files
 build.rs           embeds the sources under bridge/
 
 bridge/            the Java bridge, package `bridge`: the process and its lane

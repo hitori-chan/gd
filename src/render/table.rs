@@ -2,9 +2,10 @@
 
 use std::fmt::Write as _;
 
+use rda_common::filter::is_blank;
 use serde_json::Value as Json;
 
-use super::text::{clip, display_into, is_blank, push_spaces, union_keys, width};
+use super::text::{clip, display_into, push_spaces, union_keys, width};
 
 /// Fields that lead human layouts, in this order.
 const LEADING: [&str; 2] = ["address", "name"];

@@ -11,8 +11,8 @@ use super::{note, on_other};
 use crate::app::{App, Session};
 use crate::bridge::{matches_dir, private_dir, project_hash, source_build_id};
 use crate::error::Error;
-use crate::matching::fingerprint::Program;
-use crate::matching::pair::Pair;
+use rda_common::matching::fingerprint::Program;
+use rda_common::matching::pair::Pair;
 
 /// The answers kept: those asked for last.
 const KEPT: usize = 32;
@@ -35,7 +35,13 @@ pub fn pair(app: &App, s: &mut Session, other: &str) -> Result<Pair> {
         return Err(Error::Usage(format!("{other} is this program (-d picks this side)")).into());
     }
     let file = matches_dir()?.join(format!("{this}-{that}.json"));
-    let made = json!([here, there, env!("CARGO_PKG_VERSION"), source_build_id()]);
+    let made = json!([
+        here,
+        there,
+        env!("CARGO_PKG_VERSION"),
+        source_build_id(),
+        rda_common::matching::ID
+    ]);
     if let Some(p) = kept(&file, &made) {
         return Ok(p);
     }
@@ -82,7 +88,7 @@ fn keep(file: &Path, made: &Json, p: &Pair) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::matching::pair::Side;
+    use rda_common::matching::pair::Side;
 
     #[test]
     fn an_answer_is_kept_for_its_states_and_the_oldest_go() {

@@ -29,7 +29,9 @@ dirs = "7.0"
 strsim = "0.11"
 cpp_demangle = "0.6"
 libc = "0.2"
-ignore = "0.4"
+
+# What gd shares with rda, its sibling for IDA: nothing of IDA is in it
+rda-common = { git = "https://github.com/hitori-chan/rda", rev = "ac0e5af2646f1e44fa174ed7cd08c0435d617d41" }
 
 ureq = { version = "3.6", optional = true, default-features = false, features = ["rustls", "json"] }
 zip = { version = "9.7", optional = true, default-features = false, features = ["deflate"] }

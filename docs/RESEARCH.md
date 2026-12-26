@@ -183,12 +183,12 @@ call of `objc_msgSend` whose selector `llvm-objdump` prints.
 ## Matching two builds
 
 `gd diff prog` matches functions by their fingerprints alone
-([src/matching/](../src/matching/)). Measured in December 2026 on eight
-pairs of files with symbols, seven arm64e kexts taken out of kernelcaches
-of two releases and one x86-64 library in two versions. The symbols that
-name one function on each side are the truth; the matcher gets the
-fingerprints without symbols, class names or vtables (imports stay), as
-two stripped builds would give them.
+([rda-common](https://github.com/hitori-chan/rda/tree/main/crates/common)).
+Measured in December 2026 on eight pairs of files with symbols, seven
+arm64e kexts taken out of kernelcaches of two releases and one x86-64
+library in two versions. The symbols that name one function on each side
+are the truth; the matcher gets the fingerprints without symbols, class
+names or vtables (imports stay), as two stripped builds would give them.
 
 - **Precision**: of the matches of two named functions, those with one
   symbol or one demangled name. A class renamed between the releases

@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 use serde_json::Value as Json;
 
 use crate::error::{Error, Result};
-use crate::filter::{Filter, Number, address_value, member};
+use rda_common::filter::{Filter, Number, address_value, member};
 
 /// `--fields`.
 #[derive(Debug)]
@@ -195,7 +195,8 @@ impl Post {
     /// one. `quiet`: no note on a field that no row has.
     pub fn kept(self, mut rows: Vec<Json>, more: bool, quiet: bool) -> Result<Vec<Json>> {
         if let Some(f) = &self.filter {
-            let keep = (rows.iter().map(|r| f.keeps(r))).collect::<Result<Vec<bool>>>()?;
+            let keep: Vec<bool> =
+                (rows.iter().map(|r| f.keeps(r))).collect::<rda_common::filter::Result<_>>()?;
             if !quiet && !keep.contains(&true) {
                 absent_fields(&rows, "-f", &f.fields());
             }

@@ -22,7 +22,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use crate::error::{Code, Error, Result};
-use crate::git;
+use rda_common::git;
 
 pub const FILE: &str = ".gd.toml";
 /// One's own part of it, beside `.gd.toml`: the same keys, read on top.

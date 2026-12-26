@@ -54,7 +54,7 @@ before a release after its review, with [retruth](#retruth).
 
 | Suite | Where | Runs against |
 |---|---|---|
-| unit tests | `src/` | the Rust code alone: filters, query plans, rendering, the CLI's definition, settings, finding Ghidra and the JDK, the matching of two builds |
+| unit tests | `src/` | the Rust code alone: query plans, rendering, the CLI's definition, settings, finding Ghidra and the JDK |
 | stand-in tests | `tests/standin.rs` | gd on a socket with set answers: a bridge that hangs, fails or won't end |
 | docs tests | `tests/docs.rs` | the pages' links, and each command, option and setting `gd` has |
 | e2e tests | `tests/e2e/` | real Ghidra, on the fixtures in `tests/fixtures` |
@@ -189,6 +189,11 @@ These hold gd together; a change that breaks one needs a reason in
 - Rust 2024. `#[must_use]` on infallible accessors.
 - No `unwrap()` outside tests and `build.rs`. `error::Error` (thiserror)
   maps to the exit codes; `anyhow` at the CLI boundary.
+- `rda-common`, shared with [rda](https://github.com/hitori-chan/rda),
+  is in rda's repository (`crates/common`): a change is a commit there,
+  and `Cargo.toml` here names it (`rev`). To try one that isn't there
+  yet: `cargo test --config
+  'patch."https://github.com/hitori-chan/rda".rda-common.path="…"'`.
 
 ### Java
 

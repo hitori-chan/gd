@@ -3,8 +3,6 @@
 // ring1: gcc -O2 -fno-inline -fno-optimize-crc -shared -nostdlib -s -Wl,--build-id=none -Wl,-z,noseparate-code -o ring1 ring.c
 // ring2: the same with -DV2: `ring_push` grew, `log_line` came before it,
 // `sum16` went, `check` moved to another line, `ring_size` is `ring_len`.
-// ring1.json, ring2.json: what `gd raw fingerprints -o json` says of each, for
-// the unit tests of the matching (`src/matching/tests.rs`).
 typedef unsigned int u32;
 typedef unsigned char u8;
 

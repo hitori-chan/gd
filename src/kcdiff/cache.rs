@@ -7,7 +7,7 @@ use super::code::masked;
 use crate::error::{Error, Result};
 use crate::kc;
 use crate::macho::{self, load_commands, u32_le, u64_le};
-use crate::matching::symbols::{numbered, symbol_key};
+use rda_common::matching::symbols::{numbered, symbol_key};
 
 const LC_FUNCTION_STARTS: u32 = 0x26;
 

@@ -9,7 +9,7 @@ use crate::cli::{Commands, DiffCmd, DiffDataArgs, DiffFnArgs};
 use crate::cmds::{matches, message, moved, note, on_other, rows, tree};
 use crate::error::Error;
 use crate::render::{Format, printable};
-use crate::textdiff::{self, Op};
+use rda_common::textdiff::{self, Op};
 
 pub fn diff(app: &App, s: &mut Session, cmd: &DiffCmd, full: &Commands) -> Result<String> {
     match cmd {

@@ -10,7 +10,7 @@ use super::diff::{Alike, normalize_c};
 use super::{matches, note, on_other, rows, rows_of};
 use crate::app::{App, Session};
 use crate::cli::{Commands, DiffFnArgs};
-use crate::matching::pair::Pair;
+use rda_common::matching::pair::Pair;
 
 /// A function of a tree: its address as printed, its name, how many calls
 /// deep it is.
@@ -268,8 +268,8 @@ fn row(r: &Row, ca: &HashMap<String, C>, cb: &HashMap<String, C>) -> Option<Json
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::matching::evidence::Step;
-    use crate::matching::pair::{Item, Match, Side};
+    use rda_common::matching::evidence::Step;
+    use rda_common::matching::pair::{Item, Match, Side};
 
     fn nodes(v: &[(u64, u64)]) -> Vec<Node> {
         v.iter()
@@ -306,6 +306,7 @@ mod tests {
                     symbols: Vec::new(),
                     import: None,
                     given: false,
+                    image: None,
                 })
                 .collect(),
             ..Side::default()
@@ -348,6 +349,7 @@ mod tests {
                     symbols: Vec::new(),
                     import: None,
                     given: false,
+                    image: None,
                 })
                 .collect(),
             ..Side::default()

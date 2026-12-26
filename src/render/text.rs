@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
+use rda_common::filter::is_blank;
 use serde_json::Value as Json;
 
 /// Column set: union of keys in first-seen order (heterogeneous rows keep
@@ -212,17 +213,6 @@ pub(super) fn display_into(out: &mut String, v: &Json) {
         Json::Number(n) => push_number(out, n),
         Json::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Json::Null => out.push_str("null"),
-    }
-}
-
-/// Nothing worth a cell.
-pub(crate) fn is_blank(v: &Json) -> bool {
-    match v {
-        Json::Null => true,
-        Json::String(s) => s.is_empty(),
-        Json::Array(a) => a.is_empty(),
-        Json::Object(m) => m.is_empty(),
-        _ => false,
     }
 }
 

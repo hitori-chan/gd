@@ -2,9 +2,10 @@
 
 use std::fmt::Write as _;
 
+use rda_common::filter::is_blank;
 use serde_json::Value as Json;
 
-use super::text::{display_into, is_blank, json_str, push_number, same_keys, union_keys};
+use super::text::{display_into, json_str, push_number, same_keys, union_keys};
 
 /// A field's value in a compact line: a text that would read as more than its
 /// own field's (`f  size=9`, the binary's to choose) is quoted. After a bare

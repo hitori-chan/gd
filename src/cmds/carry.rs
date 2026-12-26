@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::Value as Json;
 
-use crate::matching::pair::{Item, Match, Pair};
-use crate::matching::symbols::symbol_key;
+use rda_common::matching::pair::{Item, Match, Pair};
+use rda_common::matching::symbols::symbol_key;
 
 /// The commands that go, and what came of the rest.
 #[derive(Debug, Default)]
@@ -207,8 +207,8 @@ impl Carried {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::matching::evidence::Step;
-    use crate::matching::pair::Side;
+    use rda_common::matching::evidence::Step;
+    use rda_common::matching::pair::Side;
     use serde_json::json;
 
     fn item(at: u64, name: &str, symbols: &[&str]) -> Item {
@@ -218,6 +218,7 @@ mod tests {
             symbols: symbols.iter().map(ToString::to_string).collect(),
             import: None,
             given: false,
+            image: None,
         }
     }
 

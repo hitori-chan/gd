@@ -390,7 +390,7 @@ impl Opening<'_> {
                 ),
             );
         }
-        if self.own && ws_file.exists() && !crate::git::ignores(ws_file) {
+        if self.own && ws_file.exists() && !rda_common::git::ignores(ws_file) {
             let (shared, own) = (workspace::FILE, workspace::LOCAL);
             crate::cmds::note(
                 app,

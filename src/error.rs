@@ -104,11 +104,8 @@ pub enum Error {
     #[error("{}", .0.msg)]
     Wire(WireError),
 
-    #[error("bad filter expression: {0}")]
-    FilterParse(String),
-
-    #[error("invalid filter: {0}")]
-    FilterInvalid(String),
+    #[error(transparent)]
+    Filter(#[from] rda_common::filter::Error),
 
     /// A list option that cannot apply (exit status 2).
     #[error("{0}")]
@@ -183,10 +180,7 @@ impl Error {
     /// Process exit code for this error.
     pub fn exit_code(&self) -> i32 {
         match self {
-            Error::FilterParse(_)
-            | Error::FilterInvalid(_)
-            | Error::Usage(_)
-            | Error::Format(_) => exitcode::USAGE,
+            Error::Filter(_) | Error::Usage(_) | Error::Format(_) => exitcode::USAGE,
             Error::GhidraNotFound | Error::GhidraInvalid(_) | Error::JdkNotFound => {
                 exitcode::NO_GHIDRA
             }

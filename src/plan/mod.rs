@@ -13,7 +13,7 @@ mod rows;
 pub use rows::{Columns, Order, Post, drop_repeats, project_object};
 
 use crate::error::{Error, Result};
-use crate::filter::Filter;
+use rda_common::filter::Filter;
 use serde_json::Value as Json;
 
 /// Shared query options as passed by the CLI layer.
@@ -135,7 +135,7 @@ fn pattern_filter(p: &str, field: &str) -> Result<Option<Filter>> {
                 "PATTERN {p:?}: an empty alternative matches every {field}; drop the extra |"
             )));
         }
-        return Filter::matching(field, p).map(Some);
+        return Ok(Some(Filter::matching(field, p)?));
     }
     if !matches!(field, "name" | "class") || !p.contains('*') {
         return Ok(Some(Filter::containing(field, p)));

@@ -483,10 +483,10 @@ dependencies = [
  "clap",
  "cpp_demangle",
  "dirs",
- "ignore",
  "indicatif",
  "libc",
  "mimalloc",
+ "rda-common",
  "regex",
  "serde",
  "serde_json",
@@ -914,6 +914,17 @@ name = "r-efi"
 version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
+
+[[package]]
+name = "rda-common"
+version = "0.1.0"
+source = "git+https://github.com/hitori-chan/rda?rev=ac0e5af2646f1e44fa174ed7cd08c0435d617d41#ac0e5af2646f1e44fa174ed7cd08c0435d617d41"
+dependencies = [
+ "ignore",
+ "regex",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "redox_users"

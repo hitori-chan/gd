@@ -1,6 +1,6 @@
 # Plan
 
-As of 2026-12-26 (gd 0.15.0).
+As of 2026-12-26 (gd 0.16.0).
 
 **What gd is for sets what goes in it.** It is a command line for Ghidra:
 it asks Ghidra, and prints what Ghidra knows in a form a shell can use. It

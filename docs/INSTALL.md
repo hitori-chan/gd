@@ -68,7 +68,7 @@ it.
 ```console
 $ gd doctor
 check           ok  detail
-gd              ok  0.14.0 (bridge api 11)
+gd              ok  0.15.0 (bridge api 11)
 config          ok  ~/.config/gd/config.toml (not created)
 workspace       ok  none
 ghidra          ok  /opt/ghidra (12.2, PATH ghidra)

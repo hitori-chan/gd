@@ -1097,7 +1097,9 @@ an ADDR inside an instruction the comment goes on that, and a note says so.
 - `patch rm` restores the instructions with what analysis and you had said
   of them: references, where a computed call or a switch goes, a call that
   never returns (unless `fn noret --off` has been said of what it calls since).
-  Patches and `fn noret` can be taken back in any order.
+  Patches and `fn noret` can be taken back in any order. With both in the
+  same code that may leave a difference, as a note says then; `gd undo`
+  leaves none.
 - Patched instructions next to each other are one range.
 - A patch over data keeps the data's type.
 - `patch nop` assembles a NOP for the address's own mode (ARM or Thumb,

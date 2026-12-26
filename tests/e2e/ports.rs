@@ -1518,6 +1518,20 @@ fn patched_parts() {
         }
         assert_eq!(all(), were, "{order:?}");
     }
+    // A note tells of both in one function's code, and undo leaves nothing.
+    for (at, both) in [("0x180001264", true), ("0x180001108", false)] {
+        run(&format!("patch nop {at}"));
+        for args in [&["0x1800012b0"][..], &["0x1800012b0", "--off"]] {
+            let args = [&["-d", "win_aarch64.dll", "fn", "noret"], args].concat();
+            let out = gd(&args);
+            let err = String::from_utf8_lossy(&out.stderr).into_owned();
+            assert!(out.status.success(), "{err}");
+            let note = "FUN_180001250 has a patch in the code this changes";
+            assert_eq!(err.contains(note), both, "{at}: {err}");
+        }
+        run("undo -n 3");
+        assert_eq!(all(), were, "{at}");
+    }
 }
 
 /// The same on MIPS with patches in delay slots, one a branch, which none can

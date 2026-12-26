@@ -124,6 +124,19 @@ public final class Rerouted {
         return out;
     }
 
+    /** The functions that have a patch, or had the code it is in. */
+    static Set<Function> patched(Program p, TaskMonitor m) throws Exception {
+        Set<Function> out = new LinkedHashSet<>();
+        for (AddressRange w : Patches.written(p)) {
+            AddressSet at = new AddressSet(w);
+            out.addAll(running(p, at, m));
+            for (Address a : at.getAddresses(true)) for (Address from : leading(p, a)) if (p.getFunctionManager().getFunctionContaining(from) instanceof Function f) out.add(f);
+            FunctionIterator before = p.getFunctionManager().getFunctions(w.getMinAddress(), false);
+            if (before.hasNext()) out.add(before.next());
+        }
+        return out;
+    }
+
     private List<Was> were(Set<Function> of) throws CancelledException {
         List<Was> out = new ArrayList<>();
         NoReturn n = new NoReturn(p);

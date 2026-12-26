@@ -145,7 +145,7 @@ public final class Patches {
     }
 
     /** What each patch there is wrote. */
-    static List<AddressRange> written(Program p) throws NoValueException {
+    public static List<AddressRange> written(Program p) throws NoValueException {
         List<AddressRange> out = new ArrayList<>();
         IntPropertyMap sizes = p.getUsrPropertyManager().getIntPropertyMap(SIZES);
         if (sizes != null) for (Address a : sizes.getPropertyIterator()) out.add(new AddressRangeImpl(a, a.add(sizes.getInt(a) - 1)));

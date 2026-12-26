@@ -223,6 +223,10 @@ public final class FunctionCmds {
             r.notes.add((cut.size() == 1 ? "a call ends its function still" : cut.size() + " calls end their functions still")
                 + ", as another starts behind: " + Req.few(cut.stream().map(a -> Names.locOf(r.p, a)).toList()));
         }
+        if (!also.patched().isEmpty()) {
+            r.notes.add(Req.few(also.patched().stream().map(Names::qn).toList()) + (also.patched().size() == 1 ? " has" : " have")
+                + " a patch in the code this changes: taken back one by one, the two may leave a difference; `gd undo` leaves none");
+        }
         return also.functions();
     }
 

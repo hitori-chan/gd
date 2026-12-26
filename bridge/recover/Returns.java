@@ -58,6 +58,8 @@ public final class Returns {
     /** Functions someone said never return, and those someone removed. */
     private final AddressSetView said, removed;
     private final Set<Function> held = new LinkedHashSet<>();
+    /** The functions that end earlier now, or later. */
+    private final Set<Function> changed = new HashSet<>();
     private final List<Address> cut = new ArrayList<>();
     /** The functions there are again. */
     private final AddressSet made = new AddressSet();
@@ -76,9 +78,10 @@ public final class Returns {
     }
 
     /** The functions that so never return, or do, as well; those that would,
-     *  but for what someone said of them; and the calls that end their
-     *  functions still, as another starts behind. */
-    public record Also(List<Function> functions, Set<Function> held, List<Address> cut) {}
+     *  but for what someone said of them; the calls that end their functions
+     *  still, as another starts behind; and the functions with a patch whose
+     *  code is another now. */
+    public record Also(List<Function> functions, Set<Function> held, List<Address> cut, Set<Function> patched) {}
 
     /** `f` never returns, or, not `never`, does (caller holds a
      *  transaction); those someone said never return, and those they said do,
@@ -88,7 +91,11 @@ public final class Returns {
         Function of = Prog.thunkBase(f);
         return alone(p, m, () -> {
             Returns r = new Returns(p, saidNever, saidReturn, m);
-            return new Also(never ? r.never(of, m) : r.back(of, m), r.held, r.cut);
+            Set<Function> patched = Rerouted.patched(p, m);
+            List<Function> also = never ? r.never(of, m) : r.back(of, m);
+            patched.addAll(Rerouted.patched(p, m));
+            patched.removeIf(g -> g.isDeleted() || !r.changed.contains(g));
+            return new Also(also, r.held, r.cut, patched);
         });
     }
 
@@ -213,6 +220,7 @@ public final class Returns {
             for (Instruction call : n.calls(g)) if (p.getFunctionManager().getFunctionContaining(call.getMinAddress()) instanceof Function by) shorter.add(by);
         }
         cases.settle(shorter);
+        changed.addAll(shorter);
     }
 
     /** `first` returns, and what never did as it called that. */
@@ -236,6 +244,7 @@ public final class Returns {
             }
             DisassembleCommand code = new DisassembleCommand(unread, null, true);
             if (!unread.isEmpty()) code.applyTo(p, m);
+            changed.addAll(longer.keySet());
             AddressSet read = unread.isEmpty() ? unread : new AddressSet(code.getDisassembledAddressSet());
             // a patch may have been read there meanwhile
             for (Map.Entry<Function, AddressSetView> by : longer.entrySet()) read.add(Rerouted.on(p, by.getKey(), by.getValue(), new AddressSet(), m));

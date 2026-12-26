@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import bridge.program.Gaps;
@@ -256,7 +257,8 @@ public final class Returns {
         }
         for (AddressSetView more; !(more = CasesAway.back(p, m)).isEmpty(); ) again(more, m);
         found(m); // as the analysis found of those there were
-        return out.subList(1, out.size());
+        // what was read since may show that one never does
+        return out.stream().skip(1).filter(by -> !by.hasNoReturn()).toList();
     }
 
     /** The calls at `at` that end their functions, whatever they call. */
@@ -322,7 +324,13 @@ public final class Returns {
         if (patched) {
             // a function is followed from its start, so more than `code` is
             AddressSet found = new AddressSet(code);
-            for (Reference r : refers(all, m)) if (!had.contains(r)) found.add(r.getFromAddress());
+            Map<Address, Long> jumps = had.stream().filter(r -> r.getReferenceType().isJump()).collect(Collectors.groupingBy(Reference::getFromAddress, Collectors.counting()));
+            for (Reference r : refers(all, m)) {
+                if (had.contains(r)) continue;
+                // where a jump goes that is as it was the patch may hide
+                if (r.getReferenceType().isJump() && jumps.getOrDefault(r.getFromAddress(), 0L) == 1) p.getReferenceManager().delete(r);
+                else found.add(r.getFromAddress());
+            }
             Rewritten.Mark.FOUND.add(p, found);
         }
         List<Instruction> last = new ArrayList<>();

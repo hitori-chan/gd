@@ -29,6 +29,7 @@ fn ports() {
             read_again,
             kept_behind,
             patched_ways,
+            patched_parts,
             patched_slots,
             unwound_cold,
             unwound_pads,
@@ -1477,6 +1478,46 @@ fn tails() {
         "{all:?}"
     );
     assert!(all.contains(&"00020260".to_string()), "`ends`: {all:?}");
+}
+
+/// The same on arm64 Windows, whose functions have parts elsewhere that they
+/// go to by a register: code one lost and a patch led into another's, a
+/// return behind what never does, and the register written over.
+fn patched_parts() {
+    let run = |line: &str| on("win_aarch64.dll", &line.split(' ').collect::<Vec<_>>());
+    let all = || {
+        ["0x1800011b0", "0x1800011d8", "0x180001250"]
+            .map(|f| run(&format!("dis {f}")) + &run(&format!("xref from {f}")))
+            .concat()
+            + &run("fn ls --fields address,size,name,noret")
+            + &run("export")
+    };
+    let were = all();
+    for order in [
+        [
+            "fn noret 0x18000111c",
+            "patch nop 0x180001284 -n 3",
+            "fn noret 0x18000111c --off",
+            "patch rm 0x180001284",
+        ],
+        [
+            "patch nop 0x180001264",
+            "fn noret 0x1800012b0",
+            "fn noret 0x1800012b0 --off",
+            "patch rm 0x180001264",
+        ],
+        [
+            "fn noret 0x180001088",
+            "patch bytes 0x1800011f8 7e8102d0",
+            "fn noret 0x180001088 --off",
+            "patch rm 0x1800011f8",
+        ],
+    ] {
+        for line in order {
+            run(line);
+        }
+        assert_eq!(all(), were, "{order:?}");
+    }
 }
 
 /// The same on MIPS with patches in delay slots, one a branch, which none can

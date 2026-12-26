@@ -1,6 +1,8 @@
 package bridge.recover;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -67,6 +69,9 @@ public final class Rerouted {
      *  one that Ghidra doesn't know: nobody can say where they go from there,
      *  so they keep the code behind, and return if they did. */
     private final Set<Function> unsure = new HashSet<>();
+    /** Functions that run code of the write which is none's, as it went on
+     *  into another's when they were read. */
+    private final Set<Function> partly = new HashSet<>();
     /** The bytes to write are the file's. */
     private final boolean restores;
 
@@ -94,11 +99,29 @@ public final class Rerouted {
             m.checkCancelled();
             for (Address from : leading(p, a)) if (p.getFunctionManager().getFunctionContaining(from) instanceof Function f) of.add(f);
         }
+        r.partly.addAll(running(p, range, m));
+        r.partly.removeAll(of);
+        of.addAll(r.partly);
         // cases that lead there weren't found for the patch
         FunctionIterator before = p.getFunctionManager().getFunctions(range.getMinAddress(), false);
         if (restores && before.hasNext() && before.next() instanceof Function f && r.lost(f)) of.add(f);
         r.were.addAll(r.were(of));
         return r;
+    }
+
+    /** The functions that run `code`, also where it is none's. */
+    private static Set<Function> running(Program p, AddressSetView code, TaskMonitor m) throws CancelledException {
+        Set<Function> out = new LinkedHashSet<>();
+        Set<Address> seen = new HashSet<>();
+        Deque<Address> todo = new ArrayDeque<>();
+        for (Instruction in : p.getListing().getInstructions(code, true)) todo.add(in.getMinAddress());
+        for (Address a; (a = todo.poll()) != null; ) {
+            m.checkCancelled();
+            if (!seen.add(a)) continue;
+            if (p.getFunctionManager().getFunctionContaining(a) instanceof Function f) out.add(f);
+            else todo.addAll(leading(p, a));
+        }
+        return out;
     }
 
     private List<Was> were(Set<Function> of) throws CancelledException {
@@ -383,7 +406,9 @@ public final class Rerouted {
             set(w.f, w.f.getBody().subtract(less));
         }
         for (Was w : were) {
-            if (!w.f.isDeleted() && !w.f.isThunk()) join(p, w.f, code(p, w.f, m).subtract(w.code));
+            if (w.f.isDeleted() || w.f.isThunk()) continue;
+            boolean all = restores && partly.contains(w.f);
+            join(p, w.f, code(p, w.f, m).subtract(all ? w.f.getBody() : w.code));
         }
         return gone;
     }

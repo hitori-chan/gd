@@ -26,16 +26,17 @@ is no other decompiler:
 - Before a call is known not to return, Ghidra runs on from it into the
   function behind, whose reads then have references made of what was in the
   registers there: `MOV EDI, [RDI]  ; s_too_many`, or on MIPS another
-  function's `gp`. They stay: `NoReturn` could take them away as it ends the
-  call, and have that function's found again.
+  function's `gp`. They stay until that function is read again (`fn noret`
+  of what it calls, and `--off`): `NoReturn` could take them away as it ends
+  the call, and have that function's found again.
 - In the cases of a switch gd found, `dis` has `[RBP + -0xc]` where the rest
   of the function has `local_14`: Ghidra looks for what is on the stack
   before those are read, and not again in a function that has variables.
-- `fn noret F` and `--off` with a patch in the code between them: once the
-  patch is gone too, instructions that nothing leads to may stay read or
-  unread, in no function (the `NOP` between two), and Ghidra's mark on bytes
-  it couldn't read as code may be missing. The functions, their C and what
-  returns are as before.
+- A patch or an `fn noret` taken back may leave Ghidra's mark on bytes it
+  couldn't read as code missing; and with both in the same code,
+  instructions that nothing leads to may stay read or unread, in no function
+  (the `NOP` between two). The functions, their C and what returns are as
+  before.
 - The C of a function in Linux leaves out what only a static key or a fault
   leads to: `dec` says where that is, and doesn't show it.
 

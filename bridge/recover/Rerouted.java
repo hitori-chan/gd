@@ -3,10 +3,14 @@ package bridge.recover;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import bridge.Err;
 import bridge.program.Patches;
@@ -36,6 +40,8 @@ import ghidra.program.model.symbol.RefType;
 import ghidra.program.model.symbol.Reference;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.model.util.IntPropertyMap;
+import ghidra.program.model.util.PropertyMapManager;
+import ghidra.program.model.util.StringPropertyMap;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.exception.DuplicateNameException;
 import ghidra.util.exception.NoValueException;
@@ -50,6 +56,8 @@ public final class Rerouted {
     private static final String RETURNS = "gd patched returns";
     /** Functions `unsure` since a patch: 1 for one that had a way out. */
     private static final String UNSURE = "gd patched unsure";
+    /** By function, where on its stack Ghidra made a variable for a patch. */
+    private static final String VARIABLES = "gd patched variables";
 
     /** A function before the write: the code it ran, where that led to no
      *  code, and whether it had a way out. */
@@ -176,6 +184,7 @@ public final class Rerouted {
     public Now after(Rewritten.Read code, AddressSetView never, AddressSetView returns) throws Exception {
         Now now = new Now(new LinkedHashSet<>(), new LinkedHashSet<>(), new LinkedHashSet<>());
         AddressSet read = new AddressSet(), anew = new AddressSet();
+        Map<Function, Set<Integer>> had = variables();
         if (!code.ended().isEmpty()) {
             for (Instruction call : new Returns(p, never, returns, m).ended(code.ended(), m)) call.setFlowOverride(FlowOverride.CALL_RETURN);
         }
@@ -211,7 +220,6 @@ public final class Rerouted {
                 if (!since.isEmpty()) r.end(since, m);
                 if (!anew.isEmpty()) found(r, anew);
                 bodies();
-                if (restores) unused(); // by the references of its code
                 // the cases of a switch, read by that
                 led.add(all().subtract(known));
                 // by now it is known what they call
@@ -228,10 +236,14 @@ public final class Rerouted {
                 return null;
             });
         }
-        if (!restores) Mark.LED.add(p, led);
-        else if (any(all())) Rewritten.led(p, led, m);
-        else {
+        if (!restores) {
+            Mark.LED.add(p, led);
+            made(had);
+        } else if (any(all())) {
+            Rewritten.led(p, led, m);
+        } else {
             Mark.LED.remove(p, all());
+            unmade();
             for (Was w : were) keep(p, RETURNS, w.f.getEntryPoint(), null);
         }
         return now;
@@ -248,28 +260,51 @@ public final class Rerouted {
         for (Reference x : r.refers(stays, m)) if (!had.contains(x) && !x.getReferenceType().isFlow()) p.getReferenceManager().delete(x);
     }
 
-    /** Without the variables that Ghidra made for the patch: it makes one
-     *  where code refers to the stack. One with a type is someone's. */
-    private void unused() throws CancelledException {
+    /** The variables on the functions' stacks that Ghidra made by itself. */
+    private Map<Function, Set<Integer>> variables() {
+        Map<Function, Set<Integer>> out = new HashMap<>();
         for (Was w : were) {
-            if (w.f.isDeleted() || cut(w.f)) continue;
-            for (Variable v : w.f.getLocalVariables()) {
-                if (v.isStackVariable() && v.getSource() == SourceType.DEFAULT && v.getComment() == null && Undefined.isUndefined(v.getDataType())
-                    && p.getReferenceManager().getReferencesTo(v).length == 0) w.f.removeVariable(v);
-            }
+            if (w.f.isDeleted()) continue;
+            Set<Integer> at = new TreeSet<>();
+            for (Variable v : w.f.getLocalVariables()) if (own(v)) at.add(v.getStackOffset());
+            out.put(w.f, at);
+        }
+        return out;
+    }
+
+    /** One with a type or a comment is someone's. */
+    private static boolean own(Variable v) {
+        return v.isStackVariable() && v.getSource() == SourceType.DEFAULT && v.getComment() == null && Undefined.isUndefined(v.getDataType());
+    }
+
+    /** Ghidra makes one where code refers to the stack: keep which are there
+     *  for the patch, that weren't in `had`. */
+    private void made(Map<Function, Set<Integer>> had) throws Exception {
+        PropertyMapManager maps = p.getUsrPropertyManager();
+        StringPropertyMap map = maps.getStringPropertyMap(VARIABLES);
+        for (Map.Entry<Function, Set<Integer>> now : variables().entrySet()) {
+            Address at = now.getKey().getEntryPoint();
+            Set<Integer> more = now.getValue();
+            more.removeAll(had.getOrDefault(now.getKey(), Set.of()));
+            if (more.isEmpty()) continue;
+            if (map == null) map = maps.createStringPropertyMap(VARIABLES);
+            if (map.hasProperty(at)) for (String of : map.getString(at).split(" ")) more.add(Integer.valueOf(of));
+            map.add(at, more.stream().map(String::valueOf).collect(Collectors.joining(" ")));
         }
     }
 
-    /** A call ends `f` that has no code behind it now, but bytes that may
-     *  be some: what these refer to stays, for when they are. */
-    private boolean cut(Function f) throws CancelledException {
-        for (Instruction in : p.getListing().getInstructions(f.getBody(), true)) {
-            m.checkCancelled();
-            if (in.getFlowOverride() != FlowOverride.CALL_RETURN) continue;
-            Address a = NoReturn.behind(in);
-            if (p.getListing().getUndefinedDataAt(a) != null && !Unread.filler(p, a)) return true;
+    /** No patch is left: nor are those, unless code refers to them. */
+    private void unmade() {
+        StringPropertyMap map = p.getUsrPropertyManager().getStringPropertyMap(VARIABLES);
+        if (map == null) return;
+        for (Was w : were) {
+            if (w.f.isDeleted() || !map.hasProperty(w.f.getEntryPoint())) continue;
+            Set<String> made = Set.of(map.getString(w.f.getEntryPoint()).split(" "));
+            map.remove(w.f.getEntryPoint());
+            for (Variable v : w.f.getLocalVariables()) {
+                if (own(v) && made.contains(String.valueOf(v.getStackOffset())) && p.getReferenceManager().getReferencesTo(v).length == 0) w.f.removeVariable(v);
+            }
         }
-        return false;
     }
 
     /** `f` has a jump that nobody knows where it goes. */

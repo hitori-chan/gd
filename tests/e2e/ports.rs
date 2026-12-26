@@ -843,6 +843,19 @@ fn windows() {
     assert!(!functions().contains("18000126c"), "{}", functions());
     arm(&["fn", "noret", "two", "--off"]);
     assert_eq!((functions(), caller()), were);
+    // A function that ends with a jump to an import, read again after a patch
+    // in another part of it.
+    let traps = || {
+        let of = |command: &str| on("win_x86_64.dll", &[command, "0x180001060"]);
+        of("dec") + &of("dis")
+    };
+    let were = traps();
+    on(
+        "win_x86_64.dll",
+        &["patch", "bytes", "0x18000107a", "52c5054ee168de01"],
+    );
+    on("win_x86_64.dll", &["patch", "rm", "0x18000107a"]);
+    assert_eq!(traps(), were);
     // A tag on an import, which has no address in memory.
     let tag = |args: &[&str]| on("win_x86_64.dll", &[&["tag"], args].concat());
     tag(&["add", "note", "todo"]);
@@ -1405,6 +1418,15 @@ fn unwound_cold() {
         let c = on("cold", &["dec", f]);
         assert!(c.contains(says) && !c.contains("FUN_"), "{f}: {c}");
     }
+    // `loads` has a variable that nothing refers to, before a patch as after.
+    let of = "println(java.util.Arrays.toString(p.getFunctionManager().getFunctionAt(\
+        p.getAddressFactory().getAddress(\"0x00101180\")).getLocalVariables()));";
+    let variables = || on("cold", &["java", of]);
+    let were = variables();
+    assert!(were.contains("local_30"), "{were}");
+    on("cold", &["patch", "bytes", "0x101184", "06060606"]);
+    on("cold", &["patch", "rm", "0x101184"]);
+    assert_eq!(variables(), were);
     // What gd set to analyse is as it was, the user's: Ghidra's default,
     // of which it stores nothing.
     let options = "var o = p.getOptions(Program.ANALYSIS_PROPERTIES); \

@@ -75,7 +75,8 @@ public final class Followed {
     }
 
     /** The jumps of `code` to other functions are calls at the end of theirs.
-     *  Ghidra looks for them as it makes the function they go to. */
+     *  Ghidra looks for them as it makes the function they go to, which is
+     *  none of another file's. */
     static void tails(Program p, AddressSetView code, TaskMonitor m) throws CancelledException {
         if (!on(p, of(p, SharedReturnAnalyzer.class))) return;
         for (Instruction in : p.getListing().getInstructions(code, true)) {
@@ -83,7 +84,7 @@ public final class Followed {
             FlowType flow = in.getFlowType();
             if (!flow.isJump() || flow.isConditional() || in.getFlowOverride() != FlowOverride.NONE || in.getFlows().length != 1) continue;
             Function to = p.getFunctionManager().getFunctionAt(in.getFlows()[0]), by = p.getFunctionManager().getFunctionContaining(in.getMinAddress());
-            if (to == null || to.equals(by) || by != null && by.getEntryPoint().equals(in.getMinAddress())) continue;
+            if (to == null || to.isExternal() || to.equals(by) || by != null && by.getEntryPoint().equals(in.getMinAddress())) continue;
             in.setFlowOverride(FlowOverride.CALL_RETURN);
         }
     }

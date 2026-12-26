@@ -66,17 +66,18 @@ also work on the project you have open in Ghidra's GUI.
 ## Installation
 
 gd needs Linux, Ghidra 12.2 or later and a full JDK, 25 or later
-([Requirements](docs/INSTALL.md#requirements)). The binary of the [latest
-release](https://github.com/hitori-chan/gd/releases/latest) is for x86-64:
+([Requirements](docs/INSTALL.md#requirements)). Build it with
+[Rust](https://rustup.rs):
 
 ```sh
-mkdir -p ~/.local/bin
-curl -fL https://github.com/hitori-chan/gd/releases/latest/download/gd-x86_64-unknown-linux-musl.tar.gz |
-  tar -xz -C ~/.local/bin --strip-components=1 gd/gd
+git clone https://github.com/hitori-chan/gd && cd gd
+cargo install --path . --locked
 gd doctor                           # checks the setup
 ```
 
-Or [build it](docs/INSTALL.md#build-it) with Rust.
+No Rust? Each [release](https://github.com/hitori-chan/gd/releases/latest)
+has a [pre-built binary](docs/INSTALL.md#pre-built-binary) for x86-64,
+which runs on any distribution.
 
 ## Quick start
 

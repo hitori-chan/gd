@@ -61,7 +61,8 @@ is no other decompiler:
 |---|---|
 | running or emulating a function | another tool's work; `mem read` and `gd java` give a harness its bytes and addresses |
 | older versions of Ghidra or the JDK | each has faults of its own to work around, and the [notes](GHIDRA.md) are checked against one |
-| an MCP server, a query language | a call takes 8 ms, so the shell is the join |
+| an MCP server, a query language | a call takes 8 ms, so the shell is the join; gd is a command line, not a service |
+| a preview of what a write would change | the reply shows the result, and `gd undo` takes it back |
 | BinDiff for `diff prog` | gd [matches two builds itself](RESEARCH.md#matching-two-builds), with nothing to install or export |
 | a command that starts a job and doesn't wait | the shell has `&`; what `timeout` cuts short [goes on](USAGE.md#long-commands) |
 | a cap on what goes into a pipe | a cut goes unseen in `\| grep` |

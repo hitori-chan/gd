@@ -179,7 +179,7 @@ public final class FunctionCmds {
     }
 
     private static JsonObject delete(Req r) throws Exception {
-        Function f = r.functionExact("target");
+        Function f = r.functionItself("target");
         String name = Names.qn(f);
         Address entry = f.getEntryPoint();
         r.tx("Delete function " + name, () -> {
@@ -194,7 +194,7 @@ public final class FunctionCmds {
     /** Nothing in a program shows of an import that no call of it returns,
      *  and what the analysis concludes of others can be wrong. */
     private static JsonObject noret(Req r) throws Exception {
-        Function f = r.functionExact("target"), of = Prog.thunkBase(f);
+        Function f = r.functionItself("target"), of = Prog.thunkBase(f);
         boolean never = !r.bool("off", false);
         List<Function> also = new ArrayList<>();
         // one that is so already, as it calls another, is then so by itself
@@ -253,7 +253,7 @@ public final class FunctionCmds {
         Program p = r.p;
         String target = r.opt("target"), sig = r.opt("signature");
         if (target == null || sig == null) throw Err.badArgs("target and signature required");
-        Function f = r.functionExact("target");
+        Function f = r.functionItself("target");
         FunctionDefinitionDataType def;
         FunctionSignatureParser parser = new FunctionSignatureParser(p.getDataTypeManager(), null);
         Quoted quoted = new Quoted();

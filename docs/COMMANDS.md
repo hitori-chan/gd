@@ -399,8 +399,8 @@ Constants print in hex (`this + 0x2710`), 0 to 9 as digits.
 | `gd fn gaps` | code no function holds: what analysis may have missed |
 | `gd fn mem FUNC… [--depth N] [--via ACCESSOR]…` | a function's [loads and stores](#memory-accesses); `--depth`: what the functions it calls read and write too, N calls deep; `--via`: each call of ACCESSOR as a row, with its arguments; `-` reads the functions from stdin |
 | `gd fn create ADDR… [--end ADDR]` | make a function at each ADDR (Ghidra finds the end, or END is its last byte); `-` reads them from stdin |
-| `gd fn rm FUNC` | delete a function (its code stays, and is the function's that runs on into it) |
-| `gd fn noret FUNC [--off]` | say that a function, or an import, never returns; `--off`: that it does |
+| `gd fn rm FUNC` | delete a function, by its name or its start (its code stays, and is the function's that runs on into it) |
+| `gd fn noret FUNC [--off]` | say that a function (its name or its start) or an import never returns; `--off`: that it does |
 
 `fn ls` rows: `name`, `address`, `size`, `mangled`, `import` (a PLT stub),
 `thunk` (the function it jumps to), `noret` (it never returns), `tags`.
@@ -905,7 +905,7 @@ text: `sym ls fmt_`.
 | `gd type create [C] [-F FILE]` | types from C declarations (stdin with `-`, or none; `-F`, `--file`: a file's), replacing those of the same name; `struct S;` makes an empty structure |
 | `gd type rm TYPE…` | delete types; Ghidra's own (`uint`) stay, and one that another has as a member, unless that goes in the same command |
 | `gd type field STRUCT OFFSET NAME TYPE` | set the member at OFFSET (`--rm`: remove it); a C structure's layout is fixed first, so members keep their offsets, and an empty structure of a class takes the size IOKit registers and its vtable |
-| `gd type apply ADDR TYPE` | a function's prototype (TYPE has `(`; a calling convention before the name, `int __stdcall f(int n)`, sets it; `...` for a variadic one; `__noreturn`, `_Noreturn` or C's and compilers' other words for it: also [`fn noret`](#gd-fn)), or the type of the data at ADDR |
+| `gd type apply ADDR TYPE` | a function's prototype, at its name or its start (TYPE has `(`; a calling convention before the name, `int __stdcall f(int n)`, sets it; `...` for a variadic one; `__noreturn`, `_Noreturn` or C's and compilers' other words for it: also [`fn noret`](#gd-fn)), or the type of the data at ADDR |
 
 ```console
 $ gd type create 'struct AGXRing { int head; int tail; void *slots; };'

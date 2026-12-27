@@ -108,6 +108,18 @@ fn mutations() {
     assert!(count(&["xref", "to", "main"]) > 0, "main has referrers");
     assert_eq!(count(&["xref", "to", &second]), 0, "{second} is not main");
 
+    // What is done to a whole function wants its name or its start.
+    for write in [
+        &["fn", "rm", "compute+4"][..],
+        &["fn", "noret", "compute+4"],
+        &["type", "apply", "compute+4", "int f(long)"],
+    ] {
+        let (code, said) = gd_err(write);
+        assert_eq!(code, Some(2), "{write:?}: {said}");
+        let start = "compute+4 is in compute, not its start, 0";
+        assert!(said.contains(start), "{write:?}: {said}");
+    }
+
     // Undo takes back the last write; redo makes it again.
     gd_ok(&["cmt", "set", "compute", "undo me"]);
     assert!(!rows(&gd_ok(&["undo", "--list"])).is_empty(), "undo --list");

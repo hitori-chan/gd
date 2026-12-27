@@ -9,6 +9,7 @@ import java.util.concurrent.Callable;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import bridge.program.Names;
 import bridge.program.Prog;
 import bridge.program.Resolve;
 import bridge.program.Revision;
@@ -248,6 +249,23 @@ public final class Req {
     public Function functionExact(String key) {
         address(opt(key));
         return Resolve.functionExact(p, opt(key));
+    }
+
+    /** `functionExact`, for what is done to the whole of it: an address in
+     *  it, where another function may have been, is no order for that. */
+    public Function functionItself(String key) {
+        String t = opt(key);
+        Function f = functionExact(key);
+        if (Resolve.isAddr(p, t) && !Resolve.addr(p, t).equals(f.getEntryPoint()) && !thumb(Resolve.addr(p, t), f)) {
+            throw Err.badArgs(t.trim() + " is in " + Names.qn(f) + ", not its start, " + f.getEntryPoint());
+        }
+        return f;
+    }
+
+    /** `a` is what a pointer to `f` holds on ARM: its start, and that it is
+     *  Thumb. */
+    private boolean thumb(Address a, Function f) {
+        return p.getLanguage().getProcessor().toString().equals("ARM") && a.getOffset() % 2 != 0 && a.previous().equals(f.getEntryPoint());
     }
 
     public Symbol symbol(String key) {

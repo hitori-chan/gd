@@ -30,7 +30,7 @@ strsim = "0.11"
 libc = "0.2"
 
 # What gd shares with rda, its sibling for IDA: nothing of IDA is in it
-rda-common = { git = "https://github.com/hitori-chan/rda", rev = "767e64b90ff6aa4be1715d2ff03e539bfacc723d" }
+rda-common = { git = "https://github.com/hitori-chan/rda", rev = "0a69aa5aa811635ca56ec00bc1f256401292ce66" }
 
 ureq = { version = "3.6", optional = true, default-features = false, features = ["rustls", "json"] }
 zip = { version = "9.7", optional = true, default-features = false, features = ["deflate"] }

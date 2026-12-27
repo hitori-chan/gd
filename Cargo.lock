@@ -917,7 +917,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 [[package]]
 name = "rda-common"
 version = "0.1.0"
-source = "git+https://github.com/hitori-chan/rda?rev=767e64b90ff6aa4be1715d2ff03e539bfacc723d#767e64b90ff6aa4be1715d2ff03e539bfacc723d"
+source = "git+https://github.com/hitori-chan/rda?rev=0a69aa5aa811635ca56ec00bc1f256401292ce66#0a69aa5aa811635ca56ec00bc1f256401292ce66"
 dependencies = [
  "cpp_demangle",
  "ignore",

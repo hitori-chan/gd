@@ -1,6 +1,8 @@
 package bridge.cmd;
 
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -16,6 +18,7 @@ import bridge.objc.Messages;
 import bridge.program.Bytes;
 import bridge.program.Names;
 import bridge.program.Prog;
+import bridge.recover.Outlined;
 
 import ghidra.app.decompiler.ClangCaseToken;
 import ghidra.app.decompiler.ClangLine;
@@ -65,8 +68,25 @@ public final class DecompileCmds {
         return whole(dr, lines, sb.toString());
     }
 
+    /** That a function is in place (Outlined): a line each, two or three
+     *  where its name is long. */
+    private static final Pattern IN_PLACE;
+    static {
+        String any = "(?:(?!\\*/)[\\s\\S])*?";
+        IN_PLACE = Pattern.compile("(?m)^/\\* WARNING: (?:Inlined\\s+function:|Function:\\s" + any
+            + "\\sreplaced\\s+with\\s+injection:\\s+outlined_)" + any + "\\*/\n");
+    }
+
     private static String whole(DecompileResults dr, List<ClangLine> lines, String c) {
-        return Declared.noted(dr, lines, Unreached.named(dr, plainDigits(c)));
+        return Declared.noted(dr, lines, Unreached.named(dr, unsaid(plainDigits(c))));
+    }
+
+    /** Without those lines; as many empty ones before the C, which `dec`
+     *  leaves out: the others stay on theirs, by which they have addresses. */
+    private static String unsaid(String c) {
+        Matcher m = IN_PLACE.matcher(c);
+        long n = m.results().flatMapToInt(r -> r.group().chars()).filter(ch -> ch == '\n').count();
+        return n == 0 ? c : "\n".repeat((int) n) + m.replaceAll("");
     }
 
     /** `0x0`..`0x9` (with any U/L suffix) as their digit, outside string
@@ -131,6 +151,8 @@ public final class DecompileCmds {
     private static void apart(Req r, DecompileResults dr) {
         String lacks = Unreached.apart(dr);
         if (lacks != null) r.notes.add(lacks);
+        String part = Outlined.note(dr.getFunction());
+        if (part != null) r.notes.add(part);
         if (Decompiler.second(dr)) r.second.add(Names.qn(dr.getFunction()));
     }
 

@@ -9,7 +9,7 @@ use crate::harness::*;
 
 #[test]
 fn code() {
-    subject("code", &[], phases![accesses, endless]);
+    subject("code", &[], phases![accesses, endless, outlined]);
 }
 
 fn accesses() {
@@ -320,5 +320,80 @@ fn endless() {
             .iter()
             .all(|f| found.iter().any(|r| r["function"] == *f)),
         "{found:?}"
+    );
+}
+
+/// What a compiler outlined is in its place in the C (outlined.c).
+fn outlined() {
+    let d = json_obj("open", &gd_ok(&["open", "outlined"]));
+    assert_eq!(d["outlined"], 15, "each part, and no whole function: {d}");
+    let dec = |f: &str| on("outlined", &["dec", f]);
+    let has = |f: &str, all: &[&str]| {
+        let c = dec(f);
+        for want in all {
+            assert!(c.contains(want), "{want}: {c}");
+        }
+        for no in ["FUN_00110b", "FUN_00110c", "inline", "injection"] {
+            assert!(!c.contains(no), "{no}: {c}");
+        }
+        c
+    };
+    let c = has(
+        "keep",
+        &[
+            "long keep(undefined8 param_1,undefined8 param_2,ulong param_3,long param_4)",
+            "= get(param_2,", // a part that jumps to it, twice in here
+            "exit(",
+            "FUN_00110638(",
+            " * param_4)",
+        ],
+    );
+    assert_eq!(c.matches("get(").count(), 3, "{c}");
+    // one that ends with a jump to what a register says: the rest is there
+    let c = has("post", &["param_1[5] = ", "param_1[6] = "]);
+    assert_eq!(c.matches("+ 0x18))(").count(), 2, "{c}");
+    assert!(c.contains("get(") && c.contains("put("), "{c}");
+    has("tell_more", &["return param_1[5] + lVar1;"]);
+    // one that jumps back into the function it is of
+    let c = has("FUN_00110814", &[]);
+    assert_eq!(c.matches("= FUN_00110814(param_1 + ").count(), 2, "{c}");
+    // whole functions, a jump to a part each, and the calls of them
+    has("peek", &["get(param_1 + "]);
+    has(
+        "peeks",
+        &[
+            "= peek(param_1,1)",
+            "= FUN_00110acc(param_1,2)",
+            "= peek_most(param_1,3)",
+        ],
+    );
+    // what saves registers and gives them back has names of its own
+    let d = json_obj("open", &gd_ok(&["open", "outlined_prologs.o"]));
+    assert_eq!(d["outlined"], 21, "{d}");
+    let c = on("outlined_prologs.o", &["dec", "keep"]);
+    assert!(
+        c.contains("param_4") && !c.contains("OUTLINED") && !c.contains("unaff_"),
+        "{c}"
+    );
+    // Ghidra's word of such a name took two lines, and none is off by it
+    let c = on("outlined_prologs.o", &["dec", "keep", "--addr"]);
+    let line = c.lines().find(|x| x.contains("= add(")).unwrap();
+    assert!(line.starts_with("00100064 "), "{c}");
+
+    // an unwind table names each: nobody's use of it
+    let d = json_obj("open", &gd_ok(&["open", "outlined_unwind"]));
+    assert_eq!(d["outlined"], 13, "but the last: {d}");
+    // each line's address is still its own
+    let at = |f: &str, l: &str| {
+        let c = on("outlined", &["dec", f, "--addr"]);
+        let line = c.lines().find(|x| x.contains(l)).unwrap();
+        line.split_whitespace().next().unwrap().to_string()
+    };
+    assert_eq!(at("keep", "FUN_00110638("), "001106a0");
+    let out = gd(&["dec", "FUN_00110b48", "-d", "outlined"]);
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(
+        said.contains("FUN_00110b48 is code the compiler outlined"),
+        "{said}"
     );
 }

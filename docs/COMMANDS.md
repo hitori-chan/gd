@@ -185,7 +185,7 @@ references (slower).
 | `entry_points` | where execution may start: the file's entry, and what it exports |
 | `data_items`, `comments`, `xrefs` | with `--stats`: how many there are |
 | `relocations_left` | relocations of an object file Ghidra can't apply, by type: the code there has wrong addresses, and `dis` marks each |
-| `recovered` | what the recovery passes found, by count (`strings_added`: those Ghidra's search leaves out), and in a Go program the functions gd named by Go's table of them where Ghidra has no reader for it (`go_functions`), the parameters (`go_prototypes`) and field tags (`go_tags`) it set, in a Rust one its literals (`rust_literals`) |
+| `recovered` | what the recovery passes found, by count (`strings_added`: those Ghidra's search leaves out; `outlined`: [parts a compiler made of several functions](PASSES.md#code-a-compiler-outlined), in place in their C), and in a Go program the functions gd named by Go's table of them where Ghidra has no reader for it (`go_functions`), the parameters (`go_prototypes`) and field tags (`go_tags`) it set, in a Rust one its literals (`rust_literals`) |
 
 ```console
 $ gd info --fields program,imagebase,memory_bytes,functions,language,global_symbols,imports,strings,blocks

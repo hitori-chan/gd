@@ -17,7 +17,8 @@ The files named here are in `bridge/recover/`, unless they say otherwise.
   table](#the-unwind-table), [sizes of symbols](#sizes-of-symbols), [calls
   that never return](#calls-that-never-return), [switches](#switches),
   [jumps to other functions](#jumps-to-other-functions), [functions nothing
-  refers to](#functions-nothing-refers-to)
+  refers to](#functions-nothing-refers-to), [code a compiler
+  outlined](#code-a-compiler-outlined)
 - References and memory: [addresses and
   pointers](#addresses-and-pointers), [memory outside the
   file](#memory-outside-the-file), [strings](#strings)
@@ -47,7 +48,7 @@ flowchart TB
     known --> last
     subgraph last [once that is settled]
         direction LR
-        d1[Devices] --> d2[VtableLabels, ClassTypes] --> d3[Dispatch] --> d4[Warnings] --> d5[HiddenStrings, RustStrings] --> d6[Kernel]
+        d1[Devices, Outlined] --> d2[VtableLabels, ClassTypes] --> d3[Dispatch] --> d4[Warnings] --> d5[HiddenStrings, RustStrings] --> d6[Kernel]
     end
     last --> E[the baseline export compares with]
 ```
@@ -73,6 +74,7 @@ flowchart TB
 | [`Addresses`](#addresses-and-pointers) | adds the references of addresses that code makes over two instructions |
 | [`Alone`](#functions-nothing-refers-to) | makes functions of code that nothing refers to |
 | [`Devices`](#memory-outside-the-file) | makes blocks of the memory code uses that the file has nothing of |
+| [`Outlined`, `InPlace`](#code-a-compiler-outlined) | on AArch64, have the code a compiler moved out of several functions into one of its own in its place in their C |
 | [`VtableLabels`, `ClassTypes`](#classes) | name where an object's vtable pointer points, and type classes and vtables, so that the C names virtual calls |
 | [`Dispatch`](#xnus-dispatch-tables) | names the handlers of external methods, system calls and MIG routines |
 | [`HiddenStrings`](#strings) | finds strings that begin right behind other bytes |
@@ -428,6 +430,50 @@ The rest stays undefined bytes. `fn gaps` reads them (`Unread.java`, in
 stretch ends at a jump away or a return, or at a call with zeros behind it
 that are no instruction; the constants a function keeps behind itself are
 none of it. `fn create` makes the functions you take.
+
+## Code a compiler outlined
+
+LLVM with `-Oz` (Apple's firmware, Swift and Objective-C, Android) moves
+instructions that several functions have alike into one of its own,
+`OUTLINED_FUNCTION_12`. It is no function: it works on the registers and
+the stack of those that call it, sets their `x9`, or saves their `x19`. The
+C of the callers lacks what it does, or has parameters nobody passes and
+registers nothing sets ([measured](RESEARCH.md#code-a-compiler-outlined)).
+
+`Outlined.java` finds such a part, by the compiler's name or without it. It
+is short, has no jump inside and no name, and is called or jumped to from
+two places or more, but nothing points at it. And it does what no whole
+function does:
+
+- it reads a register no caller sets for a function (`x9` to `x14`, `x19`
+  to `x29`), or the flags; one that keeps them all in memory, as `setjmp`
+  does, isn't taken for one;
+- it changes one of `x19` to `x29` without saving it;
+- it leaves a value where no caller looks (`x9`, the flags of a `cmp`); a
+  load, a zero or a compare's difference there says nothing;
+- it returns with the stack moved.
+
+Which registers an instruction reads and sets comes from its bits
+(`A64.java`): in p-code, `svc` reads nothing. Code with an instruction
+that says too little, as `svc`, is no part. Swift's `x20` to `x22`, in
+which its functions get and return something, say nothing; nor do any of
+these registers where one in 20 of the program's whole functions reads
+one at once, as in OCaml, Dart or Haskell.
+
+Those between two such parts, with nothing else there, are parts too, if
+what calls them is of the same file: a compiler puts them one after
+another, behind a file's functions. Go's compiler makes none.
+
+**In its place** it is by Ghidra's own mark, `inline`, or by a call fixup
+of the program's (`outlined_…`, `InPlace.java`), made of what its
+instructions do, where the [mark isn't
+enough](GHIDRA.md#the-decompiler-and-types): one that goes on to another
+function and is there twice, or jumps to where a register says. One of the
+latter that a fixup can't say stays a call. A function that is nothing but a jump to a part is no thunk of it
+any more, or Ghidra would have that in place too.
+
+Not found: one at the edge of its kind that nothing shows to be a part (4
+in 100); its callers' C calls it.
 
 ## Addresses and pointers
 

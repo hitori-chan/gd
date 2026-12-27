@@ -56,6 +56,24 @@ A pass changes only what it recognises exactly; the import prints its
 counts (`recovery: 14 functions added, 129 joined, 13 removed, 19 jump
 tables`).
 
+## Code a compiler outlined
+
+libgit2 1.5.1 and zlib for AArch64 (clang 23, `-Oz`), stripped: 5,200
+functions, and 2,030 parts the compiler made of them (2026-12-28). `Outlined`
+finds 1,942 of the parts in 2 s, and takes none of the functions for one; nor
+any in the same sources without outlining at `-O0` and `-Os`, or in static
+programs with musl. The C of 1,300 functions, held to Ghidra's C of a build
+without outlining:
+
+| | parameters: equal, fewer, more | as many calls |
+|---|---|---|
+| Ghidra's analysis | 1,111, **174**, 15 | 644 |
+| with the pass | 1,291, **7**, 2 | 1,280 |
+
+Of the 1,942, 490 have a fixup. With Ghidra's mark on those too, the C of
+callers called a part without its arguments, or ended at a jump to what a
+register says.
+
 ## What still differs
 
 Every remaining difference is one of these kinds:

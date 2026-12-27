@@ -112,6 +112,7 @@ reported and the rest still run. The source of each fixture in
 | | `variadic` | the same | calls of variadic functions on Apple's arm64, whose arguments are on the stack: known ones, messages, one given its prototype; `say` for `_say` |
 | `code` | `accesses` | `access.o` | `find c`, `find calls --args`, `class fields`, `fn mem --depth` and `--via`, `xref to` memory; the C kept over writes, an undo and a new bridge |
 | | `endless` | `endless.so` | a function Ghidra's decompiler never ends with: `find c` and `xref to` a member, whose rows say whose C they are from, `dec`, again after a write; no note for one it settles, or for a row of another function |
+| | `outlined` | `outlined`, `outlined_unwind` | code a compiler outlined, in its place in the C: also twice in a function, with a jump back into it or to what a register says; functions that are but a jump to some stay calls |
 | `memory` | `x86`, `arm64`, `riscv` | `offsets_*.so` | `xref to '*($p + N)'` for 60 offsets, each touched in a way of its own (past 4 KB, loops, choices, copies, reads nothing uses): the one function that does, and no other |
 | | `by_index` | `offsets_aarch64.so` | what an index alone reaches: counted, listed with `--all`; `fn mem`'s `unused` and `call`, several functions with an import among them |
 | | `globals` | `globals_x86_64.so`, `globals_aarch64.so` | tables side by side: loops down from the next one's address, one after another, an index from -1, a difference, one of two |

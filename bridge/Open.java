@@ -13,6 +13,7 @@ import ghidra.app.decompiler.DecompileResults;
 import ghidra.app.plugin.core.analysis.AutoAnalysisManager;
 import ghidra.framework.model.DomainFile;
 import ghidra.program.model.address.Address;
+import ghidra.program.database.SpecExtension;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Program;
 import ghidra.util.task.TaskMonitor;
@@ -51,6 +52,7 @@ final class Open {
         }
     };
     private Decompiler decompiler;
+    private int had; // the program's call fixups, as Ghidra counts their changes
     Encoding assembler;
     final KeptC disk;
     CIndex c;
@@ -116,7 +118,10 @@ final class Open {
         long mod = p.getModificationNumber();
         Decompiled hit = decompiled.get(f.getEntryPoint());
         if (hit != null && hit.mod() == mod) return hit.dr();
-        if (decompiler == null) decompiler = new Decompiler(p);
+        int fixups = p.getOptions(SpecExtension.SPEC_EXTENSION).getInt(SpecExtension.VERSION_COUNTER_OPTIONNAME, 0);
+        if (decompiler != null && fixups != had) decompiler.dispose(); // its process has those there were
+        if (decompiler == null || fixups != had) decompiler = new Decompiler(p);
+        had = fixups;
         DecompileResults dr = decompiler.decompile(f, timeoutSecs, m);
         if (dr != null && dr.decompileCompleted()) decompiled.put(f.getEntryPoint(), new Decompiled(mod, dr));
         return dr;

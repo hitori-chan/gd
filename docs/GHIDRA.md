@@ -158,6 +158,17 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
   seconds, beside the first, and takes the C of whichever is done.
   Afterwards such a function gets its second after one second, whose C
   counts once the first has had five, or four times as long.
+- **A function marked `inline`** is in place in the C of its callers, each
+  time if its code is a straight line that returns. One that calls or jumps
+  on is there once a function, and further calls say "Could not inline
+  here", without the registers it reads; one that ends with a jump by
+  register ends the caller there. A call fixup has none of this. Each
+  function in place has a line above the C.
+- **A thunk has the marks of what it jumps to**: `isInline` and
+  `getCallFixup` are the other's.
+- **A program's call fixups** (`SpecExtension`) go to the decompiler's
+  process as it starts; one that runs keeps those there were. Each
+  `addReplaceCompilerSpecExtension` reads all of them anew.
 - **A rule of the decompiler is turned off** with its option `togglerule`,
   which `DecompileOptions` has no field for: `Decompiler.Without` writes it
   behind the others.

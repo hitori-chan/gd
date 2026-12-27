@@ -485,6 +485,7 @@ fn merge_recovery(d: &mut Json, r: &Json) {
             || k == "pointers"
             || k == "addresses"
             || k == "never_return"
+            || k == "outlined"
             || k == "relocations_applied"
             || k == "classes_typed"
             || k.starts_with("go_")
@@ -524,6 +525,7 @@ fn opened(app: &App, alias: &str, what: &str, d: &Json) -> Result<String> {
         ("pointers", "pointers"),
         ("addresses", "addresses referred to"),
         ("never_return", "never return"),
+        ("outlined", "parts the compiler outlined"),
         ("relocations_applied", "relocations applied"),
         ("vtables_named", "vtables named"),
         ("classes_typed", "classes typed"),

@@ -638,6 +638,7 @@ bridge/recover/    what Ghidra's analysis gets wrong or leaves out
   Leaves           functions, and parts of them, that a Windows program's table leaves out
   Addresses        addresses made in a register, with no reference
   Alone            functions nothing refers to, and no table names
+  Outlined         code a compiler outlined; InPlace, a call fixup made of such code
   Devices          blocks for a device's registers and a raw image's RAM
   Unwind           functions the exception tables name, and the parts of them
   UnwindTable      those tables: where each function starts and ends; Pdata, a 64-bit

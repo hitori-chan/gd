@@ -22,8 +22,9 @@ import bridge.recover.Cases;
 import bridge.recover.CasesAway;
 import bridge.recover.Devices;
 import bridge.recover.GlobalEntries;
-import bridge.recover.Linux;
 import bridge.recover.HiddenStrings;
+import bridge.recover.Linux;
+import bridge.recover.Outlined;
 import bridge.recover.Passes;
 import bridge.recover.Recover;
 import bridge.recover.Undefined;
@@ -207,6 +208,8 @@ public final class ProgramCmds {
             int registers = Devices.run(p, m);
             if (registers > 0) counts.put("registers", registers);
             Undefined.narrow(p, m);
+            int outlined = Outlined.run(p, m); // once every function is known
+            if (outlined > 0) counts.put("outlined", outlined);
             settle(am, cases, m);
             return null;
         });

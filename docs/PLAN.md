@@ -16,9 +16,6 @@ is no other decompiler:
 - Virtual calls in the C for a class of unknown size (a C++ binary without
   OSMetaClass registrations) have names once a member of it is named
   (`type field`); at import they'd cost its methods' decompiling.
-- `diff images` pairs an image's functions by rules of its own, simpler
-  than `diff prog`'s: on a stripped kernel half of them
-  find no match. The matcher could take its functions from the file.
 - Before a call is known not to return, Ghidra runs on from it into the
   function behind, whose reads then have references made of what was in the
   registers there: `MOV EDI, [RDI]  ; s_too_many`, or on MIPS another

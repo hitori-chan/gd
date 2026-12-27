@@ -917,11 +917,12 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 [[package]]
 name = "rda-common"
 version = "0.1.0"
-source = "git+https://github.com/hitori-chan/rda?rev=0a69aa5aa811635ca56ec00bc1f256401292ce66#0a69aa5aa811635ca56ec00bc1f256401292ce66"
+source = "git+https://github.com/hitori-chan/rda?rev=2db5c6f336a073a0d4d5e96ba30529f0d1daf959#2db5c6f336a073a0d4d5e96ba30529f0d1daf959"
 dependencies = [
  "cpp_demangle",
  "ignore",
  "regex",
+ "rustc-hash",
  "serde",
  "serde_json",
 ]
@@ -978,6 +979,12 @@ dependencies = [
  "untrusted",
  "windows-sys 0.52.0",
 ]
+
+[[package]]
+name = "rustc-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
 
 [[package]]
 name = "rustix"

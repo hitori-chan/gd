@@ -67,7 +67,7 @@ pub fn diff(app: &App, other: &str, image: Option<&str>, full: &Commands) -> Res
     let format = app.output_format(None);
     if let Some(name) = image {
         let name = kc::named(&kcdiff::either(&a, &b), name)?;
-        let c = kcdiff::compare(a.functions(name), b.functions(name));
+        let c = kcdiff::compare(&a, &b, name);
         note(
             app,
             &format!(

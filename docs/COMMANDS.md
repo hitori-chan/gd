@@ -1291,6 +1291,7 @@ changed first:
 | `name`, `address`, `other_address`, `size` | |
 | `other` | its name there, when it is another |
 | `similarity` | the share of their instructions both have |
+| `confidence` | how sure the match is, 0.5 to 1, when neither a symbol nor the code itself says it |
 | `changed` | `code`; `calls` (the same instructions, calling another function); `numbers` |
 | `numbers` | the numbers that changed, `100 -> 103` |
 | `only` | `this` or `other`: the function is in one of the two |
@@ -1298,19 +1299,20 @@ changed first:
 - A function's code is compared with its addresses masked, so a relink
   shows none. `numbers` means it differs only in those it moves into
   registers, most often a source line's.
-- Functions are paired by symbol, then by code, then by place. What they
-  read (strings, tables) isn't compared.
+- Functions are matched as `diff prog` does it, from what the files hold.
+  One with no match surer than 0.5 is `only` its side's. What they read
+  (strings, tables) isn't compared.
 - To see a change in C, open the kext out of both kernelcaches (`gd open
   NEW --kext BUNDLE --name new`), then `gd diff fn F --vs new`.
 
 ```console
 $ gd diff images --vs kc_273 -d kc_1483 --limit 2
 [gd] 334 images in both: 332 differ, 2 have the same code (what it reads, strings and tables, isn't compared); `gd diff images IMAGE --vs kc_273` lists one's functions
-image=com.apple.kernel  changed=5251  numbers=69  only_here=11868  only_there=13202  functions=21747
-image=com.apple.iokit.IO80211Family  changed=6102  numbers=7  only_here=1059  only_there=4575  functions=9657
+image=com.apple.kernel  changed=14346  numbers=216  only_here=2643  only_there=3977  functions=21747
+image=com.apple.iokit.IO80211Family  changed=6584  numbers=7  only_here=573  only_there=4089  functions=9657
 $ gd diff images AGXG15C --vs kc_273 -d kc_1483 -f 'changed = numbers' --limit 1
-[gd] com.apple.AGXG15C: 1014 functions the same, 1193 changed, 507 only here, 731 only in kc_273
-fffffe0008e2ede8  AGXAccelerator::populatePowerEstimationConfigData  (52)  other_address=fffffe0008b50bac  similarity=0.923  changed=numbers  numbers=3184 -> 3264
+[gd] com.apple.AGXG15C: 1028 functions the same, 1277 changed, 409 only here, 633 only in kc_273
+fffffe0008e302dc  AGXAccelerator::halIsSmartidleOffEnabled  (12)  other_address=fffffe0008b51510  similarity=0.667  confidence=1.0  changed=numbers  numbers=0 -> 1
 ```
 
 ### gd java

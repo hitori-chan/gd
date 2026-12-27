@@ -242,6 +242,9 @@ names or vtables (imports stay), as two stripped builds would give them.
   these pairs, BinDiff was not.
 - Matching takes 0.05 to 1.7 s in a debug build; reading a program's
   fingerprints, 0 to 7 s, once for each state of the program.
+- `diff images` matches the same way, from two kernelcache files alone. How
+  good that is, and how long it takes: [rda's
+  research](https://github.com/hitori-chan/rda/blob/main/docs/RESEARCH.md#diffing).
 
 ## Go programs
 

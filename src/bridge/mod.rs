@@ -16,6 +16,7 @@ mod launch;
 mod locks;
 mod process;
 mod state;
+mod unsaved;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -194,6 +195,10 @@ pub fn ensure(
                 stop(project_path, config, true)?;
             }
             Probe::Down => {
+                if let Some(lost) = unsaved::take(&dir) {
+                    let died = format!("the last bridge of {name} died without saving");
+                    note(false, &format!("{died}: {lost}")); // with `-q` too: nothing else says it
+                }
                 note(quiet, &format!("{compile}starting the bridge for {name}…"));
             }
         }
@@ -476,10 +481,15 @@ pub fn stop_with(project_path: &Path, config: &Config, quiet: bool, save: bool) 
         }
     }
     clean_up(&dir, project_path)?;
+    if !save {
+        unsaved::drop(&dir); // on purpose, also where it was killed for it
+    }
     let Some(how) = lost else { return Ok(()) };
+    let what = unsaved::take(&dir)
+        .unwrap_or_else(|| "what was written since the last save may be lost".into());
     Err(Error::hinted(
         Code::Io,
-        format!("{how}: what was written since the last save may be lost"),
+        format!("{how}: {what}"),
         [
             "the next command starts another bridge, on the last save".to_string(),
             format!(

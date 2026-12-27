@@ -23,7 +23,7 @@ These work anywhere on the line:
 | `-d DB`, `--db DB` | the program: an alias, a binary an alias names, a program of the project, or `PROJECT:NAME`; without it, the workspace's default |
 | `-o FORMAT`, `--format FORMAT` | the [output format](#output-formats); `--json` is `-o json` |
 | `--timeout SECS` | how long to wait for the reply, and the decompiler for one function ([Usage](USAGE.md#long-commands)): 24 days at most |
-| `-q`, `--quiet` | no notes on stderr, except that a list was cut, and where `open --fresh` put what you had set |
+| `-q`, `--quiet` | no notes on stderr, except that a list was cut, which writes went with a bridge that died, and where `open --fresh` put what you had set |
 | `-v`, `--verbose` | timings on stderr |
 
 `gd --version` prints gd's version. In every command:

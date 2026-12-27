@@ -1,6 +1,7 @@
 package bridge;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.*;
 
 import bridge.code.CIndex;
@@ -50,9 +51,12 @@ public final class Programs {
 
     private final String build;
     private final boolean gui;
+    final Unsaved unsaved;
 
-    Programs(Project project, String build, boolean gui) {
+    /** `state`: the project's state directory. */
+    Programs(Project project, Path state, String build, boolean gui) {
         this.project = project;
+        unsaved = new Unsaved(gui ? null : state.resolve("unsaved.json"));
         this.build = build;
         this.gui = gui;
         if (gui) snapshot();
@@ -228,10 +232,11 @@ public final class Programs {
 
     // ── in Ghidra's GUI ────────────────────────────────────────────────────
 
-    /** After a request, and now and then: give up the programs the GUI
-     *  shows. One only gd has open stays while it holds writes: the GUI
-     *  asks about them as it closes the project. */
+    /** After a request, and now and then: list what is unsaved; in a GUI,
+     *  give up the programs it shows. One only gd has open stays while it
+     *  holds writes: the GUI asks about them as it closes the project. */
     void done() {
+        unsaved.keep(open.values());
         if (!gui) return;
         for (Open o : List.copyOf(open.values())) {
             o.giveBack();

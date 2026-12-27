@@ -17,7 +17,8 @@ fn bridge() {
             security,
             batch_and_formats,
             interrupts,
-            a_start_goes_on
+            a_start_goes_on,
+            a_killed_bridge_names_its_writes
         ],
     );
 }
@@ -372,4 +373,37 @@ fn a_start_goes_on() {
     let its = all.iter().find(|r| r["project"] == "starts");
     assert_eq!(its.unwrap()["pid"].to_string(), pid, "{all:?}");
     run(&["proj", "rm", "starts", "--force"]);
+}
+
+/// What no save has when a bridge is killed: named once, by the next gd.
+fn a_killed_bridge_names_its_writes() {
+    let next = |args: &[&str]| {
+        let out = gd(args);
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        (ok(args, out), err)
+    };
+    gd_ok(&["cmt", "set", "compute", "kept"]);
+    gd_ok(&["save"]);
+    gd_ok(&["cmt", "set", "main", "taken back"]);
+    gd_ok(&["undo"]);
+    gd_ok(&["sym", "rename", "compute", "lost_one"]);
+    gd_ok(&["cmt", "set", "lost_one", "lost too"]);
+    let pid = first_row(&gd_ok(&["status"]))["pid"].as_i64().unwrap();
+    // SAFETY: a signal to the bridge this subject started.
+    unsafe { libc::kill(i32::try_from(pid).unwrap(), libc::SIGKILL) };
+    let (out, err) = next(&["cmt", "ls"]);
+    assert!(out.contains("kept") && !out.contains("lost too"), "{out}");
+    let told = err.lines().find(|l| l.contains("died without saving"));
+    let told = told.unwrap_or_else(|| panic!("{err}"));
+    let (first, then) = (told.find("lost_one`"), told.find("`Set comment at "));
+    assert!(
+        told.contains(": 2 writes to make again: `") && first.is_some() && first < then,
+        "{told}"
+    );
+    // one that ends in order leaves nothing to say, saved or not
+    gd_ok(&["cmt", "set", "main", "unwanted"]);
+    gd_ok(&["close", "--no-save"]);
+    let (out, err) = next(&["cmt", "ls"]);
+    assert!(!out.contains("unwanted"), "{out}");
+    assert!(!err.contains("died"), "{err}");
 }

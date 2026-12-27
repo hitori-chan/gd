@@ -238,7 +238,7 @@ script ls [PATTERN]` lists both, with each one's description.
 
 | What happened | What gd does | What you do |
 |---|---|---|
-| The bridge died (killed, out of memory) | the next command starts another on the last save | redo the writes since the last save |
+| The bridge died (killed, out of memory) | the next command starts another on the last save, and names the writes that save lacks | make those writes again |
 | A command got no reply in time | `error: no reply in Ns: the job may still be running in the bridge` | wait, `gd status`, or `--timeout 0` |
 | The project is locked | the error names the pid holding it | close it there, or `gd gui install` for [Ghidra's GUI](#ghidras-gui); an orphaned gd bridge: `gd close` ends it, its programs saved |
 | The plugin in Ghidra's GUI is another gd's | the error says so; gd never restarts the GUI | `gd gui install`, then restart Ghidra |
@@ -349,7 +349,7 @@ Under `$XDG_STATE_HOME/gd/` (`~/.local/state/gd/`), owner-only:
 
 | Path | Holds |
 |---|---|
-| `bridge/<hash>/` | one project's bridge: its endpoint file (socket, token, pid), `bridge.log` (this start's; `bridge.log.1` is the one before), the socket when there is no `$XDG_RUNTIME_DIR` |
+| `bridge/<hash>/` | one project's bridge: its endpoint file (socket, token, pid), `bridge.log` (this start's; `bridge.log.1` is the one before), the socket when there is no `$XDG_RUNTIME_DIR`, and, while there are any, `unsaved.json`: the writes no save has |
 | `cache/<key>/` | the compiled bridge, one per gd source, Ghidra version and JDK |
 | `scripts/<key>/` | compiled user scripts |
 | `match/` | the matches of two builds, one file per pair (`gd diff prog`) |

@@ -59,6 +59,7 @@ public final class Status {
                 List<String> failed = lane.call(() -> programs.saveAll(TaskMonitor.DUMMY), 0);
                 if (!failed.isEmpty()) throw Err.io("cannot save " + String.join("; ", failed)).hint(NO_SAVE);
             }
+            programs.unsaved.forget();
             stopped = true;
         } finally {
             if (!stopped) lane.reopen();

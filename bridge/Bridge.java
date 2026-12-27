@@ -44,7 +44,7 @@ public final class Bridge {
     /** `gui`: the project and its programs are a Ghidra GUI's, which gd
      *  only visits. */
     public Bridge(Project project, Path endpointDir, String build, boolean gui) {
-        programs = new Programs(project, build, gui);
+        programs = new Programs(project, endpointDir, build, gui);
         status = new Status(Main.API_V, build, project.getName(), Application.getApplicationVersion(), commands(), lane,
             programs, gui);
         server = new Server(endpointDir, status, programs);

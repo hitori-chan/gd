@@ -129,6 +129,10 @@ gd (Rust, per call)                    Ghidra JVM (resident, one per project)
   endpoint directory), then waits for it and signals it through that alone.
   A bridge leads a process group with the decompilers it starts, which is
   signalled the same way (Linux 6.9).
+- **A killed bridge** can't say what goes with it. So after each request it
+  lists the writes no save has, which are Ghidra's undo history, in
+  `unsaved.json` beside the endpoint. A bridge that ends in order deletes
+  it; else the next gd names them.
 
 ### In Ghidra's GUI
 
@@ -566,6 +570,7 @@ src/bridge/        the bridge's lifecycle
   locks.rs         the startup lock, Ghidra's project locks, what a dead bridge leaves
   gui.rs           the plugin put into Ghidra's GUI; what is refused of a GUI's bridge
   state.rs         state dirs, scratch, endpoint paths, the bridge log
+  unsaved.rs       what a killed bridge had not saved, named by the next gd
 src/cmds/          command handlers, by help group; help.rs: `gd help` topics,
                    script_cache.rs: the classes of GhidraScripts
 rda-common         a crate shared with rda, in rda's repository: the filter
@@ -584,7 +589,7 @@ bridge/            the Java bridge, package `bridge`: the process and its lane
   Memory           whether it ran out, out of Ghidra's log
   Req              one lane request: program, arguments, monitor, resolvers, tx
   Programs         the open programs and their saves; Open, one of them: its decompiler,
-                   assembler and C
+                   assembler and C; Unsaved, the writes no save has, listed in a file
   ClassSearch      Ghidra's extension points, remembered between starts
   Err Json Page    errors, JSON, paging
 bridge/gui/        the bridge as a guest in Ghidra's GUI

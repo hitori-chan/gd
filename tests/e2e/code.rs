@@ -40,6 +40,14 @@ fn accesses() {
             "line {n} of {f}: {line} is not {r}"
         );
     }
+    // an offset the C doesn't print: what finds it without
+    let out = gd(&["-d", "access", "find", "c", "+ 0x7A9) = "]);
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(
+        said.contains("`gd find const 0x7A9` finds the number")
+            && said.contains("`gd xref to '*($p + 0x7A9)'`"),
+        "{said}"
+    );
     let only = rows(&ac(&["find", "c", "g_dev", "-f", "function = dev_state"]));
     assert!(!only.is_empty() && only.iter().all(|r| r["function"] == "dev_state"));
     assert_eq!(

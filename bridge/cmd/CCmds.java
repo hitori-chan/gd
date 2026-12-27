@@ -1,6 +1,7 @@
 package bridge.cmd;
 
 import java.util.*;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -49,6 +50,9 @@ public final class CCmds {
     /** What makes a PATTERN look like a regular expression. */
     private static final Pattern REGEXISH = Pattern.compile("\\\\[\\\\.+*()\\[\\]|dswbS]|\\.\\*|\\|");
 
+    /** A number or an offset alone: `0xC060`, `param_1 + 0x678) = `. */
+    private static final Pattern NUMBER = Pattern.compile("(?:[A-Za-z_$][\\w$]*)?\\W*(0x[0-9A-Fa-f]+)L*\\W*");
+
     /** Lines containing `pattern` (any case), or matching it (`regex`), of
      *  the functions whose name contains `filter`. `within_ms`: of those it
      *  gets to by then; `unsearched` says how many it didn't, `of` how many. */
@@ -86,6 +90,12 @@ public final class CCmds {
         else index.each(r, in, secs(r), few, use);
         if (pg.matched == 0 && !regex && REGEXISH.matcher(pattern).find()) {
             r.notes.add("no line contains '" + pattern + "': PATTERN is text; a regular expression is --regex");
+        }
+        Matcher number = NUMBER.matcher(pattern);
+        if ((pg.matched == 0 || left > 0) && number.matches()) {
+            String n = number.group(1);
+            r.notes.add("`gd find const " + n + "` finds the number from the instructions, without the C; `gd xref to '*($p + " + n
+                + ")'` each access at that offset, which the C may print scaled or as a field's name");
         }
         JsonObject d = pg.done();
         if (left > 0) {

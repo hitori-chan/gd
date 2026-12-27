@@ -991,7 +991,9 @@ fffffe0008e87f58  register=x8  loc=AGXArmFirmware::initFirmwareData+0x6b8  kind=
 functions at a time (a kext of 3,500 functions: 17 s); the C is kept with
 the project, and a rename, a comment or a type redoes only the functions
 it shows in. Interrupted, it goes on from there the next time.
-`-f 'function ~ AGXFirmware'` limits what is decompiled.
+`-f 'function ~ AGXFirmware'` limits what is decompiled. Where PATTERN is an
+offset that isn't found, or not all C was read, a note says which commands
+find it without the C.
 
 ```console
 $ gd find c 'Timeout while'

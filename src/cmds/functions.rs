@@ -12,12 +12,31 @@ use crate::render::Format;
 use anyhow::{Context, Result};
 
 pub fn dis(app: &App, s: &mut Session, a: &DisArgs, full: &Commands) -> Result<String> {
+    // `A..B`; no name starts with a digit, but a Rust symbol has `..` in it.
+    // Eight hex digits are an address, as gd prints it (`fffffe00…`)
+    let address = |s: &str| {
+        s.starts_with(|c: char| c.is_ascii_digit())
+            || s.len() >= 8 && s.bytes().all(|c| c.is_ascii_hexdigit())
+    };
+    let (from, to) = match a.target.split_once("..") {
+        Some((from, to)) if address(from) && !to.is_empty() => {
+            if a.end.is_some() || a.num.is_some() || a.context.is_some() {
+                return Err(Error::Usage(format!(
+                    "{} says where it ends: no --end, -n or -C with it",
+                    a.target
+                ))
+                .into());
+            }
+            (from, Some(to))
+        }
+        _ => (a.target.as_str(), a.end.as_deref()),
+    };
     let data = s.client.call(
         "disasm",
         json!({
-            "target": a.target,
+            "target": from,
             "count": a.num,
-            "end": a.end,
+            "end": to,
             "context": a.context,
         }),
     )?;

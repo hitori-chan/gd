@@ -6,7 +6,8 @@ use std::path::PathBuf;
 
 #[derive(Args, Debug, Clone)]
 pub struct DisArgs {
-    /// An address, or a function (its name or entry: all of it)
+    /// An address, a function (its name or entry: all of it), or
+    /// 0x1000..0x1040: as --end says
     #[arg(value_name = "ADDR")]
     pub target: String,
     /// Instructions [default: 20; a function: all of it]

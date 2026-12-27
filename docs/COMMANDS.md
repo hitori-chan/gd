@@ -305,7 +305,7 @@ Disassemble from an address, or all of a function.
 | Option | Meaning |
 |---|---|
 | `-n N` | instructions (default 20; a function: all of it) |
-| `--end ADDR` | up to this address, inclusive |
+| `--end ADDR` | up to this address, inclusive; `gd dis 0x1000..0x1040` too |
 | `-C N`, `--context N` | N instructions before ADDR and N after, `>` marking it; a function: N before it and N after |
 
 Its text is assembly, on a pipe too: labels on their own lines, each

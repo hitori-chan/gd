@@ -79,10 +79,14 @@ fn queries() {
         "dis -f: {r:?}"
     );
     // -C: the instructions before the address, the address marked.
-    let third = rows(&gd_ok(&["dis", "main", "-n", "3", "-o", "jsonl"]))[2]["address"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    let three = rows(&gd_ok(&["dis", "main", "-n", "3", "-o", "jsonl"]));
+    let at = |i: usize| three[i]["address"].as_str().unwrap().to_string();
+    let (first, third) = (at(0), at(2));
+    // A..B is --end's: up to it, with it
+    assert_eq!(
+        gd_ok(&["dis", &format!("0x{first}..0x{third}")]),
+        gd_ok(&["dis", &first, "--end", &third])
+    );
     let out = gd_ok(&["dis", &third, "-C", "2", "-n", "1"]);
     let marked: Vec<&str> = out.lines().filter(|l| l.starts_with("> ")).collect();
     assert!(

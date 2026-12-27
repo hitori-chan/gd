@@ -115,6 +115,13 @@ fn kernel_addresses() {
             "gd {cmd:?}: {err}"
         );
     }
+    // a range as gd prints addresses
+    let dis = |args: &[&str]| gd_ok(&[&["-d", "high", "dis"], args].concat());
+    let whole = dis(&["fffffe0007004000..fffffe0007004008"]);
+    assert_eq!(
+        whole,
+        dis(&["fffffe0007004000", "--end", "fffffe0007004008"])
+    );
     let (_, err) = gd_err(&["-d", "high", "cmt", "set", "0x7004000", "x"]);
     assert!(
         err.contains("error: 07004000 is not in memory")

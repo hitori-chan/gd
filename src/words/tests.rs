@@ -9,6 +9,7 @@ fn another_tools_word_for_a_read_runs_it() {
         ("decompile main", "dec main"),
         ("-d x disasm main -n 8", "-d x dis main -n 8"),
         ("fn list foo", "fn ls foo"),
+        ("find imm 0x10", "find const 0x10"),
         ("find fn foo", "fn ls foo"),
         ("class show X", "class get X"),
         ("fn get_ main", ""),
@@ -46,6 +47,9 @@ fn another_tools_word_for_a_read_runs_it() {
             assert_eq!(format!("{:?}", got.unwrap()), format!("{want:?}"), "{line}");
         }
     }
+    let help = try_parse_from(argv("fn list --help")).unwrap_err();
+    assert_eq!(help.kind(), clap::error::ErrorKind::DisplayHelp);
+    assert!(help.to_string().contains("gd fn ls"), "{help}");
 }
 
 #[test]
@@ -100,6 +104,11 @@ fn parse_errors_say_what_was_meant() {
         ("diff prog old", "--vs old: the other build", Some("-d")),
         ("mem read 0x10 --file", "--file-bytes: the input", None),
         ("fn list", "gd fn ls", Some("similar")),
+        (
+            "-d x find enable",
+            "gd -d x fn ls enable\n  tip: gd -d x sym ls enable\n  tip: gd -d x find str enable",
+            None,
+        ),
         (
             "cg 0x10",
             "gd cg callers 0x10\n  tip: gd cg callees 0x10",

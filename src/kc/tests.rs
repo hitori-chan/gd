@@ -1,5 +1,7 @@
 use super::*;
-use crate::macho::{LC_DYSYMTAB, LC_SYMTAB, LC_UUID, nlists, put32, sections, uuid};
+use crate::macho::{
+    LC_DYSYMTAB, LC_SYMTAB, LC_UUID, MH_MAGIC_64, defined, nlists, put32, sections, uuid,
+};
 
 const OLD: &[u8] = include_bytes!("../../tests/fixtures/kc_old");
 const NEW: &[u8] = include_bytes!("../../tests/fixtures/kc_new");

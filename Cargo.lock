@@ -481,7 +481,6 @@ dependencies = [
  "anstream",
  "anyhow",
  "clap",
- "cpp_demangle",
  "dirs",
  "indicatif",
  "libc",
@@ -918,8 +917,9 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 [[package]]
 name = "rda-common"
 version = "0.1.0"
-source = "git+https://github.com/hitori-chan/rda?rev=ac0e5af2646f1e44fa174ed7cd08c0435d617d41#ac0e5af2646f1e44fa174ed7cd08c0435d617d41"
+source = "git+https://github.com/hitori-chan/rda?rev=767e64b90ff6aa4be1715d2ff03e539bfacc723d#767e64b90ff6aa4be1715d2ff03e539bfacc723d"
 dependencies = [
+ "cpp_demangle",
  "ignore",
  "regex",
  "serde",

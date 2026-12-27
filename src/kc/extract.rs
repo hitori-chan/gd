@@ -19,7 +19,7 @@ const NO_POINTERS: u16 = 0xffff;
 /// its own symbols and functions' starts alone. The addresses stay, so what
 /// it uses of other images is where the cache has it.
 pub fn extract(d: &[u8], bundle: &str, at: usize) -> Result<Vec<u8>> {
-    let fail = |why: &str| bad(&format!("{bundle}: {why}"));
+    let fail = |why: &str| bad(format!("{bundle}: {why}"));
     let head = d.get(at..).and_then(macho::head);
     let head = head.ok_or_else(|| fail("its load commands are cut short"))?;
     let (mut out, moved) = macho::pack(head, d.len(), &fail, |s| {
@@ -39,9 +39,7 @@ fn point(d: &[u8], moved: &[Moved], out: &mut [u8]) -> Result<()> {
     else {
         return Ok(()); // its pointers are addresses
     };
-    let whole = segments(d, 0);
-    // the cache's own __TEXT: its header is at the file's start
-    let base = base(&whole);
+    let (whole, base) = (segments(d, 0), base(d));
     let fixups = u32_le(d, off + 8) as usize;
     let image = fixups + u32_le(d, fixups + 4) as usize;
     for (i, s) in whole.iter().enumerate().take(u32_le(d, image) as usize) {
@@ -52,7 +50,7 @@ fn point(d: &[u8], moved: &[Moved], out: &mut [u8]) -> Result<()> {
         let starts = image + starts;
         let (page, format) = (u16_le(d, starts + 4) as usize, u16_le(d, starts + 6));
         if format != KERNEL_CACHE_POINTERS || page == 0 {
-            return Err(bad(&format!(
+            return Err(bad(format!(
                 "its pointers are of a format gd doesn't know ({format})"
             )));
         }

@@ -537,13 +537,10 @@ src/app.rs         App (settings, targets, formats), Session (one bridge connect
 src/workspace.rs   .gd.toml, .gd.local.toml: the project, aliases, the default
 src/used.rs        what a program is made of and when a command last used it, in its project
 src/fat.rs         a fat Mach-O's slices
-src/macho/         a cache's image: its load commands and symbols; image.rs, by its name, and
-                   as a Mach-O of its own
+src/macho.rs       a cache's image, by its name, and as a Mach-O of its own
 src/kc/            a kernelcache: its images and their symbols; extract.rs, one of them
 src/dsc/           a dyld shared cache: its files and images; extract.rs, one of them; slide.rs,
                    its pointers; names.rs, what an image uses of the others
-src/kcdiff/        two kernelcaches: which functions of an image differ (cache.rs reads
-                   them, code.rs masks addresses)
 src/config/        settings: GD_<KEY>, .gd.local.toml, .gd.toml, config.toml; keys.rs, those there are;
                    layer.rs, one file's; paths.rs
 src/ghidra.rs      Ghidra and JDK discovery
@@ -572,8 +569,9 @@ src/bridge/        the bridge's lifecycle
 src/cmds/          command handlers, by help group; help.rs: `gd help` topics,
                    script_cache.rs: the classes of GhidraScripts
 rda-common         a crate shared with rda, in rda's repository: the filter
-                   language, the matching of two builds, line diffs, what git
-                   tracks and ignores, fat Mach-O files
+                   language, the matching of two builds, what two
+                   kernelcaches differ in, line diffs, what git tracks and
+                   ignores, fat Mach-O files, a Mach-O's header
 build.rs           embeds the sources under bridge/
 
 bridge/            the Java bridge, package `bridge`: the process and its lane

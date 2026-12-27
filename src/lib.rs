@@ -22,7 +22,6 @@ pub mod fat;
 mod files;
 pub mod ghidra;
 pub mod kc;
-pub mod kcdiff;
 mod macho;
 pub mod notes;
 pub mod pattern;

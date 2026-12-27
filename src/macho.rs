@@ -1,6 +1,10 @@
-//! An image of a cache: found by its name, and made a Mach-O of its own.
+//! An image of a cache (a kernelcache's kexts, a dyld shared cache's
+//! libraries): found by its name, and made a Mach-O of its own.
 
-use super::*;
+use std::borrow::Cow;
+
+pub(crate) use rda_common::macho::*;
+
 use crate::error::{Code, Error, Result};
 
 /// What a cache calls its images.

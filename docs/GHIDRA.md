@@ -158,6 +158,13 @@ writing gd. [Architecture](ARCHITECTURE.md) says how gd uses it.
   seconds, beside the first, and takes the C of whichever is done.
   Afterwards such a function gets its second after one second, whose C
   counts once the first has had five, or four times as long.
+- **Side by side, the first questions race** (12.2): readers share a lock,
+  and `SettingsDBAdapterV1.initNameMaps` fills the names of settings at the
+  first of them, after an undo again. A second decompiler finds them half
+  read: it fails with a `NullPointerException`, once in 90 times for a
+  program of nine functions, or sees no setting. `Decompiler.ready` asks
+  first, alone. A decompile that Java failed, not the decompiler, is tried
+  once more.
 - **A function marked `inline`** is in place in the C of its callers, each
   time if its code is a straight line that returns. One that calls or jumps
   on is there once a function, and further calls say "Could not inline

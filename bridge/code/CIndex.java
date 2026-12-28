@@ -212,7 +212,7 @@ public final class CIndex implements DomainObjectListener {
                 if (code.get(k) != null && !use.take(slice.get(k), code.get(k))) return;
             }
         }
-        noteFailed(r, list);
+        noteFailed(r, list, true);
     }
 
     /** `each`, for `ms` and no longer: what has C by then is given to
@@ -237,7 +237,7 @@ public final class CIndex implements DomainObjectListener {
                 }
             }
         }
-        noteFailed(r, list);
+        noteFailed(r, list, false); // those not got to are counted
         return (int) list.stream().filter(f -> !made.containsKey(f.getEntryPoint())).count();
     }
 
@@ -249,14 +249,16 @@ public final class CIndex implements DomainObjectListener {
         return k == null || k.failed == null ? "no C" : k.failed;
     }
 
-    private void noteFailed(Req r, List<Function> wanted) {
+    /** `all`: the C of every one was asked for, so one with neither C nor a
+     *  reason was lost on the way. */
+    private void noteFailed(Req r, List<Function> wanted, boolean all) {
         Map<String, List<String>> why = new LinkedHashMap<>();
         int n = 0;
         for (Function f : wanted) {
             Kept k = made.get(f.getEntryPoint());
-            if (k == null || k.failed == null) continue;
+            if (k == null ? !all : k.failed == null) continue;
             n++;
-            why.computeIfAbsent(k.failed, x -> new ArrayList<>()).add(Names.qn(f));
+            why.computeIfAbsent(k == null ? "nothing came of it" : k.failed, x -> new ArrayList<>()).add(Names.qn(f));
         }
         if (n == 0) return;
         StringBuilder sb = new StringBuilder(n + (n == 1 ? " function has" : " functions have") + " no C, so not looked at: ");

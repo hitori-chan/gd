@@ -83,8 +83,26 @@ public final class Decompiler {
             + "`, and may give an address as some member's plus or minus a number";
     }
 
+    /** The names that settings of data and of types go by are read, before
+     *  two decompilers ask for one at once. Ghidra (12.2) reads them at the
+     *  first question, after an undo again, and lets another thread have
+     *  them half read: that one fails, or doesn't see a `volatile`. */
+    static void ready(Program p) {
+        var data = p.getListing().getDefinedData(true);
+        if (data.hasNext()) data.next().getLong("gd"); // its own, there is none, so its type's too
+    }
+
     /** `f` decompiled, in at most `secs`; 0: however long it takes. */
     public DecompileResults decompile(Function f, int secs, TaskMonitor m) {
+        DecompileResults dr = once(f, secs, m);
+        // Java's fault or a dead process, not what the decompiler says of the function: it may do now
+        boolean again = !DecompileCmds.completed(dr) && !dr.isTimedOut() && !m.isCancelled()
+            && dr.getErrorMessage() != null && dr.getErrorMessage().startsWith("Exception while decompiling");
+        return again ? once(f, secs, m) : dr;
+    }
+
+    private DecompileResults once(Function f, int secs, TaskMonitor m) {
+        ready(p);
         Address at = f.getEntryPoint();
         long mod = p.getModificationNumber();
         if (endless.getOrDefault(at, -1L) == mod) return its(second().decompileFunction(f, secs, m));
@@ -275,6 +293,7 @@ public final class Decompiler {
                 return null; // the one above has done it
             }
         };
+        ready(p);
         try {
             ParallelDecompiler.decompileFunctions(each, functions, m);
         } finally {

@@ -271,6 +271,29 @@ fn accesses() {
         f.set_len(half).unwrap();
     }
     assert_eq!(lines(), renamed, "after a file cut short");
+
+    // Ghidra reads the names of settings at the first question, with no lock:
+    // they are there before two decompilers ask, after an undo too.
+    let names = r#"
+        var out = new StringBuilder();
+        for (Class<?> c = p.getDataTypeManager().getClass(); c != null; c = c.getSuperclass()) for (var f : c.getDeclaredFields()) {
+            if (!f.getType().getSimpleName().equals("SettingsDBAdapter")) continue;
+            f.setAccessible(true);
+            var names = f.get(p.getDataTypeManager());
+            var forget = names.getClass().getDeclaredMethod("invalidateNameCache");
+            forget.setAccessible(true);
+            forget.invoke(names);
+            bridge.code.Decompiler.each(p, java.util.List.of(), 1, monitor, dr -> {});
+            var read = names.getClass().getDeclaredField("nameStringMap");
+            read.setAccessible(true);
+            out.append(f.getName()).append(read.get(names) != null ? " read " : " not read ");
+        }
+        out.toString()"#;
+    let read = ac(&["java", names]);
+    assert!(
+        read.contains("instanceSettingsAdapter read settingsAdapter read"),
+        "{read}"
+    );
 }
 
 fn endless() {

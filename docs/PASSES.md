@@ -441,39 +441,47 @@ C of the callers lacks what it does, or has parameters nobody passes and
 registers nothing sets ([measured](RESEARCH.md#code-a-compiler-outlined)).
 
 `Outlined.java` finds such a part, by the compiler's name or without it. It
-is short, has no jump inside and no name, and is called or jumped to from
-two places or more, but nothing points at it. And it does what no whole
-function does:
+is short, has no jump inside and no name, and is called or jumped to, but
+nothing points at it. And it does what no whole function does:
 
 - it reads a register no caller sets for a function (`x9` to `x14`, `x19`
   to `x29`), or the flags; one that keeps them all in memory, as `setjmp`
   does, isn't taken for one;
 - it changes one of `x19` to `x29` without saving it;
-- it leaves a value where no caller looks (`x9`, the flags of a `cmp`); a
-  load, a zero or a compare's difference there says nothing;
-- it returns with the stack moved.
+- it returns with a value where no caller looks (`x9`, the flags of a
+  `cmp`); a load, a zero or a compare's difference there says nothing, nor
+  does one left for a function it jumps to: assembly does that, as XNU's
+  `mov x15, #20; b …`, a gate's number;
+- it returns with the stack moved;
+- without a frame of its own, it passes on an address in the stack, puts
+  a register there that it didn't set (`stp x9, x8, [sp]`), or returns
+  having put something there: it is its caller's.
 
 Which registers an instruction reads and sets comes from its bits
 (`A64.java`): in p-code, `svc` reads nothing. Code with an instruction
 that says too little, as `svc`, is no part. Swift's `x20` to `x22`, in
 which its functions get and return something, say nothing; nor do any of
 these registers where one in 20 of the program's whole functions reads
-one at once, as in OCaml, Dart or Haskell.
+one at once, as in OCaml, Dart or Haskell; functions nothing refers to
+don't count there.
 
-Those between two such parts, with nothing else there, are parts too, if
-what calls them is of the same file: a compiler puts them one after
-another, behind a file's functions. Go's compiler makes none.
+A compiler puts the parts one after another, behind a file's functions.
+So one beside them is a part too where it uses the stack without a frame,
+or returns with something in `x2` to `x15`, which few functions do; and so
+are those between two parts, with nothing else there. One that only reads
+`x20` or `x22`, as Swift's functions do, is one right beside a part. Go's compiler makes none.
 
 **In its place** it is by Ghidra's own mark, `inline`, or by a call fixup
 of the program's (`outlined_…`, `InPlace.java`), made of what its
 instructions do, where the [mark isn't
 enough](GHIDRA.md#the-decompiler-and-types): one that goes on to another
 function and is there twice, or jumps to where a register says. One of the
-latter that a fixup can't say stays a call. A function that is nothing but a jump to a part is no thunk of it
-any more, or Ghidra would have that in place too.
+latter that a fixup can't say stays a call. A function that is nothing but
+a jump to a part is no thunk of it any more, or Ghidra would have that in
+place too.
 
-Not found: one at the edge of its kind that nothing shows to be a part (4
-in 100); its callers' C calls it.
+Not found: one at the edge of its kind that does nothing a function
+wouldn't, as `mov w0, #3; b …` (up to 3 in 100); its callers' C calls it.
 
 ## Addresses and pointers
 

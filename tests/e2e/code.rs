@@ -411,6 +411,23 @@ fn outlined() {
     let line = c.lines().find(|x| x.contains("= add(")).unwrap();
     assert!(line.starts_with("00100064 "), "{c}");
 
+    // one called once, one that passes on an address in its caller's stack
+    // and one between them; and what looks like one (outlined_once.s)
+    let d = json_obj("open", &gd_ok(&["open", "outlined_once"]));
+    assert_eq!(d["outlined"], 3, "{d}");
+    let c = on("outlined_once", &["dec", "one", "two", "use", "next"]);
+    for want in [
+        "get(param_1,param_1[1])",
+        "get(auStack_10,0x10)",
+        "put(1,lVar1)",
+        "= FUN_001104c0()",
+        "FUN_001104c8()",
+        "FUN_001104f4()",
+    ] {
+        assert!(c.contains(want), "{want}: {c}");
+    }
+    assert!(!c.contains("gate("), "{c}");
+
     // an unwind table names each: nobody's use of it
     let d = json_obj("open", &gd_ok(&["open", "outlined_unwind"]));
     assert_eq!(d["outlined"], 13, "but the last: {d}");

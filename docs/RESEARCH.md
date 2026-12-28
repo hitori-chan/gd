@@ -58,21 +58,29 @@ tables`).
 
 ## Code a compiler outlined
 
-libgit2 1.5.1 and zlib for AArch64 (clang 23, `-Oz`), stripped: 5,200
-functions, and 2,030 parts the compiler made of them (2026-12-28). `Outlined`
-finds 1,942 of the parts in 2 s, and takes none of the functions for one; nor
-any in the same sources without outlining at `-O0` and `-Os`, or in static
-programs with musl. The C of 1,300 functions, held to Ghidra's C of a build
-without outlining:
+Programs for AArch64, stripped, with the compiler's names for its parts as
+the answers (2026-12-28). In the last three the linker dropped what nothing
+uses, so many parts are called once:
+
+| | functions | parts | `Outlined` finds |
+|---|---|---|---|
+| libgit2 1.5.1 and zlib, clang 23 `-Oz` | 3,178 | 2,030 | 1,973 |
+| a Rust program (regex, syn, toml_edit), `opt-level = "z"` | 9,932 | 6,135 | 6,092 |
+| AWS-LC, `-Oz` | 1,984 | 1,215 | 1,176 |
+| libc++, `-Oz` | 2,086 | 1,002 | 988 |
+| zstd, `-Oz` | 539 | 878 | 876 |
+
+It takes none of their functions for a part. The C of libgit2's 1,939
+exported functions, held to Ghidra's C of a build without outlining:
 
 | | parameters: equal, fewer, more | as many calls |
 |---|---|---|
-| Ghidra's analysis | 1,111, **174**, 15 | 644 |
-| with the pass | 1,291, **7**, 2 | 1,280 |
+| Ghidra's analysis | 1,633, **286**, 20 | 943 |
+| with the pass | 1,935, **2**, 2 | 1,928 |
 
-Of the 1,942, 490 have a fixup. With Ghidra's mark on those too, the C of
-callers called a part without its arguments, or ended at a jump to what a
-register says.
+Some parts have a fixup, not Ghidra's mark: with it, the C of callers
+called a part without its arguments, or ended at a jump to what a register
+says.
 
 ## What still differs
 

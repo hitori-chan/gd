@@ -34,18 +34,25 @@ import ghidra.util.task.TaskMonitor;
  *  isn't enough); without, that lacks what the part does, or has registers
  *  nothing sets.
  *
- *  A part is known by what no whole function does ({@link #proved}), or
- *  stands among those that are ({@link #among}): a compiler puts them behind
- *  a file's functions. */
+ *  A part is known by what no whole function does ({@link #proved},
+ *  {@link #lends}), or stands among those that are ({@link #among}): a
+ *  compiler puts them behind a file's functions. */
 public final class Outlined {
     private static final Pattern NAME = Pattern.compile("_?OUTLINED_FUNCTION_(?:\\d|PROLOG_|EPILOG_).*");
     /** Bytes of a part: they are short. */
     private static final int LONGEST = 256;
     /** `bti c`, `bti jc`: something may point here. */
     private static final Set<Integer> BTI = Set.of(0xD503245F, 0xD50324DF);
+    /** The check of the return address that arm64e has before a last jump:
+     *  `eor x16, x30, x30, lsl #1; tbz x16, #62, #8; brk #0xc471`. */
+    private static final List<Integer> CHECK = List.of(0xCA1E07D0, 0xB6F00050, 0xD4388E20);
     /** What a function gives back as it was; where no argument comes, but in
      *  x15 it may; and where one may be left: a stub does in x16 and x17. */
     private static final long KEPT = A64.range(19, 30), SCRATCH = A64.range(9, 15), LEFT = A64.range(0, 16);
+    /** Where a function is told to put the structure it returns. */
+    private static final long X8 = A64.bits(8);
+    /** What Swift hands its functions: an object, an asynchronous one's frame. */
+    private static final long SWIFT = A64.bits(20, 22);
     /** Of how many functions {@link #carried} looks at the first
      *  instructions, at how many, and what share is enough. */
     private static final int SAMPLE = 4000, FIRST = 16, SHARE = 20;
@@ -57,9 +64,10 @@ public final class Outlined {
      *  {@link #carried} finds. */
     private long own;
 
-    /** What was found of a function: a part, none, or no telling: one that
-     *  can't be a part has none on both sides of it. */
-    private enum Is { PART, MAYBE, NO }
+    /** What was found of a function: it does what no whole function does, or
+     *  what few do; neither; or it can't be a part, and has none on both
+     *  sides of it. */
+    private enum Is { PROVED, HINTED, SWIFTS, PLAIN, NO }
 
     private Outlined(Program p) {
         this.p = p;
@@ -95,7 +103,8 @@ public final class Outlined {
         for (Function f : all) {
             m.checkCancelled();
             int[] words = code.get(f);
-            held.put(f, named(f) || words != null && proved(words, code.containsKey(next(f, words))) ? Is.PART : words == null ? Is.NO : Is.MAYBE);
+            held.put(f, named(f) ? Is.PROVED : words == null ? Is.NO
+                : sign(words, code.containsKey(next(f, words))));
         }
         Set<Function> found = among(all, held);
         for (Function f : all) { // a thunk is taken for what it jumps to: in place, too
@@ -151,34 +160,43 @@ public final class Outlined {
     }
 
     /** The instructions of `f`, if it may be a part: code without a jump in
-     *  it, that has no name, and that others call or jump to, two at least,
-     *  but nothing points at. */
+     *  it, that has no name, and that others call or jump to, but nothing
+     *  points at. One may be enough: a linker drops the others that nothing
+     *  uses. But a call of what comes next is a place in a function
+     *  (`bl .+4`). They are without {@link #CHECK}. */
     private int[] shape(Function f) {
         Address at = f.getEntryPoint();
         long size = f.getBody().getNumAddresses();
         if (size < 8 || size > LONGEST || size % 4 != 0 || f.isThunk() || f.isExternal() || f.getSymbol().getSource() != SourceType.DEFAULT
             || f.getSignatureSource() == SourceType.USER_DEFINED || f.getBody().getNumAddressRanges() != 1
             || !f.getBody().getMinAddress().equals(at) || p.getSymbolTable().isExternalEntryPoint(at)) return null;
-        int[] w = new int[(int) size / 4];
-        for (int i = 0; i < w.length; i++) {
-            Integer one = word(at.add(4L * i));
-            if (one == null || (i < w.length - 1 ? odd(one) : !A64.leaves(one))) return null;
-            w[i] = one;
+        List<Integer> code = new ArrayList<>();
+        for (int i = 0; i < size; i += 4) {
+            Integer one = word(at.add(i));
+            if (one == null) return null;
+            code.add(one);
         }
+        int last = code.size() - 1;
+        if (last >= CHECK.size() && code.subList(last - CHECK.size(), last).equals(CHECK)) {
+            code.subList(last - CHECK.size(), last).clear();
+            last = code.size() - 1;
+        }
+        if (!A64.leaves(code.get(last)) || code.subList(0, last).stream().anyMatch(Outlined::odd)) return null;
+        int[] w = code.stream().mapToInt(Integer::intValue).toArray();
         if (BTI.contains(w[0])) return null;
         int callers = 0;
         for (Reference r : p.getReferenceManager().getReferencesTo(at)) {
             if (Prog.meta(p, r.getFromAddress())) continue; // the unwind table names each
             Integer from = r.getFromAddress().isMemoryAddress() ? word(r.getFromAddress()) : null;
-            if (from == null || !at.equals(target(from, r.getFromAddress()))) return null;
+            if (from == null || !at.equals(target(from, r.getFromAddress())) || A64.calls(from) && at.equals(r.getFromAddress().addWrap(4))) return null;
             callers++;
         }
-        return callers > 1 ? w : null;
+        return callers > 0 ? w : null;
     }
 
     /** What `f` goes on to with its last instruction; null: nothing known. */
     private Function next(Function f, int[] words) {
-        Address to = target(words[words.length - 1], f.getEntryPoint().add(4L * (words.length - 1)));
+        Address to = target(words[words.length - 1], f.getBody().getMaxAddress().subtract(3));
         return to == null ? null : fm.getFunctionAt(to);
     }
 
@@ -190,13 +208,20 @@ public final class Outlined {
         }
     }
 
+    /** Whether the code does what no whole function does, what few do, or
+     *  what Swift's do (some in a program of C are too few for `carried`). */
+    private Is sign(int[] code, boolean on) {
+        if (lends(code) || proved(code, on, KEPT & ~SWIFT)) return Is.PROVED;
+        return hinted(code) ? Is.HINTED : proved(code, on, KEPT) ? Is.SWIFTS : Is.PLAIN;
+    }
+
     /** The code does what no whole function does: it reads a register or the
      *  flags that no caller sets for one, changes a register that isn't its
      *  own, returns with the stack moved, or leaves a value where no caller
      *  looks. `on`: it goes on in what may be a part itself, which may look
      *  there. */
-    private boolean proved(int[] code, boolean on) {
-        long kept = KEPT & ~own, scratch = SCRATCH & ~own;
+    private boolean proved(int[] code, boolean on, long all) {
+        long kept = all & ~own, scratch = SCRATCH & ~own;
         long there = 0, left = 0; // set or saved here; set, and not read since
         long sp = 0;
         boolean set = false, compared = false, called = false, stored = false, asked = false;
@@ -218,7 +243,9 @@ public final class Outlined {
                 long saved = A64.bits(w & 31) | ((w >>> 28 & 3) == 2 ? A64.bits(w >>> 10 & 31) : 0);
                 fresh &= ~(saved & ~A64.bits(base));
                 if (base == A64.SP && (sp < 0 || by != 0)) there |= saved;
-                else if (base == A64.SP && !called && (saved & kept & ~there) != 0) return true; // where its caller keeps them
+                else if (base == A64.SP && !called && (saved & ~there & (kept | scratch | (own != 0 ? 0 : X8))) != 0) {
+                    return true; // where its caller keeps them, or passes them on
+                }
             }
             if (!called) {
                 if ((fresh & (kept | scratch)) != 0 || u.readsFlags() && !set) return true;
@@ -237,11 +264,60 @@ public final class Outlined {
             sp += by;
         }
         // what lies at x8 is a structure to return: read, for its bit fields, only to be stored
-        if (sp != 0 && !called || asked && !stored) return true;
-        if (on) return false;
+        if (asked && !stored || sp > 0 && !called) return true;
+        if (on) return sp < 0 && !called;
+        // a function it goes on in takes nothing more: only assembly leaves it that
+        return returns(code) && (sp < 0 && !called || compared || (left & LEFT & ~own & ~A64.range(0, own != 0 ? 4 : 2)) != 0);
+    }
+
+    private static boolean returns(int[] code) {
         int last = code[code.length - 1];
-        boolean returns = last >>> 26 != 0b000101 && (last >>> 21 & 7) == 2;
-        return compared || (left & LEFT & ~own & ~A64.range(0, !returns ? 9 : own != 0 ? 4 : 2)) != 0;
+        return last >>> 26 != 0b000101 && (last >>> 21 & 7) == 2;
+    }
+
+    /** Without a frame, it passes on an address in the stack, or returns
+     *  having put something there: it is its caller's. */
+    private static boolean lends(int[] code) {
+        long lent = 0;
+        boolean put = false, got = false;
+        for (int w : code) {
+            A64.Uses u = frameless(w);
+            if (u == null) return false;
+            lent &= ~(u.reads() | u.writes());
+            // add xN, sp, #n; `mov x0, sp` asks where the stack is
+            if ((w & 0xFF8003E0) == 0x910003E0 && (w >> 10 & 0xFFF) != 0 && (w & 31) < 8) lent |= A64.bits(w & 31);
+            if (onStack(w)) {
+                put |= !A64.loads(w);
+                got |= A64.loads(w);
+            }
+        }
+        return lent != 0 || put && !got && returns(code);
+    }
+
+    /** Without a frame, it uses the stack, where few functions get an
+     *  argument, or returns with something in `x2` to `x15`, as few do. */
+    private boolean hinted(int[] code) {
+        long left = 0;
+        boolean stack = false;
+        for (int w : code) {
+            A64.Uses u = frameless(w);
+            if (u == null) return false;
+            // what an atomic access gives is often of no use: `ldadd w8, w8, [x0]`
+            boolean atomic = (w & 0x3B200C00) == 0x38200000;
+            left = atomic ? left & ~(u.reads() | u.writes()) : left & ~u.reads() | u.writes();
+            stack |= onStack(w);
+        }
+        return stack || returns(code) && (left & LEFT & ~own & ~A64.range(0, own != 0 ? 4 : 2)) != 0;
+    }
+
+    /** What the instruction uses; null: it calls, or moves the stack. */
+    private static A64.Uses frameless(int w) {
+        Long by = A64.calls(w) ? null : A64.moves(w);
+        return by == null || by != 0 ? null : A64.uses(w);
+    }
+
+    private static boolean onStack(int w) {
+        return A64.memory(w) && (w >>> 5 & 31) == A64.SP;
     }
 
     /** The registers that prove nothing here: all of `KEPT` and `SCRATCH`,
@@ -251,7 +327,10 @@ public final class Outlined {
     private long carried(List<Function> whole) {
         int[] found = new int[A64.SP];
         int each = whole.size() / SAMPLE + 1, looked = 0;
-        for (int at = 0; at < whole.size(); at += each, looked++) {
+        for (int at = 0; at < whole.size(); at += each) {
+            // nothing refers to what handles an exception, which may be a function here: it goes on in another's registers
+            if (callers(whole.get(at)).isEmpty()) continue;
+            looked++;
             Address start = whole.get(at).getEntryPoint();
             long there = 0, got = 0;
             for (int i = 0; i < FIRST; i++) {
@@ -271,30 +350,27 @@ public final class Outlined {
         return 0;
     }
 
-    /** Those that are one, and those between two that are, with nothing else
-     *  there: a compiler puts them one after another, behind the functions of
-     *  a file. So what calls one stands before the group's end, and behind
-     *  the parts of the file before, or where what calls those proved does. */
-    private Set<Function> among(List<Function> all, Map<Function, Is> held) {
+    /** The parts. A compiler puts them one after another, behind the
+     *  functions of a file. So they are those proved, those hinted at with
+     *  one, and all between two of them, with nothing else there; and those
+     *  like Swift's right beside them. What calls one says little: a linker
+     *  makes one of several files' alike. */
+    private static Set<Function> among(List<Function> all, Map<Function, Is> held) {
         Set<Function> out = new LinkedHashSet<>();
         List<Function> group = new ArrayList<>();
-        Address before = null; // the last part of the file before
         for (int i = 0; i <= all.size(); i++) {
             Function here = i < all.size() ? all.get(i) : null;
             if (here != null && held.get(here) != Is.NO) {
                 group.add(here);
                 continue;
             }
-            List<Function> sure = new ArrayList<>(group);
-            sure.removeIf(f -> held.get(f) != Is.PART);
-            if (!sure.isEmpty()) {
-                Address first = before == null ? p.getMinAddress() : before;
-                for (Function f : sure) for (Address a : callers(f)) if (a.compareTo(first) < 0) first = a;
-                Address from = first, until = here == null ? null : here.getEntryPoint();
-                before = sure.get(sure.size() - 1).getEntryPoint();
-                for (Function f : group.subList(group.indexOf(sure.get(0)), group.lastIndexOf(sure.get(sure.size() - 1)) + 1)) {
-                    if (held.get(f) == Is.PART || callers(f).stream().allMatch(a -> a.compareTo(from) >= 0 && (until == null || a.compareTo(until) < 0))) out.add(f);
-                }
+            if (group.stream().anyMatch(f -> held.get(f) == Is.PROVED)) {
+                int from = 0, to = group.size();
+                while (held.get(group.get(from)).compareTo(Is.HINTED) > 0) from++;
+                while (held.get(group.get(to - 1)).compareTo(Is.HINTED) > 0) to--;
+                while (from > 0 && held.get(group.get(from - 1)) != Is.PLAIN) from--;
+                while (to < group.size() && held.get(group.get(to)) != Is.PLAIN) to++;
+                out.addAll(group.subList(from, to));
             }
             group.clear();
         }

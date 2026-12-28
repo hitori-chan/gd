@@ -29,6 +29,7 @@ import bridge.program.Suggest;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Program;
+import ghidra.program.model.symbol.Symbol;
 
 /** What the C of many functions says (CIndex): text in it, a class's
  *  members, the arguments calls pass. */
@@ -52,6 +53,7 @@ public final class CCmds {
 
     /** A number or an offset alone: `0xC060`, `param_1 + 0x678) = `. */
     private static final Pattern NUMBER = Pattern.compile("(?:[A-Za-z_$][\\w$]*)?\\W*(0x[0-9A-Fa-f]+)L*\\W*");
+    private static final Pattern NAME = Pattern.compile("\\W*([A-Za-z_][\\w$]*)\\W*");
 
     /** Lines containing `pattern` (any case), or matching it (`regex`), of
      *  the functions whose name contains `filter`. `within_ms`: of those it
@@ -97,12 +99,24 @@ public final class CCmds {
             r.notes.add("`gd find const " + n + "` finds the number from the instructions, without the C; `gd xref to '*($p + " + n
                 + ")'` each access at that offset, which the C may print scaled or as a field's name");
         }
+        Matcher name = NAME.matcher(pattern);
+        if (left > 0 && name.matches() && data(r.p, name.group(1))) {
+            r.notes.add("from the instructions, without the C: `gd xref to " + name.group(1) + "` lists what uses it");
+        }
         JsonObject d = pg.done();
         if (left > 0) {
             d.addProperty("unsearched", left);
             d.addProperty("of", in.size());
         }
         return d;
+    }
+
+    /** `name` is a datum's: a function's calls are more than what refers to it. */
+    private static boolean data(Program p, String name) {
+        for (Symbol s : p.getSymbolTable().getGlobalSymbols(name)) {
+            if (s.getAddress().isMemoryAddress() && p.getFunctionManager().getFunctionContaining(s.getAddress()) == null) return true;
+        }
+        return false;
     }
 
     /** One row per offset of the class's object its methods (the functions

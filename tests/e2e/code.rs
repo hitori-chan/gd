@@ -74,6 +74,14 @@ fn accesses() {
         d["unsearched"] == d["of"] && d["rows"] == json!([]),
         "in 1 ms: {d}"
     );
+    // a data symbol's uses are to be had without the C
+    let late = json!({"pattern": "&__TMC_END__", "within_ms": 1}).to_string();
+    let o = gd(&["-d", "hello", "raw", "find_c", &late]);
+    let said = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        said.contains("without the C: `gd xref to __TMC_END__` lists what uses it"),
+        "{said}"
+    );
     let d = raw(600_000);
     assert!(
         d["unsearched"].is_null() && !d["rows"].as_array().unwrap().is_empty(),

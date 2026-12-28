@@ -6,7 +6,7 @@ import com.google.gson.JsonObject;
 public final class ControlCmds {
     private ControlCmds() {}
 
-    static final String BRIDGE_VERSION = "gd-bridge/0.16.0";
+    static final String BRIDGE_VERSION = "gd-bridge/0.17.0";
 
     static void register(Registry r) {
         r.control("ping", "Liveness probe and version handshake", ControlCmds::ping);

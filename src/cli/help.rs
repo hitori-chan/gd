@@ -349,6 +349,10 @@ pub(super) fn menu(root: &clap::Command) -> StyledStr {
         let pad = " ".repeat(w - plain.chars().count());
         out.push_str(&format!("  {styled}{pad}  {help}\n"));
     }
+    out.push_str(
+        "\nA program opens with the first command that uses it. What you change is saved\n\
+         by `gd save` or `gd close`: a session needs one of them, at its end.\n",
+    );
     out.push_str(&format!(
         "\nSee '{lit}gd help <command>{lit:#}' for more on a command,\n\
          and '{lit}gd help targets|filter|formats|java|workspace{lit:#}' for the syntax.\n"

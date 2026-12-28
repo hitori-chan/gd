@@ -55,7 +55,7 @@ before a release after its review, with [retruth](#retruth).
 | Suite | Where | Runs against |
 |---|---|---|
 | unit tests | `src/` | the Rust code alone: query plans, rendering, the CLI's definition, settings, finding Ghidra and the JDK |
-| stand-in tests | `tests/standin.rs` | gd on a socket with set answers: a bridge that hangs, fails or won't end |
+| stand-in tests | `tests/standin/` | gd on a socket with set answers: a bridge that hangs, fails or won't end |
 | docs tests | `tests/docs.rs` | the pages' links, and each command, option and setting `gd` has |
 | e2e tests | `tests/e2e/` | real Ghidra, on the fixtures in `tests/fixtures` |
 

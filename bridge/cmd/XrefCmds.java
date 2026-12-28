@@ -13,7 +13,6 @@ import bridge.code.Members;
 import bridge.code.MemoryRefs;
 import bridge.cxx.Calls;
 import bridge.cxx.VirtualCalls;
-import bridge.cxx.Vtables;
 import bridge.objc.SendRows;
 import bridge.program.Bytes;
 import bridge.program.Cells;
@@ -216,7 +215,7 @@ public final class XrefCmds {
         JsonArray calls = up ? Calls.ofOther(r, r.str("target")) : null;
         Function start = calls == null ? r.function("target") : null;
         int depth = r.integer("depth", 1);
-        Vtables vts = Vtables.of(p, r.m);
+        Calls.Reached reached = new Calls.Reached(r);
         JsonArray rows = new JsonArray();
         Set<Object> visited = new HashSet<>();
         if (start != null) visited.add(start.getEntryPoint());
@@ -227,7 +226,7 @@ public final class XrefCmds {
             List<Function> next = new ArrayList<>();
             for (Function f : level) {
                 r.checkCancelled();
-                for (Edge e : f == null ? callers(r, null, calls) : up ? callers(r, f, Calls.of(r, f.getEntryPoint().toString())) : callees(r, vts, f, open)) {
+                for (Edge e : f == null ? callers(r, null, calls) : up ? callers(r, f, Calls.of(r, f.getEntryPoint().toString())) : callees(r, reached, f, open)) {
                     Address at = e.f == null ? e.other : e.f.getEntryPoint();
                     if (!visited.add(e.name != null ? e.name : at)) continue;
                     boolean here = at != null && p.getMemory().contains(at);
@@ -275,7 +274,7 @@ public final class XrefCmds {
         return out;
     }
 
-    private static List<Edge> callees(Req r, Vtables vts, Function f, int[] open) throws Exception {
+    private static List<Edge> callees(Req r, Calls.Reached reached, Function f, int[] open) throws Exception {
         List<Edge> out = new ArrayList<>();
         Set<Address> resolved = new HashSet<>();
         for (SendRows.Callee s : SendRows.callees(r, f)) {
@@ -290,9 +289,9 @@ public final class XrefCmds {
             Function g = to.isExternalAddress() ? r.p.getFunctionManager().getFunctionAt(to) : Prog.past(Prog.containing(r.p, to));
             if (g != null || to.isMemoryAddress()) out.add(new Edge(to, g, null, ref.getFromAddress(), null, true));
         }
-        for (VirtualCalls.Site s : VirtualCalls.in(r.p, vts, f, r.m)) {
+        for (VirtualCalls.Site s : reached.in(f)) {
             if (resolved.contains(s.at())) continue;
-            Set<Function> to = Calls.reachedBy(r, vts, s);
+            Set<Function> to = reached.by(s);
             if (to.isEmpty()) open[0]++;
             for (Function g : to) {
                 out.add(new Edge(g.getEntryPoint(), g, null, s.at(),

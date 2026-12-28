@@ -498,8 +498,9 @@ line. A loop that goes down reads
 the order the C runs, with the caller's arguments in place of the
 parameters: `reg_write(this->regs, 0x10, 5)` gives a store to
 `*(this+0x10)+0x110`. An argument that is a variable stays the callee's
-parameter. Calls through function pointers, imports and functions that
-don't return aren't followed.
+parameter. Imports and functions that don't return aren't followed, nor
+are calls through a pointer, but for a virtual one with one method here: a
+note counts those it couldn't follow, and names the methods it took.
 
 ```console
 $ gd fn mem Dev::start --depth 1 -f 'kind = store' --fields function,expr,value,cond

@@ -13,12 +13,14 @@ import bridge.Json;
 import bridge.Req;
 import bridge.cmd.CCmds;
 import bridge.cxx.Calls;
+import bridge.cxx.VirtualCalls;
 import bridge.program.Names;
 import bridge.program.Prog;
 
 import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Program;
+import ghidra.program.model.symbol.Reference;
 
 /** `fn mem FUNC… [--depth N] [--via ACCESSOR]`: the memory a function
  *  reads and writes, and what it calls does, N calls deep, in the order
@@ -52,6 +54,11 @@ public final class RefTree {
     private final Map<Address, CCode> read = new HashMap<>();
     /** Callees whose writes are missing here, and why. */
     private final Set<String> none = new LinkedHashSet<>();
+    /** The calls through a pointer that no one function is known for. */
+    private final Map<Function, Integer> blind = new LinkedHashMap<>();
+    /** The calls taken to the only method here that a virtual one may reach. */
+    private final Map<Address, Function> alone = new HashMap<>();
+    private Calls.Reached reached;
 
     private RefTree(Req r, int depth, Map<Long, String> via, boolean named) {
         this.r = r;
@@ -97,6 +104,8 @@ public final class RefTree {
         failed.addAll(t.none);
         if (!failed.isEmpty()) r.notes.add(String.join("; ", failed.subList(0, Math.min(3, failed.size())))
             + (failed.size() > 3 ? "; and " + (failed.size() - 3) + " more" : ""));
+        if (!t.alone.isEmpty()) r.notes.add(t.only());
+        if (!t.blind.isEmpty()) r.notes.add(t.unfollowed());
         JsonObject d = Json.rows(t.rows);
         if (t.rows.size() >= MOST) {
             r.notes.add("stopped at " + MOST + " rows: a smaller --depth, or --via for a helper called everywhere");
@@ -115,7 +124,9 @@ public final class RefTree {
             for (Function f : level) {
                 CCode c = code(f);
                 for (CCode.Call x : c == null ? List.<CCode.Call>of() : c.calls) {
-                    Function g = via.containsKey(x.at()) ? null : followed(c, x);
+                    if (via.containsKey(x.at())) continue;
+                    if (x.target() == CCode.NONE && to(f, c, x) == null && !imported(c, x)) blind.merge(f, 1, Integer::sum);
+                    Function g = followed(f, c, x);
                     if (g != null && !seen.contains(g)) next.add(g);
                 }
             }
@@ -128,12 +139,56 @@ public final class RefTree {
     }
 
     /** The function a call goes on into, when it has C here and returns. */
-    private Function followed(CCode from, CCode.Call x) {
-        if (x.target() == CCode.NONE) return null;
-        Function f = p.getFunctionManager().getFunctionAt(from.address(p, x.target()));
+    private Function followed(Function in, CCode from, CCode.Call x) throws Exception {
+        Function f = to(in, from, x);
         if (f == null) return null;
         f = Prog.thunkBase(f);
         return f.isExternal() || f.hasNoReturn() || !CIndex.hasC(f) ? null : f;
+    }
+
+    /** The function called: by a virtual call, the one it may reach here.
+     *  Not what Ghidra's references say of another call through a pointer:
+     *  past a choice they have one side's. */
+    private Function to(Function in, CCode from, CCode.Call x) throws Exception {
+        if (x.target() != CCode.NONE) return p.getFunctionManager().getFunctionAt(from.address(p, x.target()));
+        if (reached == null) reached = new Calls.Reached(r);
+        Address at = from.address(p, x.at());
+        VirtualCalls.Site s = reached.in(in).stream().filter(c -> c.at().equals(at)).findFirst().orElse(null);
+        Set<Function> all = s == null ? Set.of() : reached.by(s);
+        if (all.size() != 1) return null;
+        Function f = all.iterator().next();
+        if (s.vtable() == null) alone.put(at, f);
+        return f;
+    }
+
+    /** A call by the linker's pointer to an import. */
+    private boolean imported(CCode from, CCode.Call x) {
+        for (Reference ref : p.getReferenceManager().getReferencesFrom(from.address(p, x.at()))) {
+            Function f = ref.isExternalReference() ? null : p.getFunctionManager().getFunctionAt(ref.getToAddress());
+            if (ref.isExternalReference() || f != null && Prog.thunkBase(f).isExternal()) return true;
+        }
+        return false;
+    }
+
+    /** The methods taken for what virtual calls reach, that may have others elsewhere. */
+    private String only() {
+        List<String> to = alone.values().stream().distinct().sorted(Comparator.comparing(Function::getEntryPoint)).map(Names::qn).toList();
+        int n = alone.size();
+        return n + (n == 1 ? " virtual call went on into the only method here that it may reach ("
+            : " virtual calls went on into the only method here that each may reach (")
+            + String.join(", ", to.subList(0, Math.min(5, to.size()))) + (to.size() > 5 ? " and " + (to.size() - 5) + " more" : "")
+            + "): a class in another image may have its own";
+    }
+
+    /** What isn't among the rows, for the calls that weren't followed. */
+    private String unfollowed() {
+        int n = blind.values().stream().mapToInt(Integer::intValue).sum();
+        List<Function> most = new ArrayList<>(blind.keySet());
+        most.sort(Comparator.comparing((Function f) -> -blind.get(f)).thenComparing(Function::getEntryPoint));
+        List<String> in = most.stream().limit(5).map(f -> Names.qn(f) + " (" + blind.get(f) + ")").toList();
+        return n + (n == 1 ? " call through a pointer was not followed, so what it reaches isn't here: "
+            : " calls through a pointer were not followed, so what they reach isn't here: ")
+            + String.join(", ", in) + (most.size() > 5 ? " and " + (most.size() - 5) + " more functions" : "");
     }
 
     private void walk(Function f, CCode c, int d, Map<String, Put> have, String under, Set<Address> up) throws Exception {
@@ -170,7 +225,7 @@ public final class RefTree {
                     accessor + "(" + String.join(", ", args) + ")", "cond", cond));
                 continue;
             }
-            Function g = d < depth ? followed(c, i.call) : null;
+            Function g = d < depth ? followed(f, c, i.call) : null;
             if (g == null || up.contains(g.getEntryPoint())) continue;
             CCode to = code(g);
             if (to == null) {

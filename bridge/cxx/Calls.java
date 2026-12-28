@@ -166,31 +166,57 @@ public final class Calls {
         return out;
     }
 
-    /** What a virtual call reaches, as far as the program says: the vtable's
+    /** What virtual calls reach, as far as the program says: the vtable's
      *  function for a qualified call, the functions of the method its
-     *  discriminator names; empty when nothing says. */
-    public static Set<Function> reachedBy(Req r, Vtables vts, VirtualCalls.Site s) throws CancelledException {
-        Program p = r.p;
-        Set<Function> out = new LinkedHashSet<>();
-        if (s.vtable() != null) {
-            Address a = reached(p, vts, s);
-            Function f = a == null ? null : p.getFunctionManager().getFunctionAt(a);
-            if (f != null) out.add(f);
+     *  discriminator names; empty when nothing says. For one request: what
+     *  it has read of the classes it keeps. */
+    public static final class Reached {
+        private final Req r;
+        private final Vtables vts;
+        private final Map<Function, Collection<VirtualCalls.Site>> sites = new HashMap<>();
+        private final Map<List<Object>, Set<Function>> named = new HashMap<>(); // by slot and discriminator
+        private Lineage lineage;
+
+        public Reached(Req r) throws CancelledException {
+            this.r = r;
+            this.vts = Vtables.of(r.p, r.m);
+        }
+
+        /** The virtual calls in `f`. */
+        public Collection<VirtualCalls.Site> in(Function f) throws CancelledException {
+            Collection<VirtualCalls.Site> known = sites.get(f);
+            if (known == null) sites.put(f, known = VirtualCalls.in(r.p, vts, f, r.m));
+            return known;
+        }
+
+        public Set<Function> by(VirtualCalls.Site s) throws CancelledException {
+            if (s.vtable() != null) {
+                Address a = reached(r.p, vts, s);
+                Function f = a == null ? null : r.p.getFunctionManager().getFunctionAt(a);
+                return f == null ? Set.of() : Set.of(f);
+            }
+            if (s.disc() == null) return Set.of();
+            List<Object> key = List.of(s.slot(), s.disc());
+            if (!named.containsKey(key)) named.put(key, implementations(s));
+            return named.get(key);
+        }
+
+        private Set<Function> implementations(VirtualCalls.Site s) throws CancelledException {
+            if (lineage == null) lineage = new Lineage(r.p, vts, r.m);
+            Set<Function> out = new LinkedHashSet<>();
+            int i = (int) (s.slot() / r.p.getDefaultPointerSize());
+            Set<Address> seen = new HashSet<>();
+            for (Vtables.Cls c : vts.classes) {
+                for (Vtables.Vtable vt : c.vtables()) {
+                    Address a = i < vt.entries().size() ? vt.entries().get(i).target() : null;
+                    Function f = a == null || !seen.add(a) ? null : r.p.getFunctionManager().getFunctionAt(a);
+                    if (f == null) continue;
+                    r.m.checkCancelled();
+                    if (Ptrauth.declarations(r.p, lineage, f, Set.of(s.slot())).getOrDefault(s.slot(), Map.of()).containsKey(s.disc())) out.add(f);
+                }
+            }
             return out;
         }
-        if (s.disc() == null) return out;
-        int i = (int) (s.slot() / p.getDefaultPointerSize());
-        Set<Address> seen = new HashSet<>();
-        for (Vtables.Cls c : vts.classes) {
-            for (Vtables.Vtable vt : c.vtables()) {
-                Address a = i < vt.entries().size() ? vt.entries().get(i).target() : null;
-                Function f = a == null || !seen.add(a) ? null : p.getFunctionManager().getFunctionAt(a);
-                if (f == null) continue;
-                Map<Integer, Ptrauth.Declaration> d = Ptrauth.declarations(p, vts, f, Set.of(s.slot()), r.m).getOrDefault(s.slot(), Map.of());
-                if (d.containsKey(s.disc())) out.add(f);
-            }
-        }
-        return out;
     }
 
     /** What a qualified call reaches: its vtable's function at the slot

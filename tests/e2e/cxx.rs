@@ -402,6 +402,22 @@ fn arm64e() {
         to.len() == 1 && to[0]["name"] == "Dev::boot" && to[0]["disc"] == "0xcdd",
         "a virtual call's callee, by its discriminator: {to:?}"
     );
+    // `fn mem --depth` goes on into it, and says what it couldn't follow.
+    let said = |f: &str| {
+        let o = gd(&["-d", "pac", "fn", "mem", f, "--depth", "1"]);
+        String::from_utf8_lossy(&o.stderr).into_owned()
+    };
+    let boot = said("call_boot");
+    assert!(
+        !boot.contains("not followed")
+            && boot.contains(
+                "1 virtual call went on into the only method here that it may reach (Dev::boot)"
+            ),
+        "{boot}"
+    );
+    assert!(said("call_stop").contains(
+        "1 call through a pointer was not followed, so what it reaches isn't here: call_stop (1)"
+    ));
     assert_eq!(rows(&pac(&["xref", "to", "Base::boot"])), r);
     // No function is named Base::boot: the method as Base declares it.
     assert_eq!(rows(&pac(&["find", "calls", "Base::boot"])), r);

@@ -70,10 +70,14 @@ public final class Ptrauth {
      *  by discriminator (declared). Empty when `f` has no mangled name. */
     static Map<Long, Map<Integer, Declaration>> declarations(Program p, Vtables vts, Function f, Set<Long> slots, TaskMonitor mon)
             throws CancelledException {
+        return declarations(p, new Lineage(p, vts, mon), f, slots);
+    }
+
+    /** The same, by a lineage made once: it reads every class. */
+    static Map<Long, Map<Integer, Declaration>> declarations(Program p, Lineage lin, Function f, Set<Long> slots) {
         Map<Long, Map<Integer, Declaration>> out = new HashMap<>();
         Mangled.Method m = Mangled.method(mangledAt(p, f.getEntryPoint()));
         if (m == null) return out;
-        Lineage lin = new Lineage(p, vts, mon);
         int w = p.getDefaultPointerSize();
         for (long slot : slots) {
             if (slot < 0 || slot % w != 0) continue;

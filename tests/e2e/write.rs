@@ -18,9 +18,32 @@ fn write() {
             binary_export,
             odd_names,
             narrowed,
+            thumb,
             export
         ],
     );
+}
+
+/// A pointer to Thumb code has its lowest bit set: to give its value is to
+/// give the instruction.
+fn thumb() {
+    gd_ok(&["open", "again_thumb.o", "--name", "t32"]);
+    let t32 = |args: &[&str]| on("t32", args);
+    t32(&["sym", "rename", "0x10001", "first"]);
+    assert!(t32(&["fn", "ls", "first"]).contains("00010000"));
+    assert_eq!(
+        t32(&["dis", "0x10001..0x10006"]),
+        t32(&["dis", "0x10000..0x10006"])
+    );
+    t32(&["cmt", "set", "0x10001", "one", "--kind", "func"]);
+    assert!(t32(&["cmt", "ls"]).contains("00010000"));
+    let (code, err) = gd_err(&["-d", "t32", "fn", "rm", "0x10003"]);
+    assert!(
+        code == Some(2) && err.contains("not its start, 00010000"),
+        "{err}"
+    );
+    t32(&["fn", "rm", "0x10001"]);
+    assert_eq!(t32(&["fn", "ls", "first"]), "");
 }
 
 fn mutations() {

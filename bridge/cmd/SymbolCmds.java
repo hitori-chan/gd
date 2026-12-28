@@ -111,12 +111,16 @@ public final class SymbolCmds {
     private static JsonObject rename(Req r) throws Exception {
         Program p = r.p;
         String newName = r.name("new_name"), t = r.str("target");
+        if (Resolve.isAddr(p, t)) {
+            Address a = Resolve.addr(p, t), code = r.codeAt(a);
+            if (!code.equals(a)) t = code.toString();
+        }
         Symbol s = shown(Resolve.symbol(p, t));
         if (s != null && !s.isExternal()) r.oneOf(t, s.getAddress());
         if (s == null || s.isDynamic()) {
-            Address to = r.addr("target");
+            Address to = r.codeAt(r.addr("target"));
             boolean outside = Outside.uses(r, to); // a call into another image
-            Address at = outside ? to : r.memAddr("target");
+            Address at = outside ? to : r.codeAt(r.memAddr("target"));
             Symbol made = r.tx("Name " + at + " " + newName, () -> {
                 if (outside) return Outside.define(p, at, newName);
                 Symbol l = p.getSymbolTable().createLabel(at, newName, SourceType.USER_DEFINED);

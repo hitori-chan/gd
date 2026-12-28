@@ -57,7 +57,7 @@ public final class ListingCmds {
         // A function by name, with no count or end: all of its body.
         Function whole = countArg == null && endS == null && !Resolve.isAddr(p, target) ? Resolve.function(p, target) : null;
         if (whole != null && whole.isExternal()) whole = Prog.containing(p, Resolve.codeAddr(whole));
-        Address addr = r.inMemory(Resolve.addrOrFunctionStart(p, target));
+        Address addr = r.codeAt(r.inMemory(Resolve.addrOrFunctionStart(p, target)));
         r.oneOf(target, addr);
         Listing l = p.getListing();
         List<Instruction> before = new ArrayList<>();

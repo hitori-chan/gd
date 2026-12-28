@@ -256,16 +256,17 @@ public final class Req {
     public Function functionItself(String key) {
         String t = opt(key);
         Function f = functionExact(key);
-        if (Resolve.isAddr(p, t) && !Resolve.addr(p, t).equals(f.getEntryPoint()) && !thumb(Resolve.addr(p, t), f)) {
+        if (Resolve.isAddr(p, t) && !codeAt(Resolve.addr(p, t)).equals(f.getEntryPoint())) {
             throw Err.badArgs(t.trim() + " is in " + Names.qn(f) + ", not its start, " + f.getEntryPoint());
         }
         return f;
     }
 
-    /** `a` is what a pointer to `f` holds on ARM: its start, and that it is
-     *  Thumb. */
-    private boolean thumb(Address a, Function f) {
-        return p.getLanguage().getProcessor().toString().equals("ARM") && a.getOffset() % 2 != 0 && a.previous().equals(f.getEntryPoint());
+    /** `a`, or the instruction a pointer of that value is to: on ARM, Thumb
+     *  code's has its lowest bit set. */
+    public Address codeAt(Address a) {
+        if (a.getOffset() % 2 == 0 || !p.getLanguage().getProcessor().toString().equals("ARM")) return a;
+        return p.getListing().getInstructionAt(a.previous()) != null ? a.previous() : a;
     }
 
     public Symbol symbol(String key) {
